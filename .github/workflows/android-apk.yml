@@ -1,6 +1,7 @@
 # Fabrique l'application Android (fichier APK à installer directement sur un téléphone)
-# sur les serveurs de GitHub, sans compte Expo, puis la publie dans « Releases ».
-# Lien qui donne toujours la dernière version :
+# sur les serveurs de GitHub, sans compte Expo, la teste sur des téléphones virtuels
+# (Android 11 et 14), puis la publie dans « Releases ».
+# Lien qui donne toujours la dernière version testée :
 # https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk
 name: Application Android — fichier APK
 on:
@@ -9,6 +10,7 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/android-apk.yml'
+      - '.github/scripts/android-launch-test.sh'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
+    name: Compilation
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -56,11 +59,13 @@ jobs:
       - name: Générer le projet Android
         run: npx expo prebuild --platform android --no-install
 
+      # Bibliothèques natives compressées : fichier plus léger à télécharger (données mobiles).
       - name: Compiler l'APK
         working-directory: mobile/android
         run: >-
           ./gradlew assembleRelease --no-daemon --stacktrace
           -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          -Pexpo.useLegacyPackaging=true
           "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Préparer le fichier
@@ -75,11 +80,58 @@ jobs:
           path: dist/elengi-mall.apk
           retention-days: 30
 
+  lancement:
+    name: Test de lancement (Android API ${{ matrix.api-level }})
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [30, 34]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: elengi-mall-apk
+          path: .
+      - name: Activer l'accélération matérielle
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ouvrir l'application sur un téléphone virtuel
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash .github/scripts/android-launch-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-lancement-android-api${{ matrix.api-level }}
+          path: test-lancement/
+          retention-days: 14
+
+  publication:
+    name: Publication du lien
+    needs: [apk, lancement]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: elengi-mall-apk
+          path: dist
       - name: Publier le lien de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(node -p "require('./app.json').expo.version")
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
           TAG="android-$VERSION-${{ github.run_number }}"
           cat > /tmp/notes.md <<EOF
           Application Elengi Mall à installer directement sur un téléphone Android 7.0 ou plus récent.
@@ -87,9 +139,9 @@ jobs:
           1. Sur le téléphone, téléchargez **elengi-mall.apk** ci-dessous.
           2. Ouvrez le fichier, puis autorisez l'installation si Android le demande.
 
-          Compilé depuis la branche ${{ github.ref_name }}, commit ${{ github.sha }}.
+          Testée au lancement sur Android 11 et 14. Compilée depuis la branche ${{ github.ref_name }}, commit ${{ github.sha }}.
           EOF
-          gh release create "$TAG" ../dist/elengi-mall.apk \
+          gh release create "$TAG" dist/elengi-mall.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Elengi Mall pour Android $VERSION (compilation ${{ github.run_number }})" \
