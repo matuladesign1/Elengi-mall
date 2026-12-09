@@ -1,0 +1,42 @@
+# Diagnostic ponctuel : relance l'APK d'une compilation précédente sur Android 11 et affiche le journal de plantage.
+name: Diagnostic Android 11
+on:
+  push:
+    branches: [plateforme-elengi-mall]
+    paths: ['.github/workflows/android-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: elengi-mall-apk
+          run-id: 48379933105
+          github-token: ${{ github.token }}
+          path: .
+      - name: Activer l'accélération matérielle
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: |
+            adb install -r -g elengi-mall.apk
+            adb shell pm dump com.elengimall.app | grep -E "primaryCpuAbi|secondaryCpuAbi|legacyNativeLibraryDir|nativeLibraryDir" | head -6
+            adb shell ls /data/app/ | head -3
+            adb logcat -c
+            adb shell monkey -p com.elengimall.app -c android.intent.category.LAUNCHER 1
+            sleep 40
+            adb logcat -d -v brief | grep -iE "elengimall|Fatal signal|DEBUG|libc|linker|native.?bridge|ndk_translation|SoLoader|AndroidRuntime|Abort message|backtrace|ReactNative|hermes" | grep -viE "gfxstream|glestranslator" | head -200
+            adb shell pidof com.elengimall.app || echo "application fermée"
