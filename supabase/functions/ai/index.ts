@@ -1,6 +1,15 @@
-// ELENGI · IA : traduction des messages, transcription vocale, recherche par photo.
-// Prestataires configurables (secrets Supabase) : GOOGLE_TRANSLATE_API_KEY ou ANTHROPIC_API_KEY (traduction),
-// TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper), ANTHROPIC_API_KEY (photo).
+// Elengi Mall · IA (fonction « ai »)
+//   translate       traduit un message d'une conversation (mis en cache dans le message)
+//   translate_text  traduit un brouillon pendant la saisie (traduction en direct) ; rien n'est enregistré
+//   transcribe      transcrit un message vocal ou une recherche vocale
+//   image_search    reconnaît le produit d'une photo → mots-clés et catégorie du catalogue
+//   image_ask       « Demander à l'IA » sur une photo : réponse et mots-clés
+//   sourcing        Mode IA : besoin de l'acheteur → recherches dans le vrai catalogue → réponse qui ne cite que ces produits
+//   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
+//   status          prestataires configurés, pour l'affichage dans l'application
+// Prestataires (secrets Supabase) : ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GOOGLE_TRANSLATE_API_KEY (facultatif),
+// TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper).
+// Sans prestataire, l'action répond 503 « *_not_configured » : l'application l'indique, rien n'est simulé.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -11,81 +20,161 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const env = (k: string) => Deno.env.get(k) ?? '';
-const LANGS: Record<string, string> = { fr: 'French', en: 'English', ln: 'Lingala', sw: 'Swahili' };
+const firstKey = (raw: string) => {
+  try { const o = JSON.parse(raw); return String(o.default ?? Object.values(o)[0] ?? ''); } catch { return ''; }
+};
+const anonKey = () => env('SUPABASE_ANON_KEY') || firstKey(env('SUPABASE_PUBLISHABLE_KEYS'));
+const serviceKey = () => env('SUPABASE_SERVICE_ROLE_KEY') || firstKey(env('SUPABASE_SECRET_KEYS'));
+const admin = () => createClient(env('SUPABASE_URL'), serviceKey(), { auth: { persistSession: false } });
+
+const LANGS: Record<string, string> = {
+  fr: 'French', en: 'English', ln: 'Lingala', sw: 'Swahili', zh: 'Simplified Chinese',
+  ar: 'Arabic', pt: 'Portuguese', es: 'Spanish', tr: 'Turkish', hi: 'Hindi',
+};
+// Appels payés autorisés par compte et par 24 heures (protège la plateforme des abus)
+const QUOTA: Record<string, number> = {
+  translate: 600, translate_text: 500, transcribe: 200, image_search: 80, image_ask: 40, sourcing: 100, assistant: 400,
+};
 const mask = (t: string) =>
   t.replace(/(\+|00)\s?\d([-\s.]?\d){7,13}/g, '[numéro masqué]').replace(/0[-\s.]?[89]\d([-\s.]?\d){7}/g, '[numéro masqué]');
+
+class Fail extends Error {
+  constructor(readonly status: number, readonly code: string) { super(code); }
+}
+type Ctx = { uid: string; action: string; units: number; db: SupabaseClient };
+type Category = { id: string; slug: string; parent_id: string | null; name: Record<string, string> | null };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   const auth = req.headers.get('Authorization') ?? '';
-  const db = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: auth } } });
-  const { data } = await db.auth.getUser(auth.replace('Bearer ', ''));
+  const db = createClient(env('SUPABASE_URL'), anonKey(), { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+  const { data } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!data.user) return json({ error: 'unauthorized' }, 401);
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: 'invalid_json' }, 400); }
+  const action = String(body?.action ?? '');
+  if (action === 'status') return json(status());
+  if (!(action in QUOTA)) return json({ error: 'unknown_action' }, 400);
+  const ctx: Ctx = { uid: data.user.id, action, units: 0, db };
   try {
-    const body = await req.json();
-    if (body.action === 'translate') return await translateMessage(db, body.message_id, body.target);
-    if (body.action === 'transcribe') return await transcribe(db, body);
-    if (body.action === 'image_search') return await imageSearch(body.image_base64, body.media_type, body.lang);
-    return json({ error: 'unknown_action' }, 400);
+    await checkQuota(ctx);
+    return json(await run(ctx, body));
   } catch (e) {
+    if (e instanceof Fail) return json({ error: e.code }, e.status);
     const msg = e instanceof Error ? e.message : String(e);
-    return json({ error: msg }, msg.endsWith('_not_configured') ? 503 : 502);
+    console.error(`[ai:${action}]`, msg);
+    if (msg.endsWith('_not_configured')) return json({ error: msg }, 503);
+    return json({ error: 'ai_failed' }, 502);
+  } finally {
+    if (ctx.units > 0) {
+      await admin().from('ai_usage').insert({ user_id: ctx.uid, action, units: Math.min(ctx.units, 100) });
+    }
   }
 });
 
-const admin = () => createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
-
-async function translateMessage(db: SupabaseClient, id: string, target: string) {
-  if (!LANGS[target]) return json({ error: 'invalid_target' }, 400);
-  // La lecture passe par les règles d'accès : seules les parties de la conversation obtiennent le message.
-  const { data: m } = await db.from('messages').select('id, body, lang, translations').eq('id', id).maybeSingle();
-  if (!m) return json({ error: 'not_found' }, 404);
-  const source = m.body || m.translations?.transcript;
-  if (!source) return json({ error: 'empty_message' }, 400);
-  if (m.translations?.[target]) return json({ text: m.translations[target], cached: true });
-  if (m.lang === target && m.body) return json({ text: m.body, same: true });
-  const text = await translateText(source, m.lang, target);
-  await admin().from('messages').update({ translations: { ...(m.translations ?? {}), [target]: text } }).eq('id', m.id);
-  return json({ text });
+function status() {
+  const claudeOn = !!env('ANTHROPIC_API_KEY');
+  return {
+    translate: claudeOn || !!env('GOOGLE_TRANSLATE_API_KEY'),
+    transcribe: !!env('TRANSCRIBE_API_KEY'),
+    vision: claudeOn, sourcing: claudeOn, assistant: claudeOn,
+  };
 }
 
-async function translateText(text: string, source: string | null, target: string) {
-  if (env('GOOGLE_TRANSLATE_API_KEY')) {
-    const r = await fetch(`https://translation.googleapis.com/language/translate/v2?key=${env('GOOGLE_TRANSLATE_API_KEY')}`, {
+async function checkQuota(ctx: Ctx) {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { data, error } = await admin().from('ai_usage').select('units')
+    .eq('user_id', ctx.uid).eq('action', ctx.action).gte('created_at', since).limit(1000);
+  if (error) return; // le comptage ne doit pas bloquer le service
+  const used = (data ?? []).reduce((n: number, r: { units: number | null }) => n + (r.units ?? 1), 0);
+  if (used >= QUOTA[ctx.action]) throw new Fail(429, 'quota_exceeded');
+}
+
+function run(ctx: Ctx, b: Record<string, unknown>) {
+  switch (ctx.action) {
+    case 'translate': return translateMessage(ctx, String(b.message_id ?? ''), String(b.target ?? ''));
+    case 'translate_text': return translateDraft(ctx, b);
+    case 'transcribe': return transcribe(ctx, b);
+    case 'image_search': return imageSearch(ctx, b);
+    case 'image_ask': return imageAsk(ctx, b);
+    case 'sourcing': return sourcing(ctx, b);
+    case 'assistant': return assistant(ctx, String(b.conversation_id ?? ''));
+  }
+  throw new Fail(400, 'unknown_action');
+}
+
+// ---------------------------------------------------------------- Traduction
+async function translateMessage(ctx: Ctx, id: string, target: string) {
+  if (!LANGS[target]) throw new Fail(400, 'invalid_target');
+  // Lecture soumise aux règles d'accès : seules les parties de la conversation obtiennent le message
+  const { data: m } = await ctx.db.from('messages').select('id, body, lang, translations').eq('id', id).maybeSingle();
+  if (!m) throw new Fail(404, 'not_found');
+  const source = m.body || m.translations?.transcript;
+  if (!source) throw new Fail(400, 'empty_message');
+  if (m.translations?.[target]) return { text: m.translations[target], cached: true };
+  if (m.lang === target && m.body) return { text: m.body, same: true };
+  const text = await translateText(ctx, source, m.lang, target);
+  await admin().from('messages').update({ translations: { ...(m.translations ?? {}), [target]: text } }).eq('id', m.id);
+  return { text };
+}
+
+async function translateDraft(ctx: Ctx, b: Record<string, unknown>) {
+  const text = String(b.text ?? '').trim();
+  const target = String(b.target ?? '');
+  if (!LANGS[target]) throw new Fail(400, 'invalid_target');
+  if (!text) return { text: '' };
+  if (text.length > 1500) throw new Fail(400, 'too_long');
+  const source = LANGS[String(b.source ?? '')] ? String(b.source) : null;
+  if (source === target) return { text, same: true };
+  return { text: await translateText(ctx, text, source, target) };
+}
+
+async function translateText(ctx: Ctx, text: string, source: string | null, target: string) {
+  const google = env('GOOGLE_TRANSLATE_API_KEY');
+  if (google) {
+    ctx.units++;
+    const r = await fetch(`https://translation.googleapis.com/language/translate/v2?key=${google}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: text, target, format: 'text', ...(source && LANGS[source] ? { source } : {}) }),
+      body: JSON.stringify({ q: text, target, format: 'text', ...(source ? { source } : {}) }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d?.error?.message ?? 'translation_failed');
-    return d.data.translations[0].translatedText as string;
+    return String(d.data.translations[0].translatedText);
   }
   if (env('ANTHROPIC_API_KEY')) {
-    return await claude([{ type: 'text', text }],
-      `Translate this marketplace chat message into ${LANGS[target]}. Keep numbers, prices, units, product names and any [numéro masqué] or [e-mail masqué] markers unchanged. Reply with the translation only.`);
+    return await claude(ctx, [{ type: 'text', text }],
+      `Translate the user's marketplace chat message ${source ? `from ${LANGS[source]} ` : ''}into ${LANGS[target]}. ` +
+      'Keep numbers, prices, units, codes, product names and any [numéro masqué] or [e-mail masqué] markers unchanged. ' +
+      'Reply with the translation only, without comments.', 800);
   }
   throw new Error('translation_not_configured');
 }
 
-async function transcribe(db: SupabaseClient, body: { message_id?: string; audio_base64?: string; mime?: string; lang?: string }) {
+// ---------------------------------------------------------------- Transcription
+async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
   const key = env('TRANSCRIBE_API_KEY');
   if (!key) throw new Error('transcription_not_configured');
-  let file: Blob; let msg: { id: string; translations: Record<string, string> } | null = null;
-  if (body.message_id) {
-    const { data: m } = await db.from('messages').select('id, media_path, translations, lang').eq('id', body.message_id).eq('kind', 'voice').maybeSingle();
-    if (!m?.media_path) return json({ error: 'not_found' }, 404);
-    if (m.translations?.transcript) return json({ text: m.translations.transcript, cached: true });
-    const { data: blob } = await db.storage.from('chat-media').download(m.media_path);
-    if (!blob) return json({ error: 'not_found' }, 404);
-    file = blob; msg = m; body.lang ??= m.lang;
-  } else if (body.audio_base64 && body.audio_base64.length < 8_000_000) {
-    file = new Blob([Uint8Array.from(atob(body.audio_base64), (c) => c.charCodeAt(0))], { type: body.mime || 'audio/m4a' });
-  } else return json({ error: 'invalid_audio' }, 400);
+  let file: Blob;
+  let msg: { id: string; translations: Record<string, string> | null } | null = null;
+  let lang = typeof b.lang === 'string' ? b.lang : null;
+  if (b.message_id) {
+    const { data: m } = await ctx.db.from('messages').select('id, media_path, translations, lang')
+      .eq('id', String(b.message_id)).eq('kind', 'voice').maybeSingle();
+    if (!m?.media_path) throw new Fail(404, 'not_found');
+    if (m.translations?.transcript) return { text: m.translations.transcript, cached: true };
+    const { data: blob } = await ctx.db.storage.from('chat-media').download(m.media_path);
+    if (!blob) throw new Fail(404, 'not_found');
+    file = blob; msg = m; lang = lang ?? m.lang;
+  } else if (typeof b.audio_base64 === 'string' && b.audio_base64.length > 0 && b.audio_base64.length < 8_000_000) {
+    file = new Blob([Uint8Array.from(atob(b.audio_base64), (c) => c.charCodeAt(0))], { type: String(b.mime || 'audio/m4a') });
+  } else throw new Fail(400, 'invalid_audio');
   const form = new FormData();
   form.append('file', file, 'audio.m4a');
   form.append('model', env('TRANSCRIBE_MODEL') || 'whisper-1');
-  if (body.lang && LANGS[body.lang]) form.append('language', body.lang);
+  if (lang && LANGS[lang]) form.append('language', lang);
+  ctx.units++;
   const r = await fetch(env('TRANSCRIBE_API_URL') || 'https://api.openai.com/v1/audio/transcriptions', {
     method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form,
   });
@@ -93,27 +182,232 @@ async function transcribe(db: SupabaseClient, body: { message_id?: string; audio
   if (!r.ok) throw new Error(d?.error?.message ?? 'transcription_failed');
   const text = mask(String(d.text ?? '').trim());
   if (msg) await admin().from('messages').update({ translations: { ...(msg.translations ?? {}), transcript: text } }).eq('id', msg.id);
-  return json({ text });
+  return { text };
 }
 
-async function imageSearch(b64: string, mediaType = 'image/jpeg', lang = 'fr') {
+// ---------------------------------------------------------------- Photos
+let catCache: { at: number; rows: Category[] } | null = null;
+async function categories(): Promise<Category[]> {
+  if (catCache && Date.now() - catCache.at < 600_000) return catCache.rows;
+  const { data } = await admin().from('categories').select('id, slug, parent_id, name').eq('is_active', true).order('sort');
+  catCache = { at: Date.now(), rows: (data ?? []) as Category[] };
+  return catCache.rows;
+}
+const catList = (rows: Category[]) => rows.map((c) => `${c.slug}: ${c.name?.fr ?? c.slug}`).join('\n');
+const catOut = (c?: Category) => (c ? { id: c.id, slug: c.slug, name: c.name, parent_id: c.parent_id } : null);
+const langOf = (v: unknown) => (typeof v === 'string' && LANGS[v] ? v : 'fr');
+
+function imageBlock(b: Record<string, unknown>) {
+  const data = String(b.image_base64 ?? '');
+  const type = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(String(b.media_type)) ? String(b.media_type) : 'image/jpeg';
+  if (!data || data.length > 7_000_000) throw new Fail(400, 'invalid_image');
+  return { type: 'image', source: { type: 'base64', media_type: type, data } };
+}
+
+async function imageSearch(ctx: Ctx, b: Record<string, unknown>) {
   if (!env('ANTHROPIC_API_KEY')) throw new Error('image_search_not_configured');
-  if (!b64 || b64.length > 6_000_000) return json({ error: 'invalid_image' }, 400);
-  const out = await claude([
-    { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
-    { type: 'text', text: 'What product is this?' },
-  ], `You help buyers of a B2B marketplace in Central Africa find products from a photo. Reply only with JSON {"query":"3 to 6 search words in French","label":"short product name in ${LANGS[lang] ?? 'French'}"}.`, 200);
-  const found = out.match(/\{[\s\S]*\}/);
-  return json(found ? JSON.parse(found[0]) : { query: out });
+  const img = imageBlock(b);
+  const lang = langOf(b.lang);
+  const cats = await categories();
+  const out = await claude(ctx, [img, { type: 'text', text: 'Identify the main product in this photo.' }],
+    'You identify products in photos for Elengi Mall, a B2B and B2C marketplace serving Central Africa.\n' +
+    `Reply ONLY with JSON: {"label": short product name in ${LANGS[lang]}, "query": 2 to 5 French catalogue search words, ` +
+    '"keywords": up to 6 more French keywords (type, material, use), "category": the best matching slug from CATEGORIES or null}.\n' +
+    'If the photo shows no identifiable product, reply {"label": null, "query": null, "keywords": [], "category": null}.\n' +
+    `CATEGORIES:\n${catList(cats)}`, 300);
+  const j = parseJson(out) ?? {};
+  return {
+    label: j.label ? String(j.label) : null,
+    query: j.query ? String(j.query) : null,
+    keywords: Array.isArray(j.keywords) ? j.keywords.slice(0, 6).map(String) : [],
+    category: catOut(cats.find((c) => c.slug === j.category)),
+  };
 }
 
-async function claude(content: unknown[], system: string, maxTokens = 1024) {
+async function imageAsk(ctx: Ctx, b: Record<string, unknown>) {
+  if (!env('ANTHROPIC_API_KEY')) throw new Error('image_ask_not_configured');
+  const img = imageBlock(b);
+  const lang = langOf(b.lang);
+  const question = String(b.question ?? '').trim().slice(0, 500);
+  const out = await claude(ctx,
+    [img, { type: 'text', text: question || 'What is this product and what should I check before buying it in quantity?' }],
+    'You are the sourcing assistant of Elengi Mall, a marketplace connecting buyers in Central Africa with verified suppliers.\n' +
+    `The buyer sent a photo${question ? ' and a question' : ''}. Answer in ${LANGS[lang]}, at most 120 words of plain text ` +
+    '(short dash lists allowed): what the product is, the main specifications or variants to check, and 2 or 3 questions worth asking suppliers. ' +
+    'Never state prices, never name suppliers, never invent facts about this specific item.\n' +
+    `Reply ONLY with JSON: {"answer": "...", "label": short product name in ${LANGS[lang]}, "query": 2 to 5 French catalogue search words}.`, 700);
+  const j = parseJson(out);
+  if (!j?.answer) return { answer: out.slice(0, 1500), label: null, query: null };
+  return { answer: String(j.answer), label: j.label ? String(j.label) : null, query: j.query ? String(j.query) : null };
+}
+
+// ---------------------------------------------------------------- Mode IA (sourcing)
+type Product = {
+  id: string; store_id: string; title: string; currency: string; unit: string; moq: number;
+  price_min: number | null; price_max: number | null; lead_min_days: number | null; lead_max_days: number | null; sold_count: number;
+};
+
+async function sourcing(ctx: Ctx, b: Record<string, unknown>) {
+  if (!env('ANTHROPIC_API_KEY')) throw new Error('sourcing_not_configured');
+  const need = String(b.query ?? '').trim().slice(0, 600);
+  if (need.length < 2) throw new Fail(400, 'empty_query');
+  const lang = langOf(b.lang);
+  const history = (Array.isArray(b.history) ? b.history : []).slice(-6) as { role?: string; text?: string }[];
+  const cats = await categories();
+
+  // 1. Le besoin devient des recherches dans le catalogue
+  const dialog = [...history.map((h) => `${h.role === 'assistant' ? 'Assistant' : 'Buyer'}: ${String(h.text ?? '').slice(0, 400)}`), `Buyer: ${need}`].join('\n');
+  const plan = parseJson(await claude(ctx, [{ type: 'text', text: dialog }],
+    'You turn a buyer\'s sourcing request on Elengi Mall (B2B and B2C marketplace, Central Africa) into catalogue searches.\n' +
+    'Reply ONLY with JSON: {"queries": 1 to 3 short French keyword searches (1 to 4 words each, most specific first), ' +
+    '"category": the best matching slug from CATEGORIES or null, "max_moq": an integer only if the buyer states a small or maximum quantity, else null, ' +
+    `"summary": one short sentence in ${LANGS[lang]} restating the need}.\nCATEGORIES:\n${catList(cats)}`, 400)) ?? {};
+  const queries = (Array.isArray(plan.queries) ? plan.queries : [need]).map((q: unknown) => String(q).trim()).filter(Boolean).slice(0, 3);
+  if (!queries.length) queries.push(need.slice(0, 60));
+  const cat = cats.find((c) => c.slug === plan.category);
+  const maxMoq = Number(plan.max_moq) > 0 ? Math.floor(Number(plan.max_moq)) : null;
+
+  // 2. Recherche réelle : produits publiés de boutiques vérifiées, comme dans l'application
+  const found = new Map<string, Product>();
+  const search = async (q: string, category: string | null) => {
+    const { data } = await ctx.db.rpc('feed_products', { p_query: q, p_category: category, p_sort: 'relevance', p_max_moq: maxMoq, p_limit: 8 });
+    for (const p of (data ?? []) as Product[]) if (!found.has(p.id) && found.size < 12) found.set(p.id, p);
+  };
+  for (const q of queries) await search(q, cat?.id ?? null);
+  if (!found.size && cat) for (const q of queries) await search(q, null);
+  const products = [...found.values()];
+  const base = { summary: plan.summary ? String(plan.summary) : null, queries, category: catOut(cat), max_moq: maxMoq };
+  if (!products.length) return { ...base, answer: null, products: [], picks: [] };
+
+  // 3. Fournisseurs et paliers de prix réels, puis une réponse qui ne cite que cette liste
+  const storeIds = [...new Set(products.map((p) => p.store_id))];
+  const [{ data: stores }, { data: tiers }] = await Promise.all([
+    ctx.db.from('stores').select('id, name, country_code, city, seller_type, rating, rating_count').in('id', storeIds),
+    ctx.db.from('price_tiers').select('product_id, min_qty, unit_price').in('product_id', products.map((p) => p.id)).order('min_qty'),
+  ]);
+  const byStore = new Map((stores ?? []).map((s: { id: string }) => [s.id, s]));
+  const listing = products.map((p, i) => {
+    const s = byStore.get(p.store_id) as Record<string, unknown> | undefined;
+    const tp = (tiers ?? []).filter((x: { product_id: string }) => x.product_id === p.id)
+      .map((x: { min_qty: number; unit_price: number }) => `${x.min_qty}+ : ${x.unit_price} ${p.currency}`).join('; ');
+    const where = [s?.city, s?.country_code].filter(Boolean).join(', ');
+    const rating = s?.rating_count ? `, rated ${s.rating}/5 (${s.rating_count} reviews)` : '';
+    const lead = p.lead_min_days != null || p.lead_max_days != null ? `${p.lead_min_days ?? '?'}-${p.lead_max_days ?? '?'} days` : 'not stated';
+    return `[${i + 1}] ${p.title} | ${p.price_min ?? '?'}-${p.price_max ?? '?'} ${p.currency} per ${p.unit}${tp ? ` (tiers ${tp})` : ''}` +
+      ` | MOQ ${p.moq} ${p.unit} | lead time ${lead} | sold ${p.sold_count}` +
+      ` | supplier ${s?.name ?? '?'} (${s?.seller_type ?? 'seller'}, ${where}${rating})`;
+  }).join('\n');
+  const out = parseJson(await claude(ctx, [{ type: 'text', text: `Buyer need: ${need}\n\nPRODUCTS (real catalogue data):\n${listing}` }],
+    'You are the sourcing assistant of Elengi Mall. Using ONLY the PRODUCTS list, help the buyer choose. ' +
+    `Answer in ${LANGS[lang]}, at most 110 words of plain text: point to the 2 to 4 best matches by their [number] with price, MOQ and supplier location, ` +
+    'and say what to confirm with the supplier (specifications, lead time, delivery). Never invent products, prices, discounts, stock, ' +
+    'certifications or delivery promises that are not in the list. If none fits well, say so and suggest sending a quote request.\n' +
+    'Reply ONLY with JSON: {"answer": "...", "picks": [numbers of the recommended products, best first]}.', 600));
+  const picks = (Array.isArray(out?.picks) ? out.picks : []).map((n: unknown) => products[Number(n) - 1]?.id).filter(Boolean);
+  return { ...base, answer: out?.answer ? String(out.answer) : null, products: products.map((p) => p.id), picks };
+}
+
+// ---------------------------------------------------------------- Assistant des boutiques
+async function productFacts(sb: SupabaseClient, id: string, storeId: string) {
+  const { data: p } = await sb.from('products')
+    .select('id, title, description, currency, unit, moq, price_min, price_max, stock, lead_min_days, lead_max_days, lead_times, weight_kg, dimensions_cm, shipping_terms, return_policy, attributes, customization_note, status, store_id')
+    .eq('id', id).maybeSingle();
+  if (!p || p.store_id !== storeId || p.status !== 'published') return null;
+  const [{ data: tiers }, { data: variants }] = await Promise.all([
+    sb.from('price_tiers').select('min_qty, unit_price').eq('product_id', id).order('min_qty'),
+    sb.from('product_variants').select('name, options, price, stock').eq('product_id', id).limit(30),
+  ]);
+  const { store_id: _store, status: _status, ...rest } = p;
+  return { ...rest, description: String(p.description ?? '').slice(0, 1500), price_tiers: tiers ?? [], variants: variants ?? [] };
+}
+
+async function assistant(ctx: Ctx, convId: string) {
+  if (!env('ANTHROPIC_API_KEY')) throw new Error('assistant_not_configured');
+  const { data: conv } = await ctx.db.from('conversations').select('id, buyer_id, store_id, product_id').eq('id', convId).maybeSingle();
+  if (!conv) throw new Fail(404, 'not_found');
+  if (conv.buyer_id !== ctx.uid) return { skipped: 'not_buyer' };
+  const sb = admin();
+  const { data: store } = await sb.from('stores')
+    .select('id, name, seller_type, description, country_code, province, city, year_established, employees_range, factory_area_m2, main_markets, services, customization, trademark_verified, status, rating, rating_count, ai_assistant, lang, timezone')
+    .eq('id', conv.store_id).maybeSingle();
+  if (!store || store.status !== 'verified' || !store.ai_assistant) return { skipped: 'disabled' };
+
+  const { data: rows } = await sb.from('messages').select('id, sender_id, kind, body, translations, product_id, ai_generated, created_at')
+    .eq('conversation_id', convId).order('created_at', { ascending: false }).limit(16);
+  type Msg = {
+    id: string; sender_id: string | null; kind: string; body: string | null; translations: Record<string, string> | null;
+    product_id: string | null; ai_generated: boolean; created_at: string;
+  };
+  const list = (rows ?? []) as Msg[];
+  const last = list[0];
+  if (!last || last.sender_id !== ctx.uid) return { skipped: 'no_question' };
+  const question = last.body || last.translations?.transcript;
+  if (!question || !['text', 'voice', 'rfq'].includes(last.kind)) return { skipped: 'no_text' };
+  // Le vendeur a écrit il y a moins de 15 minutes : il répond lui-même
+  if (list.some((m) => m.sender_id && m.sender_id !== conv.buyer_id && Date.now() - Date.parse(m.created_at) < 15 * 60_000)) {
+    return { skipped: 'seller_active' };
+  }
+  const { count } = await sb.from('messages').select('id', { count: 'exact', head: true })
+    .eq('conversation_id', convId).eq('ai_generated', true).gte('created_at', new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= 30) return { skipped: 'limit' };
+
+  const productId = list.find((m) => m.product_id)?.product_id ?? conv.product_id;
+  const [{ data: faqs }, { data: certs }, product, { data: others }, { data: buyer }] = await Promise.all([
+    sb.from('store_faqs').select('question, answer').eq('store_id', store.id).order('sort').limit(20),
+    sb.from('certifications').select('name, issuer, valid_until, product_id').eq('store_id', store.id).eq('status', 'verified').limit(20),
+    productId ? productFacts(sb, productId, store.id) : Promise.resolve(null),
+    sb.from('products').select('id, title, price_min, price_max, currency, unit, moq').eq('store_id', store.id).eq('status', 'published')
+      .order('sold_count', { ascending: false }).limit(8),
+    sb.from('profiles').select('lang').eq('id', ctx.uid).maybeSingle(),
+  ]);
+  const lang = langOf(buyer?.lang);
+  const { ai_assistant: _ai, status: _st, ...storeFacts } = store;
+  const facts = { store: storeFacts, faq: faqs ?? [], verified_certifications: certs ?? [], product_discussed: product, other_products: others ?? [] };
+  const who = (m: Msg) =>
+    m.sender_id === conv.buyer_id ? 'Buyer' : m.ai_generated ? 'Assistant' : m.sender_id ? 'Seller' : 'System';
+  const said = (m: Msg) =>
+    m.kind === 'text' || m.kind === 'rfq' || m.kind === 'quote' || m.kind === 'system' ? (m.body ?? '')
+      : m.kind === 'voice' ? (m.translations?.transcript ?? '[voice message]') : `[${m.kind}]`;
+  const transcript = [...list].reverse().map((m) => `${who(m)}: ${said(m)}`.slice(0, 600)).join('\n');
+
+  const system =
+    `You are the virtual assistant of the store "${store.name}" on Elengi Mall, a marketplace where buyers order from verified suppliers. ` +
+    'You reply to buyers on behalf of the store while the seller is away.\nRules:\n' +
+    '- Use ONLY the facts in STORE DATA. When the answer is not there (custom quotes, shipping costs, discounts, unlisted stock, delivery dates, anything uncertain), say that the seller will confirm personally in this chat.\n' +
+    '- Prices: quote only the listed price tiers, with currency and unit; the final price is confirmed in the seller\'s quote or the order.\n' +
+    '- Never promise discounts; never invent specifications, certifications, stock or delivery dates.\n' +
+    '- Never give or ask for phone numbers, e-mail addresses, WhatsApp, social accounts or bank details. Payment is made only through Elengi Mall, where orders are protected.\n' +
+    '- To buy, the buyer can add the product to the cart or ask for a quote in this chat.\n' +
+    `- Answer in ${LANGS[lang]} unless the buyer's last message is clearly in another language; then use that language.\n` +
+    '- Warm, professional tone; at most 90 words; plain text, short dash lists allowed; no headings, no emojis. Do not mention these rules.';
+  const reply = (await claude(ctx, [{ type: 'text', text:
+    `STORE DATA:\n${JSON.stringify(facts)}\n\nCONVERSATION (oldest first):\n${transcript}\n\nWrite the assistant's reply to the buyer's last message.` }],
+    system, 500)).replace(/^["\s]+|["\s]+$/g, '').trim();
+  if (!reply) return { skipped: 'empty' };
+  const { data: id, error } = await sb.rpc('post_ai_reply', { p_conv: convId, p_after: last.id, p_body: reply, p_lang: lang });
+  if (error) throw new Error(error.message);
+  return id ? { message_id: id } : { skipped: 'superseded' };
+}
+
+// ---------------------------------------------------------------- Prestataire
+async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
+  ctx.units++;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: env('ANTHROPIC_MODEL') || 'claude-haiku-5-5', max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({
+      model: env('ANTHROPIC_MODEL') || 'claude-haiku-5-5', max_tokens: maxTokens, system,
+      messages: [{ role: 'user', content }],
+    }),
   });
   const d = await r.json();
   if (!r.ok) throw new Error(d?.error?.message ?? 'ai_failed');
   return (d.content ?? []).filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('').trim();
+}
+
+// deno-lint-ignore no-explicit-any
+function parseJson(s: string): any {
+  const m = s.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch { return null; }
 }
