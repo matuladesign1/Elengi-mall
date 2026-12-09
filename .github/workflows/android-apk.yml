@@ -1,6 +1,6 @@
 # Fabrique l'application Android (fichier APK à installer directement sur un téléphone)
 # sur les serveurs de GitHub, sans compte Expo, la teste sur des téléphones virtuels
-# (Android 11 et 14), puis la publie dans « Releases ».
+# Android 7, 11 et 14, puis la publie dans « Releases ».
 # Lien qui donne toujours la dernière version testée :
 # https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk
 name: Application Android — fichier APK
@@ -19,9 +19,21 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
-    name: Compilation
+    # « publication » : le fichier pour les téléphones (ARM).
+    # « tests » : la même application pour les téléphones virtuels (x86_64), qui ne savent pas
+    # tous exécuter le code ARM.
+    name: Compilation (${{ matrix.nom }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      matrix:
+        include:
+          - nom: publication
+            abis: armeabi-v7a,arm64-v8a
+            artefact: elengi-mall-apk
+          - nom: tests
+            abis: x86_64
+            artefact: elengi-mall-apk-x86_64
     defaults:
       run:
         working-directory: mobile
@@ -44,8 +56,8 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package.json') }}
-          restore-keys: gradle-${{ runner.os }}-
+          key: gradle-${{ runner.os }}-${{ matrix.nom }}-${{ hashFiles('mobile/package.json') }}
+          restore-keys: gradle-${{ runner.os }}-${{ matrix.nom }}-
 
       - name: Installer les dépendances
         run: npm install --no-audit --no-fund || npm install --no-audit --no-fund --legacy-peer-deps
@@ -64,7 +76,7 @@ jobs:
         working-directory: mobile/android
         run: >-
           ./gradlew assembleRelease --no-daemon --stacktrace
-          -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          -PreactNativeArchitectures=${{ matrix.abis }}
           -Pexpo.useLegacyPackaging=true
           "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
 
@@ -76,24 +88,33 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: elengi-mall-apk
+          name: ${{ matrix.artefact }}
           path: dist/elengi-mall.apk
           retention-days: 30
 
   lancement:
-    name: Test de lancement (Android API ${{ matrix.api-level }})
+    name: Test de lancement (Android ${{ matrix.android }})
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        api-level: [30, 34]
+        include:
+          - android: '14, fichier publié'
+            api-level: 34
+            artefact: elengi-mall-apk
+          - android: '11'
+            api-level: 30
+            artefact: elengi-mall-apk-x86_64
+          - android: '7'
+            api-level: 24
+            artefact: elengi-mall-apk-x86_64
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: elengi-mall-apk
+          name: ${{ matrix.artefact }}
           path: .
       - name: Activer l'accélération matérielle
         run: |
@@ -139,7 +160,7 @@ jobs:
           1. Sur le téléphone, téléchargez **elengi-mall.apk** ci-dessous.
           2. Ouvrez le fichier, puis autorisez l'installation si Android le demande.
 
-          Testée au lancement sur Android 11 et 14. Compilée depuis la branche ${{ github.ref_name }}, commit ${{ github.sha }}.
+          Testée au lancement sur Android 7, 11 et 14. Compilée depuis la branche ${{ github.ref_name }}, commit ${{ github.sha }}.
           EOF
           gh release create "$TAG" dist/elengi-mall.apk \
             --repo "${{ github.repository }}" \

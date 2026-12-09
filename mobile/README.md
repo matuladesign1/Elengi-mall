@@ -4,7 +4,7 @@ Expo SDK 58 (React Native 0.88), Expo Router, Supabase. Acheteurs : catalogue, r
 
 ## Télécharger l’application Android
 
-Chaque modification du dossier `mobile` relance le workflow **Application Android — fichier APK** (GitHub Actions, sans compte Expo). Il compile l’APK, l’ouvre sur des téléphones virtuels Android 11 et 14, et ne le publie que si l’application reste ouverte sur tous les écrans testés. Le lien reste le même :
+Chaque modification du dossier `mobile` relance le workflow **Application Android — fichier APK** (GitHub Actions, sans compte Expo). Il compile l’APK, l’ouvre sur des téléphones virtuels Android 7, 11 et 14, et ne le publie que si l’application reste ouverte sur tous les écrans testés. Le lien reste le même :
 
 https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk
 

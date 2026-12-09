@@ -16,8 +16,12 @@ textes() { # relève les textes visibles de l'écran courant
   echo | tee -a "$OUT/resume.txt"
 }
 
-echo "Architectures du téléphone : $(adb shell getprop ro.product.cpu.abilist)" | tee "$OUT/resume.txt"
-echo "Version d'Android : $(adb shell getprop ro.build.version.release)" | tee -a "$OUT/resume.txt"
+processus() { # numéro du processus de l'application, vide si elle est fermée
+  adb shell "ps -A 2>/dev/null; ps 2>/dev/null" | tr -d '\r' | awk -v p="$PKG" '$NF == p { print $2; exit }'
+}
+
+echo "Architectures du téléphone : $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')" | tee "$OUT/resume.txt"
+echo "Version d'Android : $(adb shell getprop ro.build.version.release | tr -d '\r')" | tee -a "$OUT/resume.txt"
 if ! adb install -r -g elengi-mall.apk 2>&1 | tee -a "$OUT/resume.txt" | grep -q Success; then
   echo "ÉCHEC : installation refusée" | tee -a "$OUT/resume.txt"
   exit 1
@@ -50,15 +54,18 @@ textes "$n-accueil-defilement"
 
 adb logcat -d > "$OUT/journal.txt"
 echo "--- Messages de l'application (JavaScript) :"
-grep -E " ReactNativeJS: " "$OUT/journal.txt" | head -40 || true
+grep -E "ReactNativeJS" "$OUT/journal.txt" | head -40 || true
 
-pid=$(adb shell pidof "$PKG" | tr -d '\r')
+pid=$(processus)
 echo "Processus de l'application : ${pid:-aucun} (test de $(( $(date +%s) - debut )) s)" | tee -a "$OUT/resume.txt"
-adb shell dumpsys activity activities | grep -E "ResumedActivity" | head -2 | tee -a "$OUT/resume.txt"
+adb shell dumpsys activity activities | tr -d '\r' | grep -E "ResumedActivity" | head -2 | tee -a "$OUT/resume.txt"
 
-if [ -z "$pid" ] || grep -A1 "FATAL EXCEPTION" "$OUT/journal.txt" | grep -q "Process: $PKG"; then
+plantage_java=$(grep -A1 "FATAL EXCEPTION" "$OUT/journal.txt" | grep -c "Process: $PKG")
+plantage_natif=$(grep -c ">>> $PKG <<<" "$OUT/journal.txt")
+if [ -z "$pid" ] || [ "$plantage_java" -gt 0 ] || [ "$plantage_natif" -gt 0 ]; then
   echo "ÉCHEC : l'application s'est fermée" | tee -a "$OUT/resume.txt"
-  grep -A 30 "FATAL EXCEPTION" "$OUT/journal.txt" | head -80
+  grep -A 30 "FATAL EXCEPTION" "$OUT/journal.txt" | head -60
+  grep -B 2 -A 25 ">>> $PKG <<<" "$OUT/journal.txt" | head -60
   exit 1
 fi
 echo "RÉUSSI : l'application est restée ouverte sur tous les écrans" | tee -a "$OUT/resume.txt"
