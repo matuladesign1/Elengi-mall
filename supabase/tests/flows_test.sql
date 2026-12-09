@@ -143,3 +143,16 @@ select admin_set_user_status(:'other', 'suspended');
 reset role; select set_config('request.jwt.claim.sub', :'other', false); set role authenticated;
 select 'modérateur suspendu sans accès' as t, (select count(*) = 0 from kyc_documents) as ok;
 reset role;
+
+-- ===== Panier → commande : prix fixé par la base, minimum de commande respecté =====
+select set_config('request.jwt.claim.sub', :'buyer', false); set role authenticated;
+insert into cart_items (user_id, product_id, qty) values (:'buyer', :'product_id', 50);
+do $$ begin
+  begin perform checkout_store_cart(store_id) from products limit 1; raise exception 'ÉCHEC : minimum de commande ignoré';
+  exception when invalid_parameter_value then raise notice 'ok : minimum de commande appliqué'; end;
+end $$;
+update cart_items set qty = 600 where user_id = auth.uid();
+select checkout_store_cart(:'store_id') as cart_order \gset
+select 'commande panier au palier 500 (9,20)' as t, (select total = 5520 and status = 'pending_payment' from orders where id = :'cart_order') as ok
+union all select 'panier vidé', (select count(*) = 0 from cart_items);
+reset role;

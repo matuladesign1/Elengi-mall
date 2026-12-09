@@ -1,0 +1,16 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcnbfywbzoxzcohapwnq.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_s20kpivHWotgMlLreZ13KA_ATsU6835",
+        "EXPO_PUBLIC_WEB_URL": "https://elengi-mall-admin.vercel.app"
+      }
+    },
+    "development": { "extends": "base", "developmentClient": true, "distribution": "internal" },
+    "preview": { "extends": "base", "distribution": "internal", "android": { "buildType": "apk" } },
+    "production": { "extends": "base", "autoIncrement": true }
+  },
+  "submit": { "production": {} }
+}

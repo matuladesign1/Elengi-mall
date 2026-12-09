@@ -118,3 +118,13 @@ pre.json { background: #FBFAFA; border: 1px solid var(--line); border-radius: 8p
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .lockup { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 22px/1 var(--display); color: var(--ink); letter-spacing: .02em; }
 .lockup img { border-radius: 10px; }
+
+/* Écran d'appel (ouvert dans l'application mobile) */
+.call-page { position: fixed; inset: 0; background: #1A0009 repeating-linear-gradient(-30deg, transparent 0 26px, rgb(255 255 255 / .03) 26px 52px); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 24px 16px 40px; }
+.call-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.call-remote { width: 100%; height: 100%; object-fit: cover; }
+.call-local { position: absolute; top: 16px; right: 16px; width: 112px; height: 160px; object-fit: cover; border-radius: 12px; border: 2px solid rgb(255 255 255 / .6); }
+.call-state { position: relative; font: 600 18px var(--display); text-align: center; margin: 0 0 24px; }
+.call-bar { position: relative; display: flex; gap: 12px; }
+.call-bar button { font: 600 15px var(--body); padding: 14px 18px; border-radius: 999px; border: 0; background: rgb(255 255 255 / .16); color: #fff; }
+.call-bar .hang { background: var(--brand); }

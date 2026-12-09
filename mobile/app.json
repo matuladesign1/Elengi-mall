@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Elengi Mall",
+    "slug": "elengi-mall",
+    "scheme": "elengimall",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.elengimall.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Elengi Mall utilise l’appareil photo pour les appels vidéo, la recherche par photo et l’envoi de photos aux vendeurs.",
+        "NSMicrophoneUsageDescription": "Elengi Mall utilise le micro pour les messages vocaux, la recherche vocale et les appels.",
+        "NSPhotoLibraryUsageDescription": "Elengi Mall accède à vos photos pour les envoyer aux vendeurs ou rechercher un produit.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.elengimall.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundImage": "./assets/adaptive-background.png"
+      },
+      "permissions": ["CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#FFFFFF" }],
+      ["expo-audio", { "microphonePermission": "Elengi Mall utilise le micro pour les messages vocaux, la recherche vocale et les appels." }],
+      ["expo-image-picker", {
+        "photosPermission": "Elengi Mall accède à vos photos pour les envoyer aux vendeurs ou rechercher un produit.",
+        "cameraPermission": "Elengi Mall utilise l’appareil photo pour les appels vidéo et la recherche par photo."
+      }]
+    ]
+  }
+}
