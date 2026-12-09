@@ -1,0 +1,145 @@
+-- Parcours complets joués avec les vrais rôles (RLS active) : ./run_local.sh flows_test.sql
+\set ON_ERROR_STOP 1
+\set QUIET 1
+\set admin '00000000-0000-0000-0000-00000000000a'
+\set seller '00000000-0000-0000-0000-00000000000b'
+\set buyer '00000000-0000-0000-0000-00000000000c'
+\set other '00000000-0000-0000-0000-00000000000d'
+
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
+  (:'admin', 'omalbac@gmail.com', now(), '{"full_name":"Admin ELENGI"}'),
+  (:'seller', 'vendeur@example.com', now(), '{"full_name":"Maison Nguvu","lang":"sw"}'),
+  (:'buyer', 'acheteur@example.com', now(), '{"full_name":"Grace K.","lang":"ln"}'),
+  (:'other', 'autre@example.com', null, '{"lang":"xx"}');
+select 'profils' as t, count(*) = 4 as ok from profiles
+union all select 'super_admin si e-mail confirmé', exists (select 1 from user_roles where user_id = :'admin' and role_key = 'super_admin')
+union all select 'langue invalide → fr', (select lang = 'fr' from profiles where id = :'other');
+
+-- ===== Vendeur : création de boutique, tentative d'auto-vérification =====
+select set_config('request.jwt.claim.sub', :'seller', false); set role authenticated;
+insert into stores (owner_id, name, slug, city, status) values (:'seller', 'Nguvu Ciment', 'nguvu-ciment', 'Lubumbashi', 'verified')
+returning id as store_id, status = 'draft' as forced_draft \gset
+select 'statut forcé en brouillon' as t, :'forced_draft'::boolean as ok
+union all select 'rôle vendeur attribué', exists (select 1 from user_roles where user_id = :'seller' and role_key = 'seller');
+do $$ begin
+  begin update stores set status = 'verified' where owner_id = auth.uid();
+        raise exception 'ÉCHEC : auto-vérification acceptée';
+  exception when insufficient_privilege then raise notice 'ok : auto-vérification refusée'; end;
+end $$;
+update stores set status = 'pending' where id = :'store_id';
+insert into kyc_documents (store_id, doc_type, file_path) values (:'store_id', 'rccm', :'store_id' || '/rccm.pdf');
+insert into storage.objects (bucket_id, name) values ('kyc-documents', :'store_id' || '/rccm.pdf');
+
+-- ===== Admin : vérification =====
+reset role; select set_config('request.jwt.claim.sub', :'admin', false); set role authenticated;
+update stores set status = 'verified', status_note = 'Documents conformes' where id = :'store_id';
+update kyc_documents set status = 'approved' where store_id = :'store_id';
+select 'boutique vérifiée' as t, (select status = 'verified' and verified_by = auth.uid() from stores where id = :'store_id') as ok
+union all select 'KYC horodaté', (select reviewed_by = auth.uid() from kyc_documents limit 1);
+
+-- ===== Vendeur : produit, paliers de prix, publication refusée =====
+reset role; select set_config('request.jwt.claim.sub', :'seller', false); set role authenticated;
+insert into products (store_id, title, description, unit, moq, status, is_sponsored)
+values (:'store_id', 'Ciment Portland 42.5 R', 'Sac de 50 kg, livraison Lubumbashi', 'bag', 100, 'published', true)
+returning id as product_id \gset
+insert into price_tiers (product_id, min_qty, unit_price) values (:'product_id', 100, 9.80), (:'product_id', 500, 9.20), (:'product_id', 1000, 8.60);
+insert into storage.objects (bucket_id, name) values ('product-media', :'store_id' || '/' || :'product_id' || '/1.jpg');
+select 'brouillon, non sponsorisé' as t, (select status = 'draft' and not is_sponsored from products where id = :'product_id') as ok
+union all select 'fourchette de prix calculée', (select price_min = 8.60 and price_max = 9.80 from products where id = :'product_id');
+do $$ begin
+  begin update products set status = 'published'; raise exception 'ÉCHEC : auto-publication acceptée';
+  exception when insufficient_privilege then raise notice 'ok : auto-publication refusée'; end;
+end $$;
+update products set status = 'pending_review' where id = :'product_id';
+
+reset role; select set_config('request.jwt.claim.sub', :'admin', false); set role authenticated;
+update products set status = 'published' where id = :'product_id';
+
+-- ===== Visiteur anonyme : catalogue public =====
+reset role; select set_config('request.jwt.claim.sub', '', false); set role anon;
+select 'anon voit le produit publié' as t, (select count(*) = 1 from search_products('ciment')) as ok
+union all select 'anon voit les paliers', (select count(*) = 3 from price_tiers)
+union all select 'anon ne voit pas les docs KYC', (select count(*) = 0 from kyc_documents);
+
+-- ===== Acheteur : demande de devis, message avec numéro =====
+reset role; select set_config('request.jwt.claim.sub', :'buyer', false); set role authenticated;
+select create_rfq(:'store_id', :'product_id', 600, 'Kolwezi', 'Livraison avant fin du mois ?') as rfq_id \gset
+select id as conv_id from conversations where buyer_id = auth.uid() \gset
+insert into messages (conversation_id, sender_id, kind, body)
+values (:'conv_id', :'buyer', 'text', 'Appelez-moi au +243 812 345 678 ou payez direct sur mon M-Pesa');
+select 'numéro masqué' as t, (select body like '%[numéro masqué]%' and risk_flag from messages where kind = 'text') as ok
+union all select 'motifs détectés', (select risk_reasons @> array['phone','off_platform_payment'] from messages where kind = 'text')
+union all select 'acheteur ne lit pas le journal', (select count(*) = 0 from audit_log)
+union all select 'compteur vendeur = 2', (select store_unread = 2 from conversations where id = :'conv_id');
+do $$ begin
+  begin insert into messages (conversation_id, sender_id, kind, body) select id, auth.uid(), 'quote', 'faux devis' from conversations;
+        raise exception 'ÉCHEC : faux devis accepté';
+  exception when insufficient_privilege then raise notice 'ok : type de message réservé refusé'; end;
+end $$;
+
+-- ===== Autre utilisateur : aucune fuite =====
+reset role; select set_config('request.jwt.claim.sub', :'other', false); set role authenticated;
+select 'autre : 0 conversation' as t, (select count(*) = 0 from conversations) as ok
+union all select 'autre : 0 message', (select count(*) = 0 from messages)
+union all select 'autre : 0 profil tiers', (select count(*) = 1 from profiles)
+union all select 'autre : fichier KYC invisible', (select count(*) = 0 from storage.objects where bucket_id = 'kyc-documents');
+do $$ begin
+  begin insert into storage.objects (bucket_id, name) select 'product-media', id || '/x/pirate.jpg' from stores limit 1;
+        raise exception 'ÉCHEC : dépôt de fichier dans une boutique tierce';
+  exception when insufficient_privilege then raise notice 'ok : dépôt refusé hors de sa boutique'; end;
+end $$;
+
+-- ===== Vendeur : devis à partir de la demande =====
+reset role; select set_config('request.jwt.claim.sub', :'seller', false); set role authenticated;
+select 'vendeur voit le nom de l''acheteur' as t, (select full_name = 'Grace K.' from profiles where id = :'buyer') as ok
+union all select 'mais pas son e-mail', (select count(*) = 0 from user_private where user_id = :'buyer');
+insert into quotes (store_id, rfq_id, buyer_id, discount_rate, shipping_fee, tax_rate, delivery_min_days, delivery_max_days)
+values (:'store_id', :'rfq_id', :'other', 0.05, 120, 0.16, 5, 9) returning id as quote_id \gset
+insert into quote_items (quote_id, product_id, description, quantity, unit_price) values (:'quote_id', :'product_id', 'Ciment 42.5 R — sac 50 kg', 600, 9.20);
+update quotes set status = 'sent' where id = :'quote_id';
+select 'acheteur pris de la demande' as t, (select buyer_id = :'buyer' from quotes where id = :'quote_id') as ok
+union all select 'totaux : 5520 − 276 + 120 + TVA 16 %', (select subtotal = 5520 and discount_amount = 276 and tax_amount = 858.24 and total = 6222.24 from quotes where id = :'quote_id')
+union all select 'message devis posté', (select count(*) = 1 from messages where kind = 'quote');
+
+-- ===== Acheteur : acceptation → commande =====
+reset role; select set_config('request.jwt.claim.sub', :'buyer', false); set role authenticated;
+update quotes set status = 'accepted' where id = :'quote_id';
+select 'acheteur ne peut pas forcer le statut' as t, (select status = 'sent' from quotes where id = :'quote_id') as ok;
+select respond_quote(:'quote_id', 'accept') as order_id \gset
+select 'commande créée' as t, (select status = 'pending_payment' and total = 6222.24 and number like 'ELS-%' from orders where id = :'order_id') as ok
+union all select 'lignes copiées', (select count(*) = 1 from order_items where order_id = :'order_id');
+do $$ begin
+  begin perform update_order_status(id, 'delivered') from orders; raise exception 'ÉCHEC : livraison déclarée sans paiement';
+  exception when insufficient_privilege then raise notice 'ok : transition interdite'; end;
+end $$;
+
+-- ===== Finance : virement constaté =====
+reset role; select set_config('request.jwt.claim.sub', :'admin', false); set role authenticated;
+do $$ begin
+  begin perform confirm_bank_transfer(id, 'RAWBANK-001', 100) from orders; raise exception 'ÉCHEC : montant faux accepté';
+  exception when invalid_parameter_value then raise notice 'ok : montant incorrect refusé'; end;
+end $$;
+select confirm_bank_transfer(:'order_id', 'RAWBANK-001', 6222.24) is not null as paiement_ok;
+
+-- ===== Vendeur puis acheteur : expédition et réception =====
+reset role; select set_config('request.jwt.claim.sub', :'seller', false); set role authenticated;
+select update_order_status(:'order_id', 'preparing'); select update_order_status(:'order_id', 'shipped');
+reset role; select set_config('request.jwt.claim.sub', :'buyer', false); set role authenticated;
+select update_order_status(:'order_id', 'delivered');
+select 'commande livrée' as t, (select status = 'delivered' from orders where id = :'order_id') as ok;
+
+-- ===== Admin : tableau de bord, utilisateurs, journal =====
+reset role; select set_config('request.jwt.claim.sub', :'admin', false); set role authenticated;
+select 'stats' as t, (select (admin_dashboard_stats()->'orders'->>'delivered')::int = 1) as ok
+union all select 'liste utilisateurs', (select count(*) = 4 from admin_list_users())
+union all select 'journal : texte original conservé', (select count(*) = 1 from audit_log where action = 'message.masked' and data->>'original' like '%+243%')
+union all select 'journal : paiement tracé', (select count(*) >= 1 from audit_log where entity = 'payments');
+
+-- ===== Compte suspendu : perd ses permissions =====
+reset role;
+insert into user_roles (user_id, role_key) values (:'other', 'moderator');
+select set_config('request.jwt.claim.sub', :'admin', false); set role authenticated;
+select admin_set_user_status(:'other', 'suspended');
+reset role; select set_config('request.jwt.claim.sub', :'other', false); set role authenticated;
+select 'modérateur suspendu sans accès' as t, (select count(*) = 0 from kyc_documents) as ok;
+reset role;

@@ -1,0 +1,316 @@
+'use server';
+// Toutes les écritures passent par la session de l'utilisateur : les règles RLS et les gardes de la base décident.
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { serverClient } from '@/lib/supabase-server';
+
+function target(back, key, msg) {
+  const [path, query = ''] = String(back || '/').split('?');
+  const p = new URLSearchParams(query);
+  p.delete('ok'); p.delete('err'); p.set(key, msg);
+  return `${path}?${p}`;
+}
+function friendly(e) {
+  const m = e?.message ?? String(e);
+  if (/row-level security/i.test(m)) return 'Action non autorisée pour votre compte.';
+  if (e?.code === '23505') return 'Cette valeur existe déjà.';
+  if (e?.code === '23514' || e?.code === '22P02') return 'Une valeur saisie n’a pas le format attendu.';
+  return m;
+}
+async function run(fd, work, ok = 'Modification enregistrée.') {
+  const back = String(fd.get('_back') || '/');
+  let dest;
+  try {
+    const db = await serverClient();
+    const r = await work(db);
+    dest = r?.go ?? target(back, 'ok', r?.ok ?? ok);
+  } catch (e) {
+    dest = target(back, 'err', friendly(e));
+  }
+  revalidatePath(back.split('?')[0]);
+  redirect(dest);
+}
+const must = ({ data, error }) => { if (error) throw error; return data; };
+const changed = (res) => {
+  const rows = must(res);
+  if (!rows?.length) throw new Error('Action non autorisée ou élément introuvable.');
+  return rows;
+};
+const s = (fd, k) => { const v = fd.get(k); return v == null ? null : String(v).trim() || null; };
+const n = (fd, k) => {
+  const v = s(fd, k);
+  if (v == null) return null;
+  const x = Number(v.replace(/\s/g, '').replace(',', '.'));
+  if (!Number.isFinite(x)) throw new Error('Saisissez un nombre valide.');
+  return x;
+};
+const me = async (db) => (await db.auth.getUser()).data.user;
+const slugify = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+
+export async function signOut() {
+  const db = await serverClient();
+  await db.auth.signOut();
+  redirect('/connexion');
+}
+
+// ===================== Console =====================
+export async function setStoreStatus(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('stores').update({ status: s(fd, 'status'), status_note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Statut de la boutique mis à jour.');
+}
+export async function reviewKyc(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('kyc_documents').update({ status: s(fd, 'status'), note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Document examiné.');
+}
+export async function moderateProduct(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    if (status === 'rejected' && !s(fd, 'note')) throw new Error('Indiquez au vendeur la raison du refus.');
+    changed(await db.from('products').update({ status, status_note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Décision enregistrée.');
+}
+export async function saveCategory(fd) {
+  return run(fd, async (db) => {
+    const row = {
+      slug: slugify(s(fd, 'slug') || s(fd, 'fr') || ''), sort: n(fd, 'sort') ?? 0, is_active: fd.get('is_active') === 'on',
+      name: { fr: s(fd, 'fr'), en: s(fd, 'en'), ln: s(fd, 'ln'), sw: s(fd, 'sw') }, parent_id: s(fd, 'parent_id'),
+    };
+    if (!row.name.fr) throw new Error('Le nom en français est obligatoire.');
+    const id = s(fd, 'id');
+    if (id) changed(await db.from('categories').update(row).eq('id', id).select('id'));
+    else must(await db.from('categories').insert(row));
+  }, 'Catégorie enregistrée.');
+}
+export async function staffOrderStatus(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('update_order_status', { p_order: s(fd, 'id'), p_status: s(fd, 'status'), p_note: s(fd, 'note') }));
+  }, 'Commande mise à jour.');
+}
+export async function confirmTransfer(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('confirm_bank_transfer', { p_order: s(fd, 'order_id'), p_reference: s(fd, 'reference'), p_amount: n(fd, 'amount') }));
+  }, 'Virement confirmé : la commande est payée et le montant du vendeur est placé en séquestre.');
+}
+export async function setPayoutStatus(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    changed(await db.from('payouts').update({ status, ...(status === 'released' ? { released_at: new Date().toISOString(), provider_ref: s(fd, 'reference') } : {}) })
+      .eq('id', s(fd, 'id')).select('id'));
+  }, 'Reversement mis à jour.');
+}
+export async function resolveDispute(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    const done = ['resolved_buyer', 'resolved_seller', 'closed'].includes(status);
+    if (done && !s(fd, 'resolution')) throw new Error('Décrivez la décision prise.');
+    changed(await db.from('disputes').update({ status, resolution: s(fd, 'resolution'), ...(done ? { resolved_at: new Date().toISOString() } : {}) })
+      .eq('id', s(fd, 'id')).select('id'));
+  }, 'Litige mis à jour.');
+}
+export async function moderateMessage(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('messages').update({ moderation_status: s(fd, 'status') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Message traité.');
+}
+export async function closeReport(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    changed(await db.from('message_reports').update({ status: s(fd, 'status'), handled_by: user.id }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Signalement traité.');
+}
+export async function grantRole(fd) {
+  return run(fd, async (db) => { must(await db.from('user_roles').insert({ user_id: s(fd, 'user_id'), role_key: s(fd, 'role') })); }, 'Rôle attribué.');
+}
+export async function revokeRole(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('user_roles').delete().eq('user_id', s(fd, 'user_id')).eq('role_key', s(fd, 'role')).select('role_key'));
+  }, 'Rôle retiré.');
+}
+export async function setUserStatus(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('admin_set_user_status', { p_user: s(fd, 'user_id'), p_status: s(fd, 'status'), p_reason: s(fd, 'reason') }));
+  }, 'Statut du compte mis à jour.');
+}
+export async function addRate(fd) {
+  return run(fd, async (db) => {
+    const rate = n(fd, 'rate');
+    if (!rate || rate <= 0) throw new Error('Le taux doit être positif.');
+    must(await db.from('exchange_rates').insert({ base: s(fd, 'base'), quote: s(fd, 'quote'), rate, source: s(fd, 'source') || 'saisie manuelle' }));
+  }, 'Taux enregistré.');
+}
+export async function saveSetting(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const percent = n(fd, 'percent');
+    if (percent == null || percent < 0 || percent > 50) throw new Error('Saisissez un pourcentage entre 0 et 50.');
+    must(await db.from('platform_settings').upsert({ key: s(fd, 'key'), value: Math.round(percent * 100) / 10000, updated_by: user.id, updated_at: new Date().toISOString() }));
+  }, 'Réglage enregistré.');
+}
+export async function toggleCountry(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('countries').update({ enabled: s(fd, 'enabled') === 'true' }).eq('code', s(fd, 'code')).select('code'));
+  });
+}
+
+// ===================== Espace vendeur =====================
+export async function createStore(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const name = s(fd, 'name');
+    if (!name || name.length < 2) throw new Error('Indiquez le nom de votre entreprise.');
+    if (!s(fd, 'city')) throw new Error('Indiquez la ville de votre entreprise.');
+    const slug = `${slugify(name) || 'boutique'}-${Math.random().toString(36).slice(2, 6)}`;
+    must(await db.from('stores').insert({
+      owner_id: user.id, name, slug, city: s(fd, 'city'), seller_type: s(fd, 'seller_type') || 'retailer',
+      description: s(fd, 'description'), country_code: 'CD',
+    }));
+    return { go: '/vendeur?ok=' + encodeURIComponent('Boutique créée. Complétez vos informations et ajoutez vos documents.') };
+  });
+}
+export async function updateStore(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('stores').update({
+      name: s(fd, 'name'), city: s(fd, 'city'), seller_type: s(fd, 'seller_type'), description: s(fd, 'description'),
+      calls_enabled: fd.get('calls_enabled') === 'on',
+    }).eq('id', s(fd, 'id')).select('id, status'));
+  }, 'Boutique mise à jour.');
+}
+export async function savePrivate(fd) {
+  return run(fd, async (db) => {
+    const payout = s(fd, 'payout');
+    changed(await db.from('store_private').update({
+      legal_name: s(fd, 'legal_name'), rccm: s(fd, 'rccm'), id_nat: s(fd, 'id_nat'), tax_id: s(fd, 'tax_id'),
+      phone: s(fd, 'phone'), email: s(fd, 'email'), address: s(fd, 'address'), return_address: s(fd, 'return_address'),
+      payout_method: payout ? { details: payout } : null, updated_at: new Date().toISOString(),
+    }).eq('store_id', s(fd, 'store_id')).select('store_id'));
+  }, 'Informations légales enregistrées.');
+}
+export async function setStoreLogo(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('stores').update({ logo_path: s(fd, 'path') }).eq('id', s(fd, 'store_id')).select('id'));
+  }, 'Logo mis à jour.');
+}
+export async function registerKyc(fd) {
+  return run(fd, async (db) => {
+    must(await db.from('kyc_documents').insert({ store_id: s(fd, 'store_id'), doc_type: s(fd, 'doc_type'), file_path: s(fd, 'path') }));
+  }, 'Document ajouté.');
+}
+export async function submitStore(fd) {
+  return run(fd, async (db) => {
+    const id = s(fd, 'id');
+    const { count } = await db.from('kyc_documents').select('id', { count: 'exact', head: true }).eq('store_id', id);
+    if (!count) throw new Error('Ajoutez au moins un document (RCCM ou pièce d’identité) avant d’envoyer votre demande.');
+    changed(await db.from('stores').update({ status: 'pending' }).eq('id', id).select('id'));
+  }, 'Demande de vérification envoyée. L’équipe Elengi Mall vous répond après examen de vos documents.');
+}
+export async function createProduct(fd) {
+  return run(fd, async (db) => {
+    const title = s(fd, 'title');
+    if (!title || title.length < 3) throw new Error('Le titre doit faire au moins 3 caractères.');
+    const row = must(await db.from('products').insert({
+      store_id: s(fd, 'store_id'), title, category_id: s(fd, 'category_id'), unit: s(fd, 'unit') || 'piece',
+      moq: n(fd, 'moq') ?? 1, currency: s(fd, 'currency') || 'USD', description: s(fd, 'description'),
+    }).select('id').single());
+    return { go: `/vendeur/produits/${row.id}?ok=` + encodeURIComponent('Produit créé en brouillon. Ajoutez photos et prix par quantité.') };
+  });
+}
+export async function updateProduct(fd) {
+  return run(fd, async (db) => {
+    const attributes = String(fd.get('attributes') || '').split('\n').map((l) => l.split(/\s*[:：]\s*/)).filter((p) => p[0]?.trim() && p[1]?.trim())
+      .map(([k, ...v]) => ({ k: k.trim(), v: v.join(': ').trim() }));
+    const rows = changed(await db.from('products').update({
+      title: s(fd, 'title'), category_id: s(fd, 'category_id'), description: s(fd, 'description'), unit: s(fd, 'unit'),
+      moq: n(fd, 'moq') ?? 1, stock: n(fd, 'stock') ?? 0, currency: s(fd, 'currency'), sku: s(fd, 'sku'),
+      lead_min_days: n(fd, 'lead_min_days'), lead_max_days: n(fd, 'lead_max_days'), weight_kg: n(fd, 'weight_kg'),
+      shipping_terms: s(fd, 'shipping_terms'), return_policy: s(fd, 'return_policy'), attributes,
+    }).eq('id', s(fd, 'id')).select('status'));
+    if (rows[0].status === 'pending_review') return { ok: 'Fiche enregistrée. Elle repasse en vérification avant d’être publiée.' };
+  }, 'Fiche produit enregistrée.');
+}
+export async function addMedia(fd) {
+  return run(fd, async (db) => {
+    must(await db.from('product_media').insert({ product_id: s(fd, 'product_id'), path: s(fd, 'path'), sort: Math.floor(Date.now() / 1000) % 1000000 }));
+  }, 'Photo ajoutée.');
+}
+export async function deleteMedia(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('product_media').delete().eq('id', s(fd, 'id')).select('path'));
+    await db.storage.from('product-media').remove([s(fd, 'path')]);
+  }, 'Photo supprimée.');
+}
+export async function addTier(fd) {
+  return run(fd, async (db) => {
+    const min_qty = n(fd, 'min_qty'), unit_price = n(fd, 'unit_price');
+    if (!min_qty || min_qty < 1 || unit_price == null || unit_price < 0) throw new Error('Indiquez une quantité minimale et un prix unitaire valides.');
+    must(await db.from('price_tiers').insert({ product_id: s(fd, 'product_id'), min_qty, unit_price }));
+  }, 'Palier de prix ajouté.');
+}
+export async function deleteTier(fd) {
+  return run(fd, async (db) => { changed(await db.from('price_tiers').delete().eq('id', s(fd, 'id')).select('id')); }, 'Palier supprimé.');
+}
+export async function setProductStatus(fd) {
+  return run(fd, async (db) => {
+    const id = s(fd, 'id'), status = s(fd, 'status');
+    if (status === 'pending_review') {
+      const [{ count: photos }, { count: tiers }] = await Promise.all([
+        db.from('product_media').select('id', { count: 'exact', head: true }).eq('product_id', id),
+        db.from('price_tiers').select('id', { count: 'exact', head: true }).eq('product_id', id),
+      ]);
+      if (!photos || !tiers) throw new Error('Ajoutez au moins une photo et un prix avant de soumettre le produit.');
+    }
+    changed(await db.from('products').update({ status }).eq('id', id).select('id'));
+  }, 'Statut du produit mis à jour.');
+}
+export async function createQuote(fd) {
+  return run(fd, async (db) => {
+    const rfq = must(await db.from('rfqs').select('id, store_id, buyer_id, product_id, quantity, products(title, currency, price_tiers(min_qty, unit_price))')
+      .eq('id', s(fd, 'rfq_id')).single());
+    const quote = must(await db.from('quotes').insert({
+      store_id: rfq.store_id, rfq_id: rfq.id, buyer_id: rfq.buyer_id, currency: rfq.products?.currency || 'USD',
+    }).select('id').single());
+    if (rfq.products) {
+      const tiers = [...(rfq.products.price_tiers ?? [])].sort((a, b) => b.min_qty - a.min_qty);
+      const tier = tiers.find((t) => t.min_qty <= rfq.quantity) ?? tiers[tiers.length - 1];
+      must(await db.from('quote_items').insert({
+        quote_id: quote.id, product_id: rfq.product_id, description: rfq.products.title, quantity: rfq.quantity, unit_price: tier?.unit_price ?? 0,
+      }));
+    }
+    return { go: `/vendeur/devis/${quote.id}?ok=` + encodeURIComponent('Devis préparé à partir de la demande. Vérifiez les lignes et les conditions.') };
+  });
+}
+export async function saveQuote(fd) {
+  return run(fd, async (db) => {
+    const days = n(fd, 'valid_days') ?? 7;
+    changed(await db.from('quotes').update({
+      discount_rate: (n(fd, 'discount') ?? 0) / 100, shipping_fee: n(fd, 'shipping_fee') ?? 0, tax_rate: (n(fd, 'tax') ?? 0) / 100,
+      delivery_min_days: n(fd, 'delivery_min_days'), delivery_max_days: n(fd, 'delivery_max_days'), incoterm: s(fd, 'incoterm'),
+      terms: s(fd, 'terms'), refund_terms: s(fd, 'refund_terms'), valid_until: new Date(Date.now() + days * 86400000).toISOString(),
+    }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Conditions enregistrées.');
+}
+export async function addQuoteItem(fd) {
+  return run(fd, async (db) => {
+    const quantity = n(fd, 'quantity'), unit_price = n(fd, 'unit_price');
+    if (!s(fd, 'description') || !quantity || quantity <= 0 || unit_price == null || unit_price < 0) throw new Error('Complétez la désignation, la quantité et le prix.');
+    must(await db.from('quote_items').insert({ quote_id: s(fd, 'quote_id'), description: s(fd, 'description'), quantity, unit_price, ref: s(fd, 'ref') }));
+  }, 'Ligne ajoutée.');
+}
+export async function deleteQuoteItem(fd) {
+  return run(fd, async (db) => { changed(await db.from('quote_items').delete().eq('id', s(fd, 'id')).select('id')); }, 'Ligne supprimée.');
+}
+export async function sendQuote(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('quotes').update({ status: 'sent' }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Devis envoyé. L’acheteur le reçoit dans sa messagerie et peut l’accepter depuis l’application.');
+}
+export async function sellerOrderStatus(fd) {
+  return run(fd, async (db) => {
+    const id = s(fd, 'id'), status = s(fd, 'status');
+    must(await db.rpc('update_order_status', { p_order: id, p_status: status, p_note: s(fd, 'note') }));
+    if (status === 'shipped' && (s(fd, 'carrier') || s(fd, 'tracking'))) {
+      must(await db.from('shipments').upsert({ order_id: id, carrier: s(fd, 'carrier'), tracking_number: s(fd, 'tracking'), status: 'in_transit' }, { onConflict: 'order_id' }));
+    }
+  }, 'Commande mise à jour.');
+}

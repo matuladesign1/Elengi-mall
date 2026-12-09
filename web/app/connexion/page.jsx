@@ -1,0 +1,59 @@
+'use client';
+import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createBrowserClient } from '@supabase/ssr';
+import { Suspense } from 'react';
+
+function LoginForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [mode, setMode] = useState('in');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  async function submit(e) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+    setBusy(true); setMsg(null);
+    const email = String(f.get('email')).trim(), password = String(f.get('password'));
+    if (mode === 'in') {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) { setMsg({ err: error.message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : error.message }); setBusy(false); return; }
+      router.replace(params.get('suite') || '/');
+      router.refresh();
+    } else {
+      const { error } = await supabase.auth.signUp({
+        email, password,
+        options: { data: { full_name: String(f.get('name') || '').trim(), lang: 'fr' }, emailRedirectTo: `${location.origin}/auth/callback` },
+      });
+      setBusy(false);
+      setMsg(error ? { err: error.message } : { ok: 'Compte créé. Ouvrez le lien reçu par e-mail pour confirmer votre adresse, puis connectez-vous.' });
+    }
+  }
+
+  return (
+    <main className="auth">
+      <section className="auth-card">
+        <p className="lockup"><img src="/icon.png" alt="" width="40" height="40" /><span>Elengi Mall</span></p>
+        <h1>{mode === 'in' ? 'Connexion à l’espace professionnel' : 'Créer un compte professionnel'}</h1>
+        <p className="sub">Équipe ELENGI et vendeurs. Les acheteurs utilisent l’application mobile.</p>
+        <form onSubmit={submit} className="stack">
+          {mode === 'up' && <label>Nom complet<input name="name" required autoComplete="name" /></label>}
+          <label>Adresse e-mail<input name="email" type="email" required autoComplete="email" /></label>
+          <label>Mot de passe<input name="password" type="password" required minLength={8} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></label>
+          {msg?.err && <p className="flash err" role="alert">{msg.err}</p>}
+          {msg?.ok && <p className="flash ok" role="status">{msg.ok}</p>}
+          <button className="btn" disabled={busy}>{busy ? 'Patientez…' : mode === 'in' ? 'Se connecter' : 'Créer le compte'}</button>
+        </form>
+        <button className="linkish" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg(null); }}>
+          {mode === 'in' ? 'Pas encore de compte ? Créer un compte' : 'Déjà inscrit ? Se connecter'}
+        </button>
+      </section>
+    </main>
+  );
+}
+
+export default function Page() {
+  return <Suspense><LoginForm /></Suspense>;
+}
