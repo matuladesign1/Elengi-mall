@@ -11,11 +11,17 @@ export default async function Dashboard({ searchParams }) {
   }
   const { data: st, error } = await s.supabase.rpc('admin_dashboard_stats');
   if (error) return <><PageHead title="Tableau de bord" /><p className="flash err">{error.message}</p></>;
+  const [{ count: certs }, { count: productReports }] = await Promise.all([
+    s.supabase.from('certifications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    s.supabase.from('product_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+  ]);
   const queue = [
     [st.kyc_pending, 'documents KYC à examiner', '/admin/boutiques?statut=pending'],
     [st.stores?.pending ?? 0, 'boutiques en attente de vérification', '/admin/boutiques?statut=pending'],
     [st.stores?.in_review ?? 0, 'boutiques à revérifier (nom modifié)', '/admin/boutiques?statut=in_review'],
     [st.products?.pending_review ?? 0, 'produits à modérer', '/admin/produits'],
+    [certs ?? 0, 'certifications à vérifier', '/admin/certifications'],
+    [productReports ?? 0, 'produits signalés par les acheteurs', '/admin/avis?statut=signalements'],
     [st.flagged_7d, 'messages filtrés automatiquement (7 jours)', '/admin/messages'],
     [st.reports_open, 'signalements d’utilisateurs', '/admin/messages?statut=signalements'],
     [st.disputes_open, 'litiges ouverts', '/admin/litiges'],

@@ -231,14 +231,16 @@ export async function updateProduct(fd) {
 }
 export async function addMedia(fd) {
   return run(fd, async (db) => {
-    must(await db.from('product_media').insert({ product_id: s(fd, 'product_id'), path: s(fd, 'path'), sort: Math.floor(Date.now() / 1000) % 1000000 }));
-  }, 'Photo ajoutée.');
+    const kind = s(fd, 'kind') === 'video' ? 'video' : 'image';
+    must(await db.from('product_media').insert({ product_id: s(fd, 'product_id'), path: s(fd, 'path'), kind, sort: Math.floor(Date.now() / 1000) % 1000000 }));
+    return { ok: kind === 'video' ? 'Vidéo ajoutée.' : 'Photo ajoutée.' };
+  });
 }
 export async function deleteMedia(fd) {
   return run(fd, async (db) => {
     changed(await db.from('product_media').delete().eq('id', s(fd, 'id')).select('path'));
     await db.storage.from('product-media').remove([s(fd, 'path')]);
-  }, 'Photo supprimée.');
+  }, 'Fichier supprimé.');
 }
 export async function addTier(fd) {
   return run(fd, async (db) => {
@@ -313,4 +315,154 @@ export async function sellerOrderStatus(fd) {
       must(await db.from('shipments').upsert({ order_id: id, carrier: s(fd, 'carrier'), tracking_number: s(fd, 'tracking'), status: 'in_transit' }, { onConflict: 'order_id' }));
     }
   }, 'Commande mise à jour.');
+}
+
+// ===================== Vitrine de la boutique =====================
+const list = (fd, k) => fd.getAll(k).map((v) => String(v).trim()).filter(Boolean);
+export async function saveShowcase(fd) {
+  return run(fd, async (db) => {
+    const year = n(fd, 'year_established'), area = n(fd, 'factory_area_m2');
+    if (year != null && (year < 1900 || year > new Date().getFullYear())) throw new Error('Année de création invalide.');
+    changed(await db.from('stores').update({
+      province: s(fd, 'province'), year_established: year, employees_range: s(fd, 'employees_range'),
+      factory_area_m2: area ? Math.round(area) : null,
+      main_markets: (s(fd, 'main_markets') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20),
+      services: list(fd, 'services'), customization: list(fd, 'customization'),
+      contact_name: s(fd, 'contact_name'), contact_title: s(fd, 'contact_title'),
+    }).eq('id', s(fd, 'store_id')).select('id'));
+  }, 'Vitrine enregistrée.');
+}
+export async function setContactAvatar(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('stores').update({ contact_avatar_path: s(fd, 'path') }).eq('id', s(fd, 'store_id')).select('id'));
+  }, 'Photo du contact mise à jour.');
+}
+export async function addStoreMedia(fd) {
+  return run(fd, async (db) => {
+    must(await db.from('store_media').insert({ store_id: s(fd, 'store_id'), kind: s(fd, 'kind') || 'company', path: s(fd, 'path'), sort: Math.floor(Date.now() / 1000) % 1000000 }));
+  }, 'Photo ajoutée à la vitrine.');
+}
+export async function updateStoreMedia(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('store_media').update({ caption: s(fd, 'caption'), kind: s(fd, 'kind') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Photo mise à jour.');
+}
+export async function deleteStoreMedia(fd) {
+  return run(fd, async (db) => {
+    const rows = changed(await db.from('store_media').delete().eq('id', s(fd, 'id')).select('path'));
+    await db.storage.from('store-assets').remove([rows[0].path]);
+  }, 'Photo retirée.');
+}
+export async function saveFaq(fd) {
+  return run(fd, async (db) => {
+    const row = { question: s(fd, 'question'), answer: s(fd, 'answer'), sort: n(fd, 'sort') ?? 0 };
+    if (!row.question || !row.answer) throw new Error('Indiquez la question et la réponse.');
+    const id = s(fd, 'id');
+    if (id) changed(await db.from('store_faqs').update(row).eq('id', id).select('id'));
+    else must(await db.from('store_faqs').insert({ ...row, store_id: s(fd, 'store_id') }));
+  }, 'Question enregistrée.');
+}
+export async function deleteFaq(fd) {
+  return run(fd, async (db) => { changed(await db.from('store_faqs').delete().eq('id', s(fd, 'id')).select('id')); }, 'Question supprimée.');
+}
+
+// ===================== Certifications =====================
+export async function addCertification(fd) {
+  return run(fd, async (db) => {
+    if (!s(fd, 'name') || !s(fd, 'document_path')) throw new Error('Indiquez le nom de la certification et joignez le justificatif.');
+    must(await db.from('certifications').insert({
+      store_id: s(fd, 'store_id'), product_id: s(fd, 'product_id'), name: s(fd, 'name'), issuer: s(fd, 'issuer'), number: s(fd, 'number'),
+      valid_until: s(fd, 'valid_until'), document_path: s(fd, 'document_path'), image_path: s(fd, 'image_path'), status: 'pending',
+    }));
+  }, 'Certification envoyée : l’équipe Elengi Mall la vérifie avant de l’afficher.');
+}
+export async function deleteCertification(fd) {
+  return run(fd, async (db) => {
+    const rows = changed(await db.from('certifications').delete().eq('id', s(fd, 'id')).select('document_path, image_path'));
+    await db.storage.from('kyc-documents').remove([rows[0].document_path]);
+    if (rows[0].image_path) await db.storage.from('store-assets').remove([rows[0].image_path]);
+  }, 'Certification retirée.');
+}
+export async function reviewCertification(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    if (status === 'rejected' && !s(fd, 'note')) throw new Error('Indiquez au vendeur la raison du refus.');
+    changed(await db.from('certifications').update({ status, note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Décision enregistrée.');
+}
+export async function setTrademark(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('stores').update({ trademark_verified: s(fd, 'value') === 'true' }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Marque déposée mise à jour.');
+}
+
+// ===================== Fiche produit enrichie =====================
+export async function saveProductExtras(fd) {
+  return run(fd, async (db) => {
+    const qty = fd.getAll('lead_qty'), days = fd.getAll('lead_days');
+    const lead_times = qty.map((q, i) => ({ min_qty: Math.floor(Number(String(q).trim())), days: String(days[i] ?? '').trim() === '' ? null : Math.floor(Number(days[i])) }))
+      .filter((x) => Number.isFinite(x.min_qty) && x.min_qty >= 1 && (x.days === null || (Number.isFinite(x.days) && x.days >= 0 && x.days <= 365)))
+      .sort((a, b) => a.min_qty - b.min_qty);
+    changed(await db.from('products').update({
+      lead_times, disclaimer: s(fd, 'disclaimer'), customization_note: s(fd, 'customization_note'), featured: fd.get('featured') === 'on',
+    }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Présentation enregistrée.');
+}
+export async function addVariant(fd) {
+  return run(fd, async (db) => {
+    if (!s(fd, 'name')) throw new Error('Nommez l’option (ex. : couleur rouge, 50 kg).');
+    must(await db.from('product_variants').insert({ product_id: s(fd, 'product_id'), name: s(fd, 'name'), price: n(fd, 'price'), stock: n(fd, 'stock') ?? 0, sku: s(fd, 'sku') }));
+  }, 'Option ajoutée.');
+}
+export async function deleteVariant(fd) {
+  return run(fd, async (db) => { changed(await db.from('product_variants').delete().eq('id', s(fd, 'id')).select('id')); }, 'Option supprimée.');
+}
+
+// ===================== Avis et signalements =====================
+export async function replyReview(fd) {
+  return run(fd, async (db) => { must(await db.rpc('reply_review', { p_review: s(fd, 'id'), p_reply: s(fd, 'reply') })); }, 'Réponse publiée.');
+}
+export async function moderateReview(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('reviews').update({ status: s(fd, 'status') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Avis mis à jour.');
+}
+export async function handleProductReport(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const action = s(fd, 'status');
+    if (action === 'withdraw') {
+      if (!s(fd, 'note')) throw new Error('Indiquez au vendeur pourquoi le produit est retiré.');
+      changed(await db.from('products').update({ status: 'rejected', status_note: s(fd, 'note') }).eq('id', s(fd, 'product_id')).select('id'));
+    }
+    changed(await db.from('product_reports').update({ status: action === 'withdraw' ? 'actioned' : action, handled_by: user.id }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Signalement traité.');
+}
+
+// ===================== Réglages de la fiche produit =====================
+export async function savePaymentMethods(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    must(await db.from('platform_settings').upsert({ key: 'accepted_payment_methods', value: list(fd, 'methods'), updated_by: user.id, updated_at: new Date().toISOString() }));
+  }, 'Moyens de paiement enregistrés.');
+}
+export async function saveProtection(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const keys = ['secure_payment', 'refund_policy', 'support', 'data_privacy'], langs = ['fr', 'en', 'ln', 'sw'];
+    const value = Object.fromEntries(keys.map((k) => [k, {
+      title: Object.fromEntries(langs.map((l) => [l, s(fd, `${k}.title.${l}`) ?? ''])),
+      body: Object.fromEntries(langs.map((l) => [l, s(fd, `${k}.body.${l}`) ?? ''])),
+    }]));
+    if (keys.some((k) => !value[k].title.fr || !value[k].body.fr)) throw new Error('Le titre et le texte en français sont obligatoires pour chaque garantie.');
+    must(await db.from('platform_settings').upsert({ key: 'order_protection', value, updated_by: user.id, updated_at: new Date().toISOString() }));
+  }, 'Protection des commandes enregistrée.');
+}
+export async function saveSupportEmail(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const email = s(fd, 'email');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Adresse e-mail invalide.');
+    must(await db.from('platform_settings').upsert({ key: 'support_email', value: email ?? '', updated_by: user.id, updated_at: new Date().toISOString() }));
+  }, 'Contact du service client enregistré.');
 }

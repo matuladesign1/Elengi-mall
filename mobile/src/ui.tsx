@@ -1,10 +1,6 @@
-import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
-import { useApp, unitLabel } from './lib/app';
-import { publicUrl } from './lib/media';
 
 export function Button({ title, onPress, kind = 'primary', busy, disabled, icon, style }: {
   title: string; onPress?: () => void; kind?: 'primary' | 'ghost' | 'danger'; busy?: boolean; disabled?: boolean; icon?: any; style?: ViewStyle;
@@ -41,21 +37,8 @@ export function Pill({ text, tone = 'wait' }: { text: string; tone?: 'good' | 'w
   return <Text style={[s.pill, { backgroundColor: bg, color: fg }]}>{text}</Text>;
 }
 
-export function ProductCard({ p, width }: { p: any; width: number }) {
-  const { price, t, lang } = useApp();
-  const img = [...(p.product_media ?? [])].sort((a: any, b: any) => a.sort - b.sort)[0];
-  return (
-    <Pressable onPress={() => router.push(`/product/${p.id}`)} style={[s.card, { width }]} accessibilityRole="button" accessibilityLabel={p.title}>
-      <Image source={publicUrl('product-media', img?.path)} style={{ width: '100%', aspectRatio: 1, backgroundColor: C.paper }} contentFit="cover" transition={150} />
-      <View style={{ padding: 10, gap: 4 }}>
-        <Text numberOfLines={2} style={s.cardTitle}>{p.title}</Text>
-        <Text style={s.cardPrice} numberOfLines={1}>{p.price_min == null ? '—' : price(p.price_min, p.currency)}</Text>
-        <Text style={s.small}>{t('moq', p.moq, unitLabel(p.unit, lang))}</Text>
-        {p.stores?.name && <Text style={s.small} numberOfLines={1}>{p.stores.name}{p.stores.status === 'verified' ? ' ✓' : ''}</Text>}
-      </View>
-    </Pressable>
-  );
-}
+// Carte produit de la vitrine (définie avec les autres éléments de la vitrine)
+export { ProductCard } from './shop';
 
 export const s = StyleSheet.create({
   btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brand, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 18, borderWidth: 1, borderColor: C.brand },

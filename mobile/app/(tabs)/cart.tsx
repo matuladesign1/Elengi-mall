@@ -20,7 +20,7 @@ export default function Cart() {
   const load = useCallback(async () => {
     if (!session) return;
     const { data } = await supabase.from('cart_items')
-      .select('id, qty, products(id, title, currency, moq, unit, store_id, stores(id, name), price_tiers(min_qty, unit_price), product_media(path, sort))')
+      .select('id, qty, product_variants(name), products(id, title, currency, moq, unit, store_id, stores(id, name), price_tiers(min_qty, unit_price), product_media(path, sort, kind))')
       .order('created_at');
     setItems(data ?? []);
   }, [session]);
@@ -57,15 +57,16 @@ export default function Cart() {
           <View key={store.id} style={s.section}>
             <Text style={s.h2}>{store.name}</Text>
             {rows.map((r) => {
-              const p = r.products; const img = [...(p.product_media ?? [])].sort((a, b) => a.sort - b.sort)[0];
+              const p = r.products; const img = [...(p.product_media ?? [])].filter((m: any) => m.kind !== 'video').sort((a, b) => a.sort - b.sort)[0];
               const unit = tierPrice(p.price_tiers, r.qty);
               return (
                 <View key={r.id} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                   <Image source={publicUrl('product-media', img?.path)} style={{ width: 56, height: 56, borderRadius: 8, backgroundColor: C.paper }} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text numberOfLines={2} style={{ fontWeight: '600', color: C.ink }}>{p.title}</Text>
+                    <Pressable onPress={() => router.push(`/product/${p.id}`)}><Text numberOfLines={2} style={{ fontWeight: '600', color: C.ink }}>{p.title}</Text></Pressable>
+                    {r.product_variants?.name ? <Text style={s.small}>{t('options')} : {r.product_variants.name}</Text> : null}
                     <Text style={s.small}>{unit == null ? '—' : `${price(unit, p.currency)} / ${unitLabel(p.unit, lang)}`}</Text>
-                    {r.qty < p.moq && <Text style={{ color: '#A3101C', fontSize: 12.5 }}>{t('moq', p.moq, unitLabel(p.unit, lang))}</Text>}
+                    {r.qty < p.moq && <Text style={{ color: '#A3101C', fontSize: 12.5 }}>{t('moq', p.moq, unitLabel(p.unit, lang, p.moq))}</Text>}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Pressable onPress={() => setQty(r.id, r.qty - 1)} accessibilityLabel="-"><Ionicons name="remove-circle-outline" size={26} color={C.deep} /></Pressable>

@@ -1,47 +1,397 @@
+// Boutique : Accueil (bannières, certificats, clients, meilleures ventes, contact), Produits (recherche, choix marchand,
+// catégories, défilement sans fin) et Profil de l'entreprise (présentation, chiffres, services, photos, FAQ).
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { FlatList, Text, View, useWindowDimensions } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, Modal, Pressable, ScrollView, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { supabase, WEB_URL } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
-import { useApp } from '@/lib/app';
-import { Empty, Loading, Pill, ProductCard, s } from '@/ui';
+import { pick, useApp } from '@/lib/app';
+import { Empty, Loading, ProductCard } from '@/ui';
+import {
+  BLUE, BLUE_BG, CARD_SELECT, MoreFooter, Sheet, StoreStats, Tag, VerifiedBadge, dedupe, flag, placeLabel, st, yearsLabel,
+} from '@/shop';
 import { C } from '@/theme';
 
+type TabKey = 'home' | 'products' | 'profile';
+const PAGE = 20;
+const SERVICE_ICONS: Record<string, any> = {
+  oem: 'construct-outline', odm: 'color-palette-outline', obm: 'pricetag-outline', private_label: 'bookmark-outline',
+  samples: 'flask-outline', design: 'brush-outline', packaging: 'cube-outline', logistics: 'boat-outline',
+};
+
 export default function Store() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useApp();
-  const { width } = useWindowDimensions();
-  const [store, setStore] = useState<any>(null);
-  const [products, setProducts] = useState<any[] | null>(null);
+  const params = useLocalSearchParams<{ id: string; tab?: string }>();
+  const id = params.id;
+  const { t, lang, userId, requireAuth } = useApp();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const headerH = insets.top + 54;
+  const [sp, setSp] = useState<any>(null);
+  const [missing, setMissing] = useState(false);
+  const [tab, setTab] = useState<TabKey>((['home', 'products', 'profile'].includes(params.tab ?? '') ? params.tab : 'home') as TabKey);
+  const [best, setBest] = useState<any[]>([]);
+  const [countries, setCountries] = useState<Record<string, any>>({});
+  const [following, setFollowing] = useState(false);
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [end, setEnd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const [featured, setFeatured] = useState(false);
+  const [category, setCategory] = useState<string | null>(null);
+  const [catsOpen, setCatsOpen] = useState(false);
+  const [viewer, setViewer] = useState<{ bucket: string; paths: string[]; index: number } | null>(null);
+  const [banner, setBanner] = useState(0);
+  const feed = useRef({ offset: 0, loading: false, end: false, run: 0 });
+
   useEffect(() => {
-    supabase.from('stores').select('*').eq('id', id).maybeSingle().then(({ data }) => setStore(data));
-    supabase.from('products').select('*, product_media(path, sort), stores(name, status)').eq('store_id', id).eq('status', 'published').order('sold_count', { ascending: false })
-      .then(({ data }) => setProducts(data ?? []));
+    supabase.rpc('store_profile', { p_store: id }).then(({ data, error }) => {
+      if (error || !data) { setMissing(true); return; }
+      setSp(data); setFollowing(!!data.is_following);
+    });
+    supabase.rpc('browse_products', { p_store: id, p_limit: 6 }).select(CARD_SELECT).then(({ data }) => setBest(data ?? []));
+    supabase.from('countries').select('code, name').then(({ data }) => setCountries(Object.fromEntries((data ?? []).map((c) => [c.code, c.name]))));
   }, [id]);
-  if (!store) return <Loading />;
-  const cardW = (width - 16 * 2 - 12) / 2;
-  return (
-    <>
-      <Stack.Screen options={{ title: store.name }} />
-      <FlatList data={products ?? []} keyExtractor={(p) => p.id} numColumns={2}
-        columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }} contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
-        ListHeaderComponent={
-          <View style={[s.section, { margin: 16, marginBottom: 4 }]}>
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-              <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: 56, height: 56, borderRadius: 28 }} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={s.h2}>{store.name}</Text>
-                <Text style={s.small}>{store.city}{store.rating_count ? ` · ★ ${Number(store.rating).toFixed(1)} (${store.rating_count})` : ''}</Text>
-                {store.status === 'verified' && <Pill text={t('verified')} tone="good" />}
+
+  const page = useCallback(async (reset = false) => {
+    const f = feed.current;
+    if (!reset && (f.loading || f.end)) return;
+    const run = reset ? ++f.run : f.run;
+    f.loading = true; setBusy(true);
+    const offset = reset ? 0 : f.offset;
+    const { data, error } = await supabase.rpc('browse_products', {
+      p_store: id, p_query: q.trim() || null, p_featured: featured ? true : null, p_category: category,
+      p_sort: q.trim() ? 'relevance' : featured ? 'popular' : 'popular', p_limit: PAGE, p_offset: offset,
+    }).select(CARD_SELECT);
+    if (run !== f.run) return;
+    const got = data ?? [];
+    f.offset = offset + got.length; f.end = !error && got.length < PAGE; f.loading = false;
+    setEnd(f.end); setBusy(false);
+    setRows((r) => dedupe([...(reset || !r ? [] : r), ...got]));
+  }, [id, q, featured, category]);
+
+  useEffect(() => { if (tab === 'products') { setRows(null); page(true); } }, [tab, featured, category]);
+
+  async function toggleFollow() {
+    if (!requireAuth() || !sp) return;
+    const next = !following; setFollowing(next);
+    const { error } = next ? await supabase.from('store_follows').insert({ user_id: userId, store_id: id })
+      : await supabase.from('store_follows').delete().eq('store_id', id).eq('user_id', userId);
+    if (error && error.code !== '23505') setFollowing(!next);
+  }
+  async function chat() {
+    if (!requireAuth()) return;
+    const { data, error } = await supabase.rpc('start_conversation', { p_store: id, p_product: null });
+    if (error) return Alert.alert('Elengi Mall', error.message);
+    router.push(`/chat/${data}`);
+  }
+  const inquiry = () => { if (requireAuth()) router.push({ pathname: '/rfq/[productId]', params: { productId: 'boutique', store: id } }); };
+  const share = () => sp && Share.share({ message: t('share_text', sp.name, `${WEB_URL}/b/${id}`), url: `${WEB_URL}/b/${id}` }).catch(() => undefined);
+
+  const header = (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 8, paddingHorizontal: 10, backgroundColor: C.brand, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel="retour" style={{ paddingTop: 6 }}>
+        <Ionicons name="chevron-back" size={26} color={C.white} />
+      </Pressable>
+      <View style={{ flex: 1, height: 38, flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 999, paddingLeft: 12, paddingRight: 6 }}>
+        <Text style={{ fontWeight: '700', color: C.ink, fontSize: 14 }}>{t('this_store')}</Text>
+        <View style={{ width: 1, height: 18, backgroundColor: C.line, marginHorizontal: 8 }} />
+        <TextInput value={q} onChangeText={setQ} placeholder={t('search_store')} placeholderTextColor={C.muted} returnKeyType="search"
+          onSubmitEditing={() => { setTab('products'); setRows(null); page(true); }} style={{ flex: 1, fontSize: 14.5, color: C.ink, paddingVertical: 0 }} />
+        <Pressable onPress={() => router.push({ pathname: '/search', params: { photo: '1' } })} hitSlop={8} accessibilityLabel={t('photo_search')}>
+          <Ionicons name="camera-outline" size={21} color={C.deep} />
+        </Pressable>
+      </View>
+      <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 7 }}><Ionicons name="cart-outline" size={25} color={C.white} /></Pressable>
+      <Pressable onPress={share} hitSlop={8} accessibilityLabel={t('share')} style={{ paddingTop: 7 }}><Ionicons name="arrow-redo-outline" size={24} color={C.white} /></Pressable>
+    </View>
+  );
+
+  if (missing || !sp) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.paper }}>
+        <Stack.Screen options={{ headerShown: false }} />
+        {header}
+        <View style={{ paddingTop: headerH }}>{missing ? <Empty text={t('no_results')} /> : <Loading />}</View>
+      </View>
+    );
+  }
+
+  const media: any[] = sp.media ?? [];
+  const banners = media.filter((m) => m.kind === 'banner');
+  const customers = media.filter((m) => m.kind === 'customers');
+  const company = media.filter((m) => m.kind === 'company' || m.kind === 'factory');
+  const certs: any[] = sp.certifications ?? [];
+  const certImgs = certs.filter((c) => c.image_path);
+  const cats: any[] = sp.categories ?? [];
+  const cardW = (width - 12 * 2 - 10) / 2;
+  const showViewer = (bucket: string, paths: string[], index: number) => paths.length && setViewer({ bucket, paths, index });
+  const stats = sp.stats ?? {};
+  const rank = stats.top_category?.rank;
+
+  const storeHead = (
+    <View style={{ backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {sp.verified && <VerifiedBadge label={t('verified_short')} />}
+        <Text style={{ color: C.text, fontWeight: '600' }}>{t(`st_${sp.seller_type}`)}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <Image source={publicUrl('store-assets', sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: 54, height: 54, borderRadius: 10, borderWidth: 1, borderColor: C.line }} contentFit="contain" />
+        <Text style={{ flex: 1, fontSize: 22, fontWeight: '800', color: C.ink }}>{sp.name}</Text>
+        <Pressable onPress={toggleFollow} hitSlop={8} accessibilityRole="button" accessibilityLabel={following ? t('following') : t('follow')} style={{ paddingTop: 4 }}>
+          <Ionicons name={following ? 'heart' : 'heart-outline'} size={28} color={following ? C.brand : C.ink} />
+        </Pressable>
+        <Pressable onPress={chat} style={{ borderWidth: 1.5, borderColor: C.ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }} accessibilityRole="button">
+          <Text style={{ fontWeight: '800', color: C.ink }}>{t('chat_now')}</Text>
+        </Pressable>
+      </View>
+      <Text style={{ color: C.text }}>
+        {sp.rating_count > 0 ? <Text style={{ textDecorationLine: 'underline' }}>{Number(sp.rating).toFixed(1)}/5</Text> : null}
+        {sp.rating_count > 0 ? ' · ' : ''}{yearsLabel(sp.joined_at, t)} · {sp.province || sp.city} {flag(sp.country_code)} {sp.country_code}
+        {sp.followers_count > 0 ? ` · ${t('followers_n', sp.followers_count)}` : ''}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 22, marginTop: 6 }}>
+        {(['home', 'products', 'profile'] as const).map((k) => (
+          <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}
+            style={{ paddingBottom: 8, borderBottomWidth: 3, borderBottomColor: tab === k ? C.ink : 'transparent' }}>
+            <Text style={{ fontSize: 17, fontWeight: tab === k ? '800' : '500', color: tab === k ? C.ink : C.muted }}>
+              {k === 'home' ? t('home') : k === 'products' ? t('store_products') : t('company_profile')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+
+  const facts: [string, string][] = [
+    [t('year_established'), sp.year_established ? String(sp.year_established) : ''],
+    [t('employees'), sp.employees_range ?? ''],
+    [t('factory_area'), sp.factory_area_m2 ? `${new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'fr-FR').format(sp.factory_area_m2)} m²` : ''],
+    [t('main_markets'), (sp.main_markets ?? []).join(', ')],
+    [t('located_in', '').replace(/\s*$/, ''), placeLabel(sp, lang, countries)],
+  ].filter(([, v]) => v) as [string, string][];
+
+  const homeTab = (
+    <View>
+      {banners.length > 0 && (
+        <View>
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setBanner(Math.round(e.nativeEvent.contentOffset.x / width))}>
+            {banners.map((m, i) => (
+              <Pressable key={m.id} onPress={() => showViewer('store-assets', banners.map((x) => x.path), i)}>
+                <Image source={publicUrl('store-assets', m.path)} style={{ width, height: width * 0.5, backgroundColor: C.paper }} contentFit="cover" />
+              </Pressable>
+            ))}
+          </ScrollView>
+          {banners.length > 1 && (
+            <View style={{ position: 'absolute', bottom: 8, alignSelf: 'center', flexDirection: 'row', gap: 5 }}>
+              {banners.map((m, i) => <View key={m.id} style={{ width: i === banner ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === banner ? C.white : 'rgba(255,255,255,0.6)' }} />)}
+            </View>
+          )}
+        </View>
+      )}
+      {certs.length > 0 && (
+        <View style={[st.block, { backgroundColor: '#1D1A16' }]}>
+          <Text style={[st.head, { color: '#F4D58D' }]}>{t('verified_certs')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {certs.map((c) => (
+              <Pressable key={c.id} disabled={!c.image_path} onPress={() => showViewer('store-assets', certImgs.map((x) => x.image_path), certImgs.findIndex((x) => x.id === c.id))}
+                style={{ width: 128, gap: 6 }}>
+                {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: 128, height: 170, borderRadius: 6, borderWidth: 3, borderColor: '#C9A44C', backgroundColor: C.white }} contentFit="cover" />
+                  : <View style={{ width: 128, height: 170, borderRadius: 6, borderWidth: 3, borderColor: '#C9A44C', backgroundColor: '#FFFDF5', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="ribbon" size={44} color="#C9A44C" /></View>}
+                <Text style={{ color: C.white, fontWeight: '700', fontSize: 13 }} numberOfLines={2}>{c.name}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      {customers.length > 0 && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('our_customers')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {customers.slice(0, 9).map((m, i) => (
+              <Pressable key={m.id} onPress={() => showViewer('store-assets', customers.map((x) => x.path), i)}>
+                <Image source={publicUrl('store-assets', m.path)} style={{ width: (width - 32 - 12) / 3, height: (width - 32 - 12) / 3, borderRadius: 6, backgroundColor: C.paper }} contentFit="cover" />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {best.length > 0 && (
+        <View style={[st.block, { paddingHorizontal: 12 }]}>
+          <Pressable onPress={() => setTab('products')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+            <Text style={st.head}>{t('best_sellers')}</Text>
+            <Ionicons name="chevron-forward" size={22} color={C.text} />
+          </Pressable>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{best.map((p) => <ProductCard key={p.id} p={p} width={cardW} />)}</View>
+        </View>
+      )}
+      <View style={st.block}>
+        <Text style={st.head}>{t('contact_person')}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <Image source={publicUrl('store-assets', sp.contact_avatar_path || sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: C.paper }} contentFit="cover" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 19, color: C.ink, fontWeight: '600' }}>{sp.contact_name || sp.name}</Text>
+            {sp.contact_title ? <Text style={st.small}>{sp.contact_title}</Text> : null}
+          </View>
+        </View>
+        {([[t('country_region'), countries[sp.country_code] ? pick(countries[sp.country_code], lang) : sp.country_code],
+          [t('province_state'), sp.province], [t('city_label'), sp.city]] as [string, string][]).filter(([, v]) => v).map(([k, v]) => (
+          <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
+            <Text style={{ width: 130, color: C.muted, fontSize: 15 }}>{k} :</Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{v}</Text>
+          </View>
+        ))}
+        <Text style={{ color: C.muted, fontSize: 14.5 }}>{t('contact_protected')}</Text>
+      </View>
+    </View>
+  );
+
+  const profileTab = (
+    <View>
+      {sp.description ? <View style={st.block}><Text style={st.head}>{t('about_supplier')}</Text><Text style={{ fontSize: 15.5, color: C.text, lineHeight: 22 }}>{sp.description}</Text></View> : null}
+      <View style={[st.block, { backgroundColor: BLUE_BG }]}>
+        <Text style={st.head}>{t('company_overview')}</Text>
+        {rank && rank <= 10 ? <Tag text={t('top_rank', rank, pick(stats.top_category?.name, lang))} /> : null}
+        {sp.trademark_verified && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="checkmark-circle" size={18} color={BLUE} /><Text>{t('trademark')}</Text></View>}
+        <View style={{ backgroundColor: C.white, borderRadius: 12, padding: 14 }}><StoreStats stats={stats} /></View>
+      </View>
+      {facts.length > 0 && (
+        <View style={st.block}>
+          {facts.map(([k, v]) => (
+            <View key={k} style={{ flexDirection: 'row', gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
+              <Text style={{ width: '42%', color: C.muted, fontSize: 15 }}>{k}</Text>
+              <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{v}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {((sp.services ?? []).length > 0 || (sp.customization ?? []).length > 0) && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('customization_options')}</Text>
+          {(sp.services ?? []).map((sv: string) => (
+            <View key={sv} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={SERVICE_ICONS[sv] ?? 'checkmark'} size={19} color={C.white} /></View>
+              <Text style={{ flex: 1, fontSize: 15.5, color: C.ink, fontWeight: '600' }}>{t(`svc_${sv}`)}</Text>
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{(sp.customization ?? []).map((c: string) => <Tag key={c} text={t(`cust_${c}`)} tone="outline" icon="checkmark-circle-outline" />)}</View>
+        </View>
+      )}
+      {company.length > 0 && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('company_photos')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+            {company.map((m, i) => (
+              <Pressable key={m.id} onPress={() => showViewer('store-assets', company.map((x) => x.path), i)} style={{ gap: 4 }}>
+                <Image source={publicUrl('store-assets', m.path)} style={{ width: width * 0.7, height: width * 0.45, borderRadius: 10, backgroundColor: C.paper }} contentFit="cover" />
+                {m.caption ? <Text style={st.small} numberOfLines={1}>{m.caption}</Text> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      {certs.length > 0 && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('verified_certs')}</Text>
+          {certs.map((c) => (
+            <View key={c.id} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Ionicons name="shield-checkmark" size={22} color={BLUE} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '700', color: C.ink }}>{c.name}</Text>
+                {c.issuer ? <Text style={st.small}>{t('issued_by', c.issuer)}</Text> : null}
               </View>
             </View>
-            {store.description ? <Text style={{ color: C.text, lineHeight: 20 }}>{store.description}</Text> : null}
-            <Text style={s.h2}>{t('supplier_products')}</Text>
-          </View>
-        }
-        ListEmptyComponent={products === null ? <Loading /> : <Empty text={t('no_results')} />}
-        renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
-    </>
+          ))}
+        </View>
+      )}
+      {(sp.faqs ?? []).length > 0 && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('faq')}</Text>
+          {sp.faqs.map((f: any, i: number) => (
+            <View key={i} style={{ backgroundColor: '#F6F7F8', borderRadius: 10, padding: 14, gap: 6 }}>
+              <Text style={{ fontWeight: '800', color: C.ink }}>Q{i + 1} : {f.q}</Text>
+              <Text style={{ color: C.text, lineHeight: 21 }}><Text style={{ fontWeight: '800' }}>R{i + 1} : </Text>{f.a}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <Pressable onPress={() => router.push({ pathname: '/reviews/[id]', params: { id, type: 'store' } })} style={[st.block, { flexDirection: 'row', alignItems: 'center' }]}>
+        <Text style={[st.head, { flex: 1 }]}>{t('store_reviews')}{sp.reviews?.count ? ` (${sp.reviews.count})` : ''}</Text>
+        <Ionicons name="chevron-forward" size={22} color={C.text} />
+      </Pressable>
+    </View>
+  );
+
+  const filters = (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 12 }}>
+      {[{ key: 'all', label: t('all') }, ...(sp.featured_count > 0 ? [{ key: 'featured', label: t('merchant_choice') }] : []),
+        ...cats.map((c) => ({ key: c.id, label: `${pick(c.name, lang)} (${c.count})` }))].map((f) => {
+        const on = f.key === 'all' ? !featured && !category : f.key === 'featured' ? featured : category === f.key;
+        return (
+          <Pressable key={f.key} onPress={() => { setFeatured(f.key === 'featured'); setCategory(f.key === 'all' || f.key === 'featured' ? null : f.key); }}
+            style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: on ? C.ink : '#EEEEF0' }}>
+            <Text style={{ color: on ? C.white : C.ink, fontWeight: '700' }}>{f.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {header}
+      <FlatList
+        data={tab === 'products' ? rows ?? [] : []}
+        keyExtractor={(p) => p.id}
+        numColumns={2}
+        columnWrapperStyle={{ gap: 10, paddingHorizontal: 12 }}
+        contentContainerStyle={{ paddingTop: headerH, gap: 10, paddingBottom: 96 + insets.bottom }}
+        onEndReached={() => tab === 'products' && page()}
+        onEndReachedThreshold={0.8}
+        ListHeaderComponent={<View>{storeHead}{tab === 'home' ? homeTab : tab === 'profile' ? profileTab : filters}</View>}
+        ListEmptyComponent={tab === 'products' ? (rows === null ? <Loading /> : <Empty text={t('no_results')} />) : null}
+        ListFooterComponent={tab === 'products' && rows?.length ? <MoreFooter loading={busy} end={end} text={t('end_list')} /> : null}
+        renderItem={({ item }) => <ProductCard p={item} width={cardW} />}
+      />
+
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
+        <Pressable onPress={() => setCatsOpen(true)} style={{ alignItems: 'center', width: 70 }} accessibilityRole="button">
+          <Ionicons name="list-outline" size={26} color={C.ink} />
+          <Text style={{ fontSize: 13, color: C.ink }}>{t('categories')}</Text>
+        </Pressable>
+        <Pressable onPress={inquiry} style={{ flex: 1, height: 50, borderRadius: 25, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button">
+          <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{t('send_request')}</Text>
+        </Pressable>
+        <Pressable onPress={chat} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button">
+          <Text style={{ fontSize: 16, fontWeight: '800', color: C.white }}>{t('chat_now')}</Text>
+        </Pressable>
+      </View>
+
+      <Sheet visible={catsOpen} onClose={() => setCatsOpen(false)} title={t('categories')}>
+        {[{ id: null, label: t('all'), count: sp.product_count }, ...cats.map((c) => ({ id: c.id, label: pick(c.name, lang), count: c.count }))].map((c) => (
+          <Pressable key={c.id ?? 'all'} onPress={() => { setCatsOpen(false); setFeatured(false); setCategory(c.id); setTab('products'); }}
+            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+            <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{c.label}</Text>
+            <Text style={st.small}>{c.count}</Text>
+          </Pressable>
+        ))}
+      </Sheet>
+      <Modal visible={!!viewer} animationType="fade" onRequestClose={() => setViewer(null)} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          {viewer && (
+            <ScrollView horizontal pagingEnabled contentOffset={{ x: Math.max(0, viewer.index) * width, y: 0 }}>
+              {viewer.paths.map((path) => <Image key={path} source={publicUrl(viewer.bucket, path)} style={{ width, height }} contentFit="contain" />)}
+            </ScrollView>
+          )}
+          <Pressable onPress={() => setViewer(null)} accessibilityLabel={t('close')}
+            style={{ position: 'absolute', top: insets.top + 12, right: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="close" size={26} color={C.white} />
+          </Pressable>
+        </View>
+      </Modal>
+    </View>
   );
 }

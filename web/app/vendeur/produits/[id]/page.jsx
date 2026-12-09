@@ -4,28 +4,36 @@ import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { money, tr, UNITS } from '@/lib/format';
 import { publicUrl } from '@/lib/media';
 import Uploader from '@/components/Uploader';
-import { updateProduct, addMedia, deleteMedia, addTier, deleteTier, setProductStatus } from '@/app/actions';
+import {
+  updateProduct, addMedia, deleteMedia, addTier, deleteTier, setProductStatus, saveProductExtras, addVariant, deleteVariant,
+} from '@/app/actions';
 
 export default async function EditProduct({ params, searchParams }) {
   const s = await getSession();
   const { id } = await params;
   const here = `/vendeur/produits/${id}`;
-  const { data: p } = await s.supabase.from('products').select('*, product_media(id, path, sort), price_tiers(id, min_qty, unit_price)').eq('id', id).maybeSingle();
+  const { data: p } = await s.supabase.from('products')
+    .select('*, product_media(id, path, sort, kind), price_tiers(id, min_qty, unit_price), product_variants(id, name, price, stock, sku, created_at)')
+    .eq('id', id).maybeSingle();
   if (!p) notFound();
-  const [{ data: cats }, { data: currencies }] = await Promise.all([
+  const [{ data: cats }, { data: currencies }, { data: certs }] = await Promise.all([
     s.supabase.from('categories').select('id, name').eq('is_active', true).order('sort'),
     s.supabase.from('currencies').select('code').eq('enabled', true).order('code'),
+    s.supabase.from('certifications').select('id, name, status').eq('product_id', id),
   ]);
   const media = [...(p.product_media ?? [])].sort((a, b) => a.sort - b.sort);
+  const images = media.filter((m) => m.kind !== 'video'), videos = media.filter((m) => m.kind === 'video');
   const tiers = [...(p.price_tiers ?? [])].sort((a, b) => a.min_qty - b.min_qty);
+  const variants = [...(p.product_variants ?? [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const attrs = (p.attributes ?? []).map((a) => `${a.k}: ${a.v}`).join('\n');
+  const leads = [...(Array.isArray(p.lead_times) ? p.lead_times : []), { min_qty: '', days: '' }, { min_qty: '', days: '' }].slice(0, 5);
   return (
     <>
       <PageHead title={p.title} sub={<a href="/vendeur/produits">← Tous les produits</a>}><Status value={p.status} /></PageHead>
       <Flash searchParams={searchParams} />
       {p.status_note && <p className="note">Message de l’équipe : {p.status_note}</p>}
       <div className="card row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <span className="muted">{p.status === 'pending_review' ? 'En cours de vérification par l’équipe.' : p.status === 'published' ? 'Publié et visible des acheteurs.' : 'Ajoutez photos et prix, puis soumettez le produit.'}</span>
+        <span className="muted">{p.status === 'pending_review' ? 'En cours de vérification par l’équipe.' : p.status === 'published' ? `Publié et visible des acheteurs · ${p.view_count} vue(s) · ${p.sold_count} vendu(s).` : 'Ajoutez photos et prix, puis soumettez le produit.'}</span>
         <form action={setProductStatus} className="inline">
           <input type="hidden" name="id" value={p.id} /><Back to={here} />
           {['draft', 'rejected', 'archived'].includes(p.status) && <button className="btn" name="status" value="pending_review">Soumettre pour publication</button>}
@@ -34,9 +42,9 @@ export default async function EditProduct({ params, searchParams }) {
       </div>
       <div className="grid2">
         <section className="card">
-          <h2>Photos</h2>
-          {!media.length ? <Empty>Ajoutez au moins une photo nette du produit.</Empty> : (
-            <div className="media">{media.map((m) => (
+          <h2>Photos et vidéo</h2>
+          {!images.length ? <Empty>Ajoutez au moins une photo nette du produit.</Empty> : (
+            <div className="media">{images.map((m) => (
               <figure key={m.id}>
                 <img src={publicUrl('product-media', m.path)} alt="" />
                 <form action={deleteMedia}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="path" value={m.path} /><Back to={here} />
@@ -47,6 +55,20 @@ export default async function EditProduct({ params, searchParams }) {
           <div style={{ marginTop: 12 }}>
             <Uploader bucket="product-media" folder={`${p.store_id}/${p.id}`} action={addMedia} fields={{ product_id: p.id }} back={here} accept="image/jpeg,image/png,image/webp" label="Ajouter une photo" />
           </div>
+          <h3 className="h3" style={{ marginTop: 18 }}>Vidéo de présentation</h3>
+          {videos.map((m) => (
+            <figure key={m.id} style={{ margin: '0 0 8px' }}>
+              <video src={publicUrl('product-media', m.path)} controls preload="metadata" style={{ width: '100%', maxWidth: 360, borderRadius: 10, background: '#000' }} />
+              <form action={deleteMedia}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="path" value={m.path} /><Back to={here} />
+                <button className="linkish">Supprimer la vidéo</button></form>
+            </figure>
+          ))}
+          {!videos.length && (
+            <>
+              <p className="muted">Une courte vidéo (30 à 60 secondes, MP4 ou MOV, 50 Mo maximum) s’affiche dans l’onglet « Vidéo » de la fiche produit.</p>
+              <Uploader bucket="product-media" folder={`${p.store_id}/${p.id}`} action={addMedia} fields={{ product_id: p.id, kind: 'video' }} back={here} accept="video/mp4,video/quicktime,video/webm" label="Ajouter une vidéo" />
+            </>
+          )}
         </section>
         <section className="card">
           <h2>Prix par quantité</h2>
@@ -63,6 +85,21 @@ export default async function EditProduct({ params, searchParams }) {
             <label>Prix unitaire ({p.currency})<input name="unit_price" inputMode="decimal" required /></label>
             <button className="btn ghost">Ajouter</button>
           </form>
+          <h3 className="h3" style={{ marginTop: 18 }}>Options (couleur, taille, conditionnement…)</h3>
+          {!variants.length ? <p className="muted">Aucune option : l’acheteur commande le produit tel quel.</p> : (
+            <table><thead><tr><th>Option</th><th className="num">Stock</th><th></th></tr></thead>
+              <tbody>{variants.map((v) => (
+                <tr key={v.id}><td>{v.name}{v.sku && <div className="muted">{v.sku}</div>}</td><td className="num">{v.stock}</td>
+                  <td><form action={deleteVariant}><input type="hidden" name="id" value={v.id} /><Back to={here} /><button className="linkish">Retirer</button></form></td></tr>
+              ))}</tbody></table>
+          )}
+          <form action={addVariant} className="row" style={{ marginTop: 12 }}>
+            <input type="hidden" name="product_id" value={p.id} /><Back to={here} />
+            <label>Nom de l’option<input name="name" required maxLength={80} placeholder="Ex. : Saveur chocolat, 500 g" /></label>
+            <label>Stock<input name="stock" type="number" min="0" defaultValue="0" /></label>
+            <button className="btn ghost">Ajouter</button>
+          </form>
+          <p className="muted">Le prix suit toujours les paliers ci-dessus ; l’option choisie apparaît sur la commande.</p>
         </section>
       </div>
       <section className="card">
@@ -83,7 +120,9 @@ export default async function EditProduct({ params, searchParams }) {
             <label>Poids (kg)<input name="weight_kg" inputMode="decimal" defaultValue={p.weight_kg ?? ''} /></label>
             <label>Référence (SKU)<input name="sku" defaultValue={p.sku ?? ''} /></label>
           </div>
-          <label>Description<textarea name="description" defaultValue={p.description ?? ''} rows={5} /></label>
+          <label>Description (une ligne par point ; commencez par « - » pour une puce, « Nom : texte » pour un point en gras)
+            <textarea name="description" defaultValue={p.description ?? ''} rows={6} placeholder={'- Sac de 50 kg : résistance 42,5 R\n- Livraison : Kinshasa et Lubumbashi'} />
+          </label>
           <label>Caractéristiques (une par ligne, « nom : valeur »)<textarea name="attributes" defaultValue={attrs} rows={4} placeholder={'Classe de résistance : 42.5 R\nConditionnement : sac de 50 kg'} /></label>
           <div className="row">
             <label>Conditions de livraison<input name="shipping_terms" defaultValue={p.shipping_terms ?? ''} /></label>
@@ -92,6 +131,29 @@ export default async function EditProduct({ params, searchParams }) {
           {p.status === 'published' && <p className="muted">Modifier le titre, la description, la catégorie ou les caractéristiques renvoie le produit en vérification.</p>}
           <div><button className="btn">Enregistrer la fiche</button></div>
         </form>
+      </section>
+      <section className="card">
+        <h2>Présentation sur la fiche produit</h2>
+        <form action={saveProductExtras} className="stack">
+          <input type="hidden" name="id" value={p.id} /><Back to={here} />
+          <fieldset className="checks">
+            <legend>Temps de traitement selon la quantité (laissez « jours » vide pour « À négocier »)</legend>
+            {leads.map((l, i) => (
+              <div key={i} className="row" style={{ maxWidth: 520 }}>
+                <label>À partir de ({UNITS[p.unit]})<input name="lead_qty" type="number" min="1" defaultValue={l.min_qty ?? ''} /></label>
+                <label>Jours<input name="lead_days" type="number" min="0" max="365" defaultValue={l.days ?? ''} /></label>
+              </div>
+            ))}
+          </fieldset>
+          <label>Avertissement affiché aux acheteurs (facultatif)<textarea name="disclaimer" defaultValue={p.disclaimer ?? ''} maxLength={2000} placeholder="Ex. : Complément alimentaire : ne remplace pas une alimentation variée. Tenir hors de portée des enfants." /></label>
+          <label>Personnalisation de ce produit (facultatif)<textarea name="customization_note" defaultValue={p.customization_note ?? ''} maxLength={1000} placeholder="Ex. : Logo imprimé à partir de 500 pièces, emballage à votre marque à partir de 1 000." /></label>
+          <label className="check"><input type="checkbox" name="featured" defaultChecked={p.featured} /> Mettre en avant dans « Choix marchand » sur ma boutique</label>
+          <div><button className="btn ghost">Enregistrer la présentation</button></div>
+        </form>
+        <p className="muted" style={{ marginTop: 12 }}>
+          Certifications de ce produit : {(certs ?? []).length ? certs.map((c) => `${c.name} (${c.status === 'verified' ? 'vérifiée' : c.status === 'pending' ? 'en attente' : 'refusée'})`).join(', ') : 'aucune'} ·{' '}
+          <a href={`/vendeur/certifications?produit=${p.id}`}>Ajouter une certification</a>
+        </p>
       </section>
     </>
   );

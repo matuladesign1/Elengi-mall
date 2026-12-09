@@ -7,6 +7,8 @@ const NAV = [
   ['/admin', 'Tableau de bord', null],
   ['/admin/boutiques', 'Vendeurs et KYC', 'sellers.read'],
   ['/admin/produits', 'Modération produits', 'catalog.moderate'],
+  ['/admin/certifications', 'Certifications', 'sellers.verify'],
+  ['/admin/avis', 'Avis et signalements', 'catalog.moderate'],
   ['/admin/categories', 'Catégories', 'catalog.manage'],
   ['/admin/commandes', 'Commandes', 'orders.read'],
   ['/admin/devis', 'Demandes et devis', 'quotes.read'],

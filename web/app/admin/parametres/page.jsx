@@ -1,7 +1,7 @@
 import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Back, Empty } from '@/components/ui';
-import { date, tr, pct } from '@/lib/format';
-import { addRate, saveSetting, toggleCountry } from '@/app/actions';
+import { date, tr, pct, PAYMENT_METHODS, PROTECTION_ITEMS, LANGS } from '@/lib/format';
+import { addRate, saveSetting, toggleCountry, savePaymentMethods, saveProtection, saveSupportEmail } from '@/app/actions';
 
 export const metadata = { title: 'Paramètres' };
 const here = '/admin/parametres';
@@ -51,6 +51,49 @@ export default async function Settings({ searchParams }) {
           )}
         </section>
       </div>
+      <div className="grid2">
+        <section className="card">
+          <h2>Moyens de paiement affichés</h2>
+          <p className="note">Cochez un moyen de paiement seulement quand il fonctionne réellement dans Elengi Mall (contrat signé et paiement confirmé automatiquement). La fiche produit l’annonce aux acheteurs.</p>
+          <form action={savePaymentMethods} className="stack">
+            <Back to={here} />
+            <fieldset className="checks">
+              {Object.entries(PAYMENT_METHODS).map(([k, l]) => (
+                <label key={k} className="check"><input type="checkbox" name="methods" value={k} defaultChecked={(Array.isArray(setting.accepted_payment_methods) ? setting.accepted_payment_methods : []).includes(k)} /> {l}</label>
+              ))}
+            </fieldset>
+            <div><button className="btn">Enregistrer</button></div>
+          </form>
+        </section>
+        <section className="card">
+          <h2>Service client</h2>
+          <p className="muted">Adresse affichée dans « Protection des commandes » de la fiche produit. Laissez vide pour ne rien afficher.</p>
+          <form action={saveSupportEmail} className="row">
+            <Back to={here} />
+            <label>E-mail du service client<input name="email" type="email" defaultValue={typeof setting.support_email === 'string' ? setting.support_email : ''} placeholder="support@…" /></label>
+            <button className="btn ghost">Enregistrer</button>
+          </form>
+        </section>
+      </div>
+      <section className="card">
+        <h2>Protection des commandes Elengimall.com</h2>
+        <p className="muted">Textes des quatre garanties affichées sur chaque fiche produit. Ils engagent la plateforme : décrivez ce que l’équipe fait réellement. Si une langue est vide, l’application affiche le français.</p>
+        <form action={saveProtection} className="stack">
+          <Back to={here} />
+          {Object.entries(PROTECTION_ITEMS).map(([k, label]) => (
+            <details key={k} className="lang-block" open={k === 'secure_payment'}>
+              <summary>{label}</summary>
+              {Object.entries(LANGS).map(([l, ln]) => (
+                <div key={l} className="row">
+                  <label style={{ flex: '0 1 260px' }}>Titre ({ln})<input name={`${k}.title.${l}`} defaultValue={setting.order_protection?.[k]?.title?.[l] ?? ''} required={l === 'fr'} /></label>
+                  <label style={{ flex: '1 1 380px' }}>Texte ({ln})<textarea name={`${k}.body.${l}`} defaultValue={setting.order_protection?.[k]?.body?.[l] ?? ''} rows={2} required={l === 'fr'} /></label>
+                </div>
+              ))}
+            </details>
+          ))}
+          <div><button className="btn">Enregistrer les textes</button></div>
+        </form>
+      </section>
       <section className="card">
         <h2>Pays ouverts</h2>
         <p className="muted">Lancement en RD Congo ; ouvrez les autres pays quand la logistique et les paiements y sont prêts.</p>

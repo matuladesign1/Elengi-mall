@@ -3,7 +3,7 @@ import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { date, DOC_TYPES, SELLER_TYPES } from '@/lib/format';
 import { publicUrl } from '@/lib/media';
-import { setStoreStatus, reviewKyc } from '@/app/actions';
+import { setStoreStatus, reviewKyc, setTrademark } from '@/app/actions';
 
 export default async function StoreDetail({ params, searchParams }) {
   const s = await staffPage('sellers.read');
@@ -73,6 +73,18 @@ export default async function StoreDetail({ params, searchParams }) {
           )}
         </section>
       </div>
+      {canVerify && (
+        <section className="card row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Marque déposée</h2>
+            <p className="muted" style={{ margin: 0 }}>{b.trademark_verified ? 'Affichée sur la fiche du fournisseur : « Marque déposée ».' : 'À cocher seulement après avoir vu le certificat d’enregistrement de la marque (OAPI, OMPI ou autorité nationale).'}</p>
+          </div>
+          <form action={setTrademark} className="inline">
+            <input type="hidden" name="id" value={b.id} /><input type="hidden" name="value" value={String(!b.trademark_verified)} /><Back to={here} />
+            <button className={`btn small${b.trademark_verified ? ' danger' : ''}`}>{b.trademark_verified ? 'Retirer la mention' : 'Confirmer la marque déposée'}</button>
+          </form>
+        </section>
+      )}
       <section className="card">
         <h2>Documents KYC</h2>
         {!docs?.length ? <Empty>Le vendeur n’a encore envoyé aucun document.</Empty> : (

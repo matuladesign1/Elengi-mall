@@ -31,3 +31,30 @@ export const SELLER_TYPES = {
 };
 export const UNITS = { piece: 'pièce', bag: 'sac', can: 'bidon', box: 'boîte', carton: 'carton', kg: 'kg', ton: 'tonne', litre: 'litre', metre: 'mètre', set: 'lot', pair: 'paire', pallet: 'palette' };
 export const RISK = { phone: 'Numéro de téléphone', email: 'Adresse e-mail', external_app: 'Application externe', off_platform_payment: 'Paiement hors plateforme' };
+
+// ---------- Vitrine, certifications, avis ----------
+export const SERVICES = {
+  oem: 'Fabrication à la marque du client (OEM)', odm: 'Conception de produits (ODM)', obm: 'Marque propre du fabricant (OBM)',
+  private_label: 'Marque privée', samples: 'Échantillons disponibles', design: 'Service de conception',
+  packaging: 'Emballage personnalisé', logistics: 'Logistique et expédition',
+};
+export const CUSTOMIZATION = {
+  minor: 'Personnalisation simple (logo, étiquette, couleur)', from_samples: 'Personnalisation à partir d’échantillons',
+  from_designs: 'Personnalisation à partir de plans', full: 'Personnalisation complète',
+};
+export const EMPLOYEES = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+'];
+export const MEDIA_KINDS = { banner: 'Bannière (haut de la boutique)', company: 'Entreprise', factory: 'Usine ou entrepôt', customers: 'Nos clients' };
+export const REPORT_REASONS = {
+  counterfeit: 'Contrefaçon', prohibited: 'Produit interdit ou dangereux', misleading: 'Description trompeuse',
+  wrong_info: 'Informations erronées', scam: 'Arnaque ou fraude', other: 'Autre',
+};
+export const PAYMENT_METHODS = {
+  bank_transfer: 'Virement bancaire', mpesa: 'M-Pesa', airtel_money: 'Airtel Money', orange_money: 'Orange Money', afrimoney: 'Afrimoney',
+  mtn_momo: 'MTN MoMo', moov_money: 'Moov Money', wave: 'Wave', multicaixa: 'Multicaixa', card: 'Carte bancaire',
+};
+export const PROTECTION_ITEMS = {
+  secure_payment: 'Paiements sécurisés', refund_policy: 'Politique de remboursement', support: 'Service client', data_privacy: 'Confidentialité des données',
+};
+export const LANGS = { fr: 'Français', en: 'Anglais', ln: 'Lingala', sw: 'Swahili' };
+export const EVENTS = { accept: 'Devis accepté', decline: 'Devis refusé', change: 'Modification demandée' };
+export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
