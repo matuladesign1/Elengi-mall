@@ -1,0 +1,49 @@
+# Installe la dernière version publiée de l'APK sur des téléphones Android virtuels (Android 11 et 14),
+# ouvre l'application et plusieurs écrans, et garde des captures d'écran et le journal.
+name: Application Android — test de lancement
+on:
+  push:
+    branches: [main, plateforme-elengi-mall]
+    paths:
+      - '.github/workflows/android-test.yml'
+      - '.github/scripts/android-launch-test.sh'
+  workflow_dispatch:
+jobs:
+  lancement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [30, 34]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Activer l'accélération matérielle
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Télécharger la dernière version publiée
+        run: |
+          curl -fsSL -o elengi-mall.apk "https://github.com/${{ github.repository }}/releases/latest/download/elengi-mall.apk"
+          ls -la elengi-mall.apk
+
+      - name: Ouvrir l'application sur un téléphone virtuel
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash .github/scripts/android-launch-test.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-lancement-android-api${{ matrix.api-level }}
+          path: test-lancement/
+          retention-days: 14
