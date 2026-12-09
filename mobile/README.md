@@ -2,7 +2,15 @@
 
 Expo SDK 58 (React Native 0.88), Expo Router, Supabase. Acheteurs : catalogue, recherche texte, vocale et par photo, fiches produit avec prix par quantité, panier, demandes de devis, devis à accepter, commandes. Acheteurs et vendeurs : messagerie en temps réel avec photos, messages vocaux, traduction (français, anglais, lingala, swahili), appels vocaux et vidéo. Suppression du compte depuis l’application.
 
-## Compiler sans installer d’outils (GitHub Actions)
+## Télécharger l’application Android
+
+Chaque modification du dossier `mobile` relance le workflow **Application Android — fichier APK** (GitHub Actions, sans compte Expo). Il publie un APK à installer directement, toujours au même lien :
+
+https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk
+
+Ouvrez ce lien sur le téléphone (Android 7.0 ou plus récent), ouvrez le fichier téléchargé, puis autorisez l’installation si Android le demande. Cet APK est signé avec la clé de test du modèle Expo : pour Google Play, utilisez l’AAB du profil `production` ci-dessous. Une application installée depuis l’APK doit être désinstallée avant d’installer la version du Play Store.
+
+## Compiler avec EAS (compte Expo)
 
 1. Créez un compte sur [expo.dev](https://expo.dev), puis un jeton : **Account settings → Access tokens**.
 2. Dans GitHub : **Settings → Secrets and variables → Actions → New repository secret**, nom `EXPO_TOKEN`.
