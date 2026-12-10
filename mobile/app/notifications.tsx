@@ -2,12 +2,13 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Stack } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { chatTime, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, TopTabs, sx } from '@/components';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 const group = (k: string) => (/^(order|shipment|dispute|refund)/.test(k) ? 'orders' : /^(quote|rfq)/.test(k) ? 'quotes' : /^review/.test(k) ? 'reviews' : /^support/.test(k) ? 'support' : /^payment/.test(k) ? 'orders' : 'other');
 const ICON: Record<string, any> = { orders: 'receipt-outline', quotes: 'document-text-outline', reviews: 'star-outline', support: 'headset-outline', other: 'notifications-outline' };
@@ -54,10 +55,10 @@ export default function Notifications() {
             </View>
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={{ flex: 1, fontWeight: n.read_at ? '600' : '800', color: C.ink, fontSize: 15 }} numberOfLines={1}>{n.title}</Text>
+                <Text style={{ flex: 1, fontWeight: n.read_at ? '600' : '800', color: C.ink, fontSize: fs(15) }} numberOfLines={1}>{n.title}</Text>
                 <Text style={sx.small}>{chatTime(n.created_at, lang, t('yesterday'))}</Text>
               </View>
-              {n.body ? <Text style={{ color: C.text, fontSize: 14 }} numberOfLines={2}>{n.body}</Text> : null}
+              {n.body ? <Text style={{ color: C.text, fontSize: fs(14) }} numberOfLines={2}>{n.body}</Text> : null}
             </View>
             {!n.read_at && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.brand, marginTop: 6 }} />}
           </Pressable>

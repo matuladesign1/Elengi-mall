@@ -1,9 +1,10 @@
 // Protection des commandes Elengi Mall : textes publiés par l'équipe (réglages de la plateforme)
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pick, useApp } from '@/lib/app';
 import { sx } from '@/components';
-import { C, R } from '@/theme';
+import { C, R, fs, lh } from '@/theme';
+import { Text } from '@/text';
 
 const ITEMS = [['secure_payment', 'shield-checkmark-outline'], ['refund_policy', 'cash-outline'], ['support', 'headset-outline'], ['data_privacy', 'lock-closed-outline']] as const;
 
@@ -23,8 +24,8 @@ export default function Protection() {
         <View key={k} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12 }}>
           <Ionicons name={icon} size={28} color={C.good} />
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ fontWeight: '800', color: C.ink, fontSize: 15.5 }}>{pick(p[k].title, lang)}</Text>
-            <Text style={{ color: C.text, fontSize: 14.5, lineHeight: 20 }}>{pick(p[k].body, lang)}</Text>
+            <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{pick(p[k].title, lang)}</Text>
+            <Text style={{ color: C.text, fontSize: fs(14.5), lineHeight: lh(20) }}>{pick(p[k].body, lang)}</Text>
           </View>
         </View>
       ) : null)}

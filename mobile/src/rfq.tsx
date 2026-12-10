@@ -2,12 +2,13 @@
 // dans une discussion et peut répondre par un devis.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { supabase } from './lib/supabase';
 import { UNITS, pick, unitLabel, useApp } from './lib/app';
 import { PrimaryButton, sx, toast } from './components';
 import { Sheet } from './shop';
-import { C, R } from './theme';
+import { C, R, fs } from './theme';
+import { Text, TextInput } from './text';
 
 export type RfqPrefill = { title?: string; category?: { id: string; name: any; parent_id?: string | null } | null; quantity?: number };
 
@@ -15,7 +16,7 @@ function Pill({ on, label, onPress }: { on: boolean; label: string; onPress: () 
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }}
       style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white }}>
-      <Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: 13.5 }}>{label}</Text>
+      <Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: fs(13.5) }}>{label}</Text>
     </Pressable>
   );
 }

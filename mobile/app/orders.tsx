@@ -2,14 +2,15 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, Chips, EmptyState, ListSkeleton, PrimaryButton, sx } from '@/components';
 import { firstImage } from '@/shop';
 import { DisputeSheet, ORDER_SELECT, StatusPill } from '@/orders';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const TABS = ['all', 'pending_payment', 'to_ship', 'to_receive', 'to_review', 'refunds', 'paid'] as const;
 
@@ -77,7 +78,7 @@ export default function Orders() {
               </ScrollView>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={[sx.small, { flex: 1 }]}>{o.number} · {dateLabel(o.created_at, lang)}</Text>
-                <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>{money(o.total, o.currency)}</Text>
+                <Text style={{ fontWeight: '800', fontSize: fs(16), color: C.ink }}>{money(o.total, o.currency)}</Text>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
                 {o.status === 'pending_payment' && <>

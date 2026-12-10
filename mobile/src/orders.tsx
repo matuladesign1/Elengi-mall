@@ -2,13 +2,14 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Pressable, Text, TextInput } from 'react-native';
+import { Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from './lib/supabase';
 import { useApp } from './lib/app';
 import { PrimaryButton, sx, toast } from './components';
 import { Sheet } from './shop';
-import { C } from './theme';
+import { C, fs } from './theme';
+import { Text, TextInput } from './text';
 
 export const ORDER_SELECT = '*, order_items(id, description, quantity, unit_price, line_total, product_id, products(id, title, product_media(path, sort, kind))), stores(id, name, logo_path, city, country_code), disputes(id, status), reviews(id), coupons(code, title)';
 
@@ -20,7 +21,7 @@ export const statusTone = (s: string) =>
 export function StatusPill({ s }: { s: string }) {
   const { t } = useApp();
   const tone = statusTone(s);
-  return <Text style={{ alignSelf: 'flex-start', color: tone.fg, backgroundColor: tone.bg, fontWeight: '800', fontSize: 12.5, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' }}>{t(`orders_status_${s}`)}</Text>;
+  return <Text style={{ alignSelf: 'flex-start', color: tone.fg, backgroundColor: tone.bg, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' }}>{t(`orders_status_${s}`)}</Text>;
 }
 
 const REASONS = ['not_received', 'not_as_described', 'damaged', 'late', 'other'] as const;
@@ -43,7 +44,7 @@ export function DisputeSheet({ order, onClose, onDone }: { order: any; onClose: 
         <Pressable key={r} onPress={() => setReason(r)} accessibilityRole="radio" accessibilityState={{ selected: reason === r }}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
           <Ionicons name={reason === r ? 'radio-button-on' : 'radio-button-off'} size={22} color={reason === r ? C.brand : C.muted} />
-          <Text style={{ fontSize: 15.5, color: C.text }}>{t(`dr_${r}`)}</Text>
+          <Text style={{ fontSize: fs(15.5), color: C.text }}>{t(`dr_${r}`)}</Text>
         </Pressable>
       ))}
       <TextInput value={text} onChangeText={setText} multiline maxLength={2000} placeholder={t('dispute_details')} placeholderTextColor={C.muted}

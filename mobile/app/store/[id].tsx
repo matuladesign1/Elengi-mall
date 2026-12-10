@@ -3,7 +3,7 @@
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, ScrollView, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, WEB_URL } from '@/lib/supabase';
@@ -13,8 +13,9 @@ import { Empty, Loading, ProductCard } from '@/ui';
 import {
   BLUE, BLUE_BG, CARD_SELECT, MoreFooter, Sheet, StoreStats, Tag, VerifiedBadge, dedupe, flag, placeLabel, st, yearsLabel,
 } from '@/shop';
-import { C } from '@/theme';
+import { C, fs, lh, sz } from '@/theme';
 import { toast } from '@/components';
+import { Text, TextInput } from '@/text';
 
 type TabKey = 'home' | 'products' | 'profile';
 const PAGE = 20;
@@ -105,19 +106,19 @@ export default function Store() {
   const header = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 8, paddingHorizontal: 10, backgroundColor: C.brand, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ paddingTop: 6 }}>
-        <Ionicons name="chevron-back" size={26} color={C.white} />
+        <Ionicons name="chevron-back" size={sz(23)} color={C.white} />
       </Pressable>
-      <View style={{ flex: 1, height: 38, flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 999, paddingLeft: 12, paddingRight: 6 }}>
-        <Text style={{ fontWeight: '700', color: C.ink, fontSize: 14 }}>{t('this_store')}</Text>
+      <View style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 999, paddingLeft: 12, paddingRight: 8 }}>
+        <Text style={{ fontWeight: '700', color: C.ink, fontSize: fs(13) }}>{t('this_store')}</Text>
         <View style={{ width: 1, height: 18, backgroundColor: C.line, marginHorizontal: 8 }} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('search_store')} placeholderTextColor={C.muted} returnKeyType="search"
-          onSubmitEditing={() => { setTab('products'); setRows(null); page(true); }} style={{ flex: 1, fontSize: 14.5, color: C.ink, paddingVertical: 0 }} />
+          onSubmitEditing={() => { setTab('products'); setRows(null); page(true); }} style={{ flex: 1, fontSize: fs(13.5), color: C.ink, paddingVertical: 0 }} />
         <Pressable onPress={() => router.push({ pathname: '/search', params: { photo: '1' } })} hitSlop={8} accessibilityLabel={t('photo_search')}>
-          <Ionicons name="camera-outline" size={21} color={C.deep} />
+          <Ionicons name="camera-outline" size={sz(18)} color={C.deep} />
         </Pressable>
       </View>
-      <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 7 }}><Ionicons name="cart-outline" size={25} color={C.white} /></Pressable>
-      <Pressable onPress={share} hitSlop={8} accessibilityLabel={t('share')} style={{ paddingTop: 7 }}><Ionicons name="arrow-redo-outline" size={24} color={C.white} /></Pressable>
+      <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 7 }}><Ionicons name="cart-outline" size={sz(22)} color={C.white} /></Pressable>
+      <Pressable onPress={share} hitSlop={8} accessibilityLabel={t('share')} style={{ paddingTop: 7 }}><Ionicons name="arrow-redo-outline" size={sz(21)} color={C.white} /></Pressable>
     </View>
   );
 
@@ -143,32 +144,47 @@ export default function Store() {
   const stats = sp.stats ?? {};
   const rank = stats.top_category?.rank;
 
+  // Ligne d'informations : chaque élément avec son icône, sur une ou deux lignes selon la largeur
+  const infos: { icon: any; text: string; color?: string }[] = [
+    ...(sp.rating_count > 0 ? [{ icon: 'star', text: `${Number(sp.rating).toFixed(1)}/5`, color: C.star }] : []),
+    ...(yearsLabel(sp.joined_at, t) ? [{ icon: 'time-outline', text: yearsLabel(sp.joined_at, t) }] : []),
+    ...((sp.province || sp.city) ? [{ icon: 'location-outline', text: `${sp.province || sp.city} ${flag(sp.country_code)} ${sp.country_code ?? ''}`.trim() }] : []),
+    ...(sp.followers_count > 0 ? [{ icon: 'people-outline', text: t('followers_n', sp.followers_count) }] : []),
+  ];
+
   const storeHead = (
-    <View style={{ backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {sp.verified && <VerifiedBadge label={t('verified_short')} />}
-        <Text style={{ color: C.text, fontWeight: '600' }}>{t(`st_${sp.seller_type}`)}</Text>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <Image source={publicUrl('store-assets', sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: 54, height: 54, borderRadius: 10, borderWidth: 1, borderColor: C.line }} contentFit="contain" />
-        <Text style={{ flex: 1, fontSize: 22, fontWeight: '800', color: C.ink }}>{sp.name}</Text>
-        <Pressable onPress={toggleFollow} hitSlop={8} accessibilityRole="button" accessibilityLabel={following ? t('following') : t('follow')} style={{ paddingTop: 4 }}>
-          <Ionicons name={following ? 'heart' : 'heart-outline'} size={28} color={following ? C.brand : C.ink} />
+    <View style={{ backgroundColor: C.white, paddingHorizontal: 12, paddingTop: 12, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Image source={publicUrl('store-assets', sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(48), height: sz(48), borderRadius: 8, borderWidth: 1, borderColor: C.line }} contentFit="contain" />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={{ fontSize: fs(17), lineHeight: lh(22), fontWeight: '800', color: C.ink }} numberOfLines={2}>{sp.name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {sp.verified && <VerifiedBadge label={t('verified_short')} />}
+            <Text style={{ fontSize: fs(12.5), color: C.muted, fontWeight: '600' }}>{t(`st_${sp.seller_type}`)}</Text>
+          </View>
+        </View>
+        <Pressable onPress={toggleFollow} hitSlop={8} accessibilityRole="button" accessibilityLabel={following ? t('following') : t('follow')}>
+          <Ionicons name={following ? 'heart' : 'heart-outline'} size={sz(22)} color={following ? C.brand : C.ink} />
         </Pressable>
-        <Pressable onPress={chat} style={{ borderWidth: 1.5, borderColor: C.ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }} accessibilityRole="button">
-          <Text style={{ fontWeight: '800', color: C.ink }}>{t('chat_now')}</Text>
+        <Pressable onPress={chat} style={{ borderWidth: 1.2, borderColor: C.ink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }} accessibilityRole="button">
+          <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13) }}>{t('chat_now')}</Text>
         </Pressable>
       </View>
-      <Text style={{ color: C.text }}>
-        {sp.rating_count > 0 ? <Text style={{ textDecorationLine: 'underline' }}>{Number(sp.rating).toFixed(1)}/5</Text> : null}
-        {sp.rating_count > 0 ? ' · ' : ''}{yearsLabel(sp.joined_at, t)} · {sp.province || sp.city} {flag(sp.country_code)} {sp.country_code}
-        {sp.followers_count > 0 ? ` · ${t('followers_n', sp.followers_count)}` : ''}
-      </Text>
-      <View style={{ flexDirection: 'row', gap: 22, marginTop: 6 }}>
+      {infos.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 }}>
+          {infos.map((x) => (
+            <View key={x.icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              <Ionicons name={x.icon} size={sz(13)} color={x.color ?? C.muted} />
+              <Text style={{ fontSize: fs(12.5), color: C.text }} numberOfLines={1}>{x.text}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', gap: 20, marginTop: 2 }}>
         {(['home', 'products', 'profile'] as const).map((k) => (
           <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}
-            style={{ paddingBottom: 8, borderBottomWidth: 3, borderBottomColor: tab === k ? C.ink : 'transparent' }}>
-            <Text style={{ fontSize: 17, fontWeight: tab === k ? '800' : '500', color: tab === k ? C.ink : C.muted }}>
+            style={{ paddingBottom: 7, borderBottomWidth: 2.5, borderBottomColor: tab === k ? C.ink : 'transparent' }}>
+            <Text style={{ fontSize: fs(15), fontWeight: tab === k ? '800' : '500', color: tab === k ? C.ink : C.muted }}>
               {k === 'home' ? t('home') : k === 'products' ? t('store_products') : t('company_profile')}
             </Text>
           </Pressable>
@@ -211,12 +227,12 @@ export default function Store() {
               <Pressable key={c.id} onPress={() => claim(c)} disabled={c.claimed} accessibilityRole="button"
                 style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#F6C6D3', backgroundColor: '#FFF5F7', overflow: 'hidden' }}>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
-                  <Text style={{ color: C.brand, fontWeight: '800', fontSize: 15 }}>{off(c)}</Text>
-                  <Text style={{ color: C.brand, fontSize: 12 }} numberOfLines={1}>
+                  <Text style={{ color: C.brand, fontWeight: '800', fontSize: fs(14) }}>{off(c)}</Text>
+                  <Text style={{ color: C.brand, fontSize: fs(11.5) }} numberOfLines={1}>
                     {c.title || (Number(c.min_order) > 0 && c.currency ? t('from_amount', money(c.min_order, c.currency)) : c.code)}
                   </Text>
                 </View>
-                <Text style={{ alignSelf: 'stretch', textAlignVertical: 'center', backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: 12.5, paddingHorizontal: 10, paddingVertical: 14 }}>
+                <Text style={{ alignSelf: 'stretch', textAlignVertical: 'center', backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 10, paddingVertical: 14 }}>
                   {c.claimed ? t('claimed') : t('claim')}
                 </Text>
               </Pressable>
@@ -230,10 +246,10 @@ export default function Store() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
             {certs.map((c) => (
               <Pressable key={c.id} disabled={!c.image_path} onPress={() => showViewer('store-assets', certImgs.map((x) => x.image_path), certImgs.findIndex((x) => x.id === c.id))}
-                style={{ width: 128, gap: 6 }}>
-                {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: 128, height: 170, borderRadius: 6, borderWidth: 3, borderColor: '#C9A44C', backgroundColor: C.white }} contentFit="cover" />
-                  : <View style={{ width: 128, height: 170, borderRadius: 6, borderWidth: 3, borderColor: '#C9A44C', backgroundColor: '#FFFDF5', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="ribbon" size={44} color="#C9A44C" /></View>}
-                <Text style={{ color: C.white, fontWeight: '700', fontSize: 13 }} numberOfLines={2}>{c.name}</Text>
+                style={{ width: sz(108), gap: 6 }}>
+                {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: C.white }} contentFit="cover" />
+                  : <View style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: '#FFFDF5', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="ribbon" size={sz(36)} color="#C9A44C" /></View>}
+                <Text style={{ color: C.white, fontWeight: '700', fontSize: fs(12.5) }} numberOfLines={2}>{c.name}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -255,58 +271,69 @@ export default function Store() {
         <View style={[st.block, { paddingHorizontal: 12 }]}>
           <Pressable onPress={() => setTab('products')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
             <Text style={st.head}>{t('best_sellers')}</Text>
-            <Ionicons name="chevron-forward" size={22} color={C.text} />
+            <Ionicons name="chevron-forward" size={sz(18)} color={C.text} />
           </Pressable>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{best.map((p) => <ProductCard key={p.id} p={p} width={cardW} />)}</View>
         </View>
       )}
       <View style={st.block}>
         <Text style={st.head}>{t('contact_person')}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <Image source={publicUrl('store-assets', sp.contact_avatar_path || sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: C.paper }} contentFit="cover" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Image source={publicUrl('store-assets', sp.contact_avatar_path || sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(52), height: sz(52), borderRadius: sz(26), backgroundColor: C.paper }} contentFit="cover" />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontSize: 19, color: C.ink, fontWeight: '600' }}>{sp.contact_name || sp.name}</Text>
+            <Text style={{ fontSize: fs(16), color: C.ink, fontWeight: '700' }} numberOfLines={1}>{sp.contact_name || sp.name}</Text>
             {sp.contact_title ? <Text style={st.small}>{sp.contact_title}</Text> : null}
           </View>
         </View>
         {([[t('country_region'), countries[sp.country_code] ? pick(countries[sp.country_code], lang) : sp.country_code],
           [t('province_state'), sp.province], [t('city_label'), sp.city]] as [string, string][]).filter(([, v]) => v).map(([k, v]) => (
-          <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
-            <Text style={{ width: 130, color: C.muted, fontSize: 15 }}>{k} :</Text>
-            <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{v}</Text>
+          <View key={k} style={{ flexDirection: 'row', gap: 10 }}>
+            <Text style={{ width: '38%', color: C.muted, fontSize: fs(13.5) }}>{k}</Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: fs(13.5), fontWeight: '600' }}>{v}</Text>
           </View>
         ))}
-        <Text style={{ color: C.muted, fontSize: 14.5 }}>{t('contact_protected')}</Text>
+        <Text style={{ color: C.muted, fontSize: fs(12.5), lineHeight: lh(17) }}>{t('contact_protected')}</Text>
       </View>
     </View>
   );
 
   const profileTab = (
     <View>
-      {sp.description ? <View style={st.block}><Text style={st.head}>{t('about_supplier')}</Text><Text style={{ fontSize: 15.5, color: C.text, lineHeight: 22 }}>{sp.description}</Text></View> : null}
       <View style={[st.block, { backgroundColor: BLUE_BG }]}>
         <Text style={st.head}>{t('company_overview')}</Text>
         {rank && rank <= 10 ? <Tag text={t('top_rank', rank, pick(stats.top_category?.name, lang))} /> : null}
-        {sp.trademark_verified && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="checkmark-circle" size={18} color={BLUE} /><Text>{t('trademark')}</Text></View>}
-        <View style={{ backgroundColor: C.white, borderRadius: 12, padding: 14 }}><StoreStats stats={stats} /></View>
+        {sp.trademark_verified && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="checkmark-circle" size={sz(15)} color={BLUE} />
+            <Text style={{ fontSize: fs(13.5), color: C.ink }}>{t('trademark')}</Text>
+          </View>
+        )}
+        <View style={{ backgroundColor: C.white, borderRadius: 10, padding: 12 }}><StoreStats stats={stats} /></View>
       </View>
       {facts.length > 0 && (
-        <View style={st.block}>
-          {facts.map(([k, v]) => (
-            <View key={k} style={{ flexDirection: 'row', gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
-              <Text style={{ width: '42%', color: C.muted, fontSize: 15 }}>{k}</Text>
-              <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{v}</Text>
+        <View style={[st.block, { gap: 0 }]}>
+          <Text style={[st.head, { marginBottom: 6 }]}>{t('company_details')}</Text>
+          {facts.map(([k, v], i) => (
+            <View key={k} style={{ flexDirection: 'row', gap: 10, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+              <Text style={{ width: '40%', color: C.muted, fontSize: fs(13.5) }}>{k}</Text>
+              <Text style={{ flex: 1, color: C.ink, fontSize: fs(13.5), fontWeight: '600' }}>{v}</Text>
             </View>
           ))}
         </View>
       )}
+      {sp.description ? (
+        <View style={st.block}>
+          <Text style={st.head}>{t('about_supplier')}</Text>
+          <Text style={{ fontSize: fs(14), color: C.text, lineHeight: lh(21) }}>{sp.description}</Text>
+        </View>
+      ) : null}
       {((sp.services ?? []).length > 0 || (sp.customization ?? []).length > 0) && (
         <View style={st.block}>
           <Text style={st.head}>{t('customization_options')}</Text>
           {(sp.services ?? []).map((sv: string) => (
-            <View key={sv} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={SERVICE_ICONS[sv] ?? 'checkmark'} size={19} color={C.white} /></View>
-              <Text style={{ flex: 1, fontSize: 15.5, color: C.ink, fontWeight: '600' }}>{t(`svc_${sv}`)}</Text>
+            <View key={sv} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: sz(30), height: sz(30), borderRadius: sz(15), backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={SERVICE_ICONS[sv] ?? 'checkmark'} size={sz(15)} color={C.white} /></View>
+              <Text style={{ flex: 1, fontSize: fs(14), color: C.ink, fontWeight: '600' }}>{t(`svc_${sv}`)}</Text>
             </View>
           ))}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{(sp.customization ?? []).map((c: string) => <Tag key={c} text={t(`cust_${c}`)} tone="outline" icon="checkmark-circle-outline" />)}</View>
@@ -315,10 +342,10 @@ export default function Store() {
       {company.length > 0 && (
         <View style={st.block}>
           <Text style={st.head}>{t('company_photos')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {company.map((m, i) => (
-              <Pressable key={m.id} onPress={() => showViewer('store-assets', company.map((x) => x.path), i)} style={{ gap: 4 }}>
-                <Image source={publicUrl('store-assets', m.path)} style={{ width: width * 0.7, height: width * 0.45, borderRadius: 10, backgroundColor: C.paper }} contentFit="cover" />
+              <Pressable key={m.id} onPress={() => showViewer('store-assets', company.map((x) => x.path), i)} style={{ gap: 4, width: width * 0.62 }}>
+                <Image source={publicUrl('store-assets', m.path)} style={{ width: width * 0.62, height: width * 0.4, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
                 {m.caption ? <Text style={st.small} numberOfLines={1}>{m.caption}</Text> : null}
               </Pressable>
             ))}
@@ -329,10 +356,10 @@ export default function Store() {
         <View style={st.block}>
           <Text style={st.head}>{t('verified_certs')}</Text>
           {certs.map((c) => (
-            <View key={c.id} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-              <Ionicons name="shield-checkmark" size={22} color={BLUE} />
+            <View key={c.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <Ionicons name="shield-checkmark" size={sz(18)} color={BLUE} />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: '700', color: C.ink }}>{c.name}</Text>
+                <Text style={{ fontWeight: '700', color: C.ink, fontSize: fs(13.5) }}>{c.name}</Text>
                 {c.issuer ? <Text style={st.small}>{t('issued_by', c.issuer)}</Text> : null}
               </View>
             </View>
@@ -343,16 +370,16 @@ export default function Store() {
         <View style={st.block}>
           <Text style={st.head}>{t('faq')}</Text>
           {sp.faqs.map((f: any, i: number) => (
-            <View key={i} style={{ backgroundColor: '#F6F7F8', borderRadius: 10, padding: 14, gap: 6 }}>
-              <Text style={{ fontWeight: '800', color: C.ink }}>Q{i + 1} : {f.q}</Text>
-              <Text style={{ color: C.text, lineHeight: 21 }}><Text style={{ fontWeight: '800' }}>R{i + 1} : </Text>{f.a}</Text>
+            <View key={i} style={{ backgroundColor: '#F6F7F8', borderRadius: 8, padding: 12, gap: 4 }}>
+              <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13.5) }}>Q{i + 1} : {f.q}</Text>
+              <Text style={{ color: C.text, fontSize: fs(13.5), lineHeight: lh(20) }}><Text style={{ fontWeight: '800' }}>R{i + 1} : </Text>{f.a}</Text>
             </View>
           ))}
         </View>
       )}
       <Pressable onPress={() => router.push({ pathname: '/reviews/[id]', params: { id, type: 'store' } })} style={[st.block, { flexDirection: 'row', alignItems: 'center' }]}>
         <Text style={[st.head, { flex: 1 }]}>{t('store_reviews')}{sp.reviews?.count ? ` (${sp.reviews.count})` : ''}</Text>
-        <Ionicons name="chevron-forward" size={22} color={C.text} />
+        <Ionicons name="chevron-forward" size={sz(18)} color={C.text} />
       </Pressable>
     </View>
   );
@@ -364,8 +391,8 @@ export default function Store() {
         const on = f.key === 'all' ? !featured && !category : f.key === 'featured' ? featured : category === f.key;
         return (
           <Pressable key={f.key} onPress={() => { setFeatured(f.key === 'featured'); setCategory(f.key === 'all' || f.key === 'featured' ? null : f.key); }}
-            style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: on ? C.ink : '#EEEEF0' }}>
-            <Text style={{ color: on ? C.white : C.ink, fontWeight: '700' }}>{f.label}</Text>
+            style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: on ? C.ink : '#EEEEF0' }}>
+            <Text style={{ color: on ? C.white : C.ink, fontWeight: '700', fontSize: fs(13) }}>{f.label}</Text>
           </Pressable>
         );
       })}
@@ -390,16 +417,16 @@ export default function Store() {
         renderItem={({ item }) => <ProductCard p={item} width={cardW} />}
       />
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Pressable onPress={() => setCatsOpen(true)} style={{ alignItems: 'center', width: 70 }} accessibilityRole="button">
-          <Ionicons name="list-outline" size={26} color={C.ink} />
-          <Text style={{ fontSize: 13, color: C.ink }}>{t('categories')}</Text>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
+        <Pressable onPress={() => setCatsOpen(true)} style={{ alignItems: 'center', width: sz(62) }} accessibilityRole="button">
+          <Ionicons name="list-outline" size={sz(21)} color={C.ink} />
+          <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('categories')}</Text>
         </Pressable>
-        <Pressable onPress={inquiry} style={{ flex: 1, height: 50, borderRadius: 25, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button">
-          <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{t('send_request')}</Text>
+        <Pressable onPress={inquiry} style={{ flex: 1, height: sz(40), borderRadius: sz(20), borderWidth: 1.2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }} accessibilityRole="button">
+          <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.ink }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('send_request')}</Text>
         </Pressable>
-        <Pressable onPress={chat} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button">
-          <Text style={{ fontSize: 16, fontWeight: '800', color: C.white }}>{t('chat_now')}</Text>
+        <Pressable onPress={chat} style={{ flex: 1, height: sz(40), borderRadius: sz(20), backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }} accessibilityRole="button">
+          <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.white }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('chat_now')}</Text>
         </Pressable>
       </View>
 
@@ -407,7 +434,7 @@ export default function Store() {
         {[{ id: null, label: t('all'), count: sp.product_count }, ...cats.map((c) => ({ id: c.id, label: pick(c.name, lang), count: c.count }))].map((c) => (
           <Pressable key={c.id ?? 'all'} onPress={() => { setCatsOpen(false); setFeatured(false); setCategory(c.id); setTab('products'); }}
             style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
-            <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{c.label}</Text>
+            <Text style={{ flex: 1, fontSize: fs(14.5), color: C.ink }}>{c.label}</Text>
             <Text style={st.small}>{c.count}</Text>
           </Pressable>
         ))}

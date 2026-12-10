@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from './lib/supabase';
 import { publicUrl } from './lib/media';
@@ -12,7 +12,8 @@ import { unitLabel, useApp } from './lib/app';
 import { FadeIn, PressScale, TypingDots, tap } from './components';
 import { CARD_SELECT, firstImage, flag } from './shop';
 import { RfqSheet, type RfqPrefill } from './rfq';
-import { C, G, R } from './theme';
+import { C, G, R, fs, lh } from './theme';
+import { Text, TextInput } from './text';
 
 type Turn = {
   role: 'user' | 'assistant'; text: string; products?: any[]; picks?: string[]; fallback?: boolean;
@@ -26,13 +27,13 @@ function AiProduct({ p, n, picked }: { p: any; n: number; picked: boolean }) {
       style={{ width: 150, backgroundColor: C.white, borderRadius: R.md, overflow: 'hidden', borderWidth: picked ? 1.5 : 1, borderColor: picked ? C.ai : C.line }}>
       <Image source={publicUrl('product-media', firstImage(p))} style={{ width: 150, height: 150, backgroundColor: C.paper }} contentFit="cover" transition={150} />
       <View style={{ position: 'absolute', top: 6, left: 6, minWidth: 24, height: 24, borderRadius: 12, backgroundColor: picked ? C.ai : 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
-        <Text style={{ color: C.white, fontWeight: '800', fontSize: 12.5 }}>{n}</Text>
+        <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(12.5) }}>{n}</Text>
       </View>
       <View style={{ padding: 8, gap: 2 }}>
-        <Text numberOfLines={2} style={{ fontSize: 13, color: C.ink, minHeight: 34 }}>{p.title}</Text>
-        <Text style={{ fontSize: 15, fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
-        <Text style={{ fontSize: 12, color: C.muted }} numberOfLines={1}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
-        {p.stores?.country_code ? <Text style={{ fontSize: 12, color: C.muted }} numberOfLines={1}>{flag(p.stores.country_code)} {p.stores.name}</Text> : null}
+        <Text numberOfLines={2} style={{ fontSize: fs(13), color: C.ink, minHeight: 34 }}>{p.title}</Text>
+        <Text style={{ fontSize: fs(15), fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
+        <Text style={{ fontSize: fs(12), color: C.muted }} numberOfLines={1}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
+        {p.stores?.country_code ? <Text style={{ fontSize: fs(12), color: C.muted }} numberOfLines={1}>{flag(p.stores.country_code)} {p.stores.name}</Text> : null}
       </View>
     </PressScale>
   );
@@ -42,7 +43,7 @@ function AiProduct({ p, n, picked }: { p: any; n: number; picked: boolean }) {
 function AnswerText({ text }: { text: string }) {
   const parts = text.split(/(\[\d+\])/g);
   return (
-    <Text style={{ fontSize: 15.5, color: C.text, lineHeight: 22 }}>
+    <Text style={{ fontSize: fs(15.5), color: C.text, lineHeight: lh(22) }}>
       {parts.map((x, i) => (/^\[\d+\]$/.test(x)
         ? <Text key={i} style={{ color: C.ai, fontWeight: '800' }}>{x}</Text>
         : <Text key={i}>{x}</Text>))}
@@ -118,29 +119,29 @@ export function AiSourcing({ bottomInset = 0 }: { bottomInset?: number }) {
                 <Ionicons name="sparkles" size={21} color={C.white} />
               </LinearGradient>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{t('ai_mode')}</Text>
-                <Text style={{ fontSize: 13.5, color: C.muted }}>{t('ai_mode_sub')}</Text>
+                <Text style={{ fontSize: fs(18), fontWeight: '800', color: C.ink }}>{t('ai_mode')}</Text>
+                <Text style={{ fontSize: fs(13.5), color: C.muted }}>{t('ai_mode_sub')}</Text>
               </View>
             </View>
             <View style={{ gap: 6 }}>
               {[['search-outline', 'ai_point_1'], ['shield-checkmark-outline', 'ai_point_2'], ['document-text-outline', 'ai_point_3']].map(([icon, key]) => (
                 <View key={key} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                   <Ionicons name={icon as any} size={16} color={C.ai} />
-                  <Text style={{ fontSize: 13.5, color: C.text, flex: 1 }}>{t(key)}</Text>
+                  <Text style={{ fontSize: fs(13.5), color: C.text, flex: 1 }}>{t(key)}</Text>
                 </View>
               ))}
             </View>
-            {ai && !ai.sourcing ? <Text style={{ fontSize: 12.5, color: C.wait }}>{t('ai_not_active')}</Text> : null}
-            {!userId ? <Text style={{ fontSize: 12.5, color: C.muted }}>{t('login_needed')}</Text> : null}
+            {ai && !ai.sourcing ? <Text style={{ fontSize: fs(12.5), color: C.wait }}>{t('ai_not_active')}</Text> : null}
+            {!userId ? <Text style={{ fontSize: fs(12.5), color: C.muted }}>{t('login_needed')}</Text> : null}
           </LinearGradient>
         </FadeIn>
         {turns.length === 0 && (
           <View style={{ gap: 8 }}>
-            <Text style={{ fontSize: 13.5, fontWeight: '700', color: C.muted }}>{ideas.length ? t('ai_trending') : t('ai_try')}</Text>
+            <Text style={{ fontSize: fs(13.5), fontWeight: '700', color: C.muted }}>{ideas.length ? t('ai_trending') : t('ai_try')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {examples.map((x) => (
                 <PressScale key={x} onPress={() => ask(x)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: '#DCCFF7', backgroundColor: C.white, paddingHorizontal: 12, paddingVertical: 8 }}>
-                  <Text style={{ color: C.text, fontSize: 14 }}>{x}</Text>
+                  <Text style={{ color: C.text, fontSize: fs(14) }}>{x}</Text>
                 </PressScale>
               ))}
             </View>
@@ -149,7 +150,7 @@ export function AiSourcing({ bottomInset = 0 }: { bottomInset?: number }) {
         {turns.map((m, i) => m.role === 'user' ? (
           <FadeIn key={i} style={{ alignSelf: 'flex-end', maxWidth: '84%' }}>
             <View style={{ backgroundColor: C.brand, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10 }}>
-              <Text style={{ color: C.white, fontSize: 15.5, lineHeight: 21 }}>{m.text}</Text>
+              <Text style={{ color: C.white, fontSize: fs(15.5), lineHeight: lh(21) }}>{m.text}</Text>
             </View>
           </FadeIn>
         ) : (
@@ -159,7 +160,7 @@ export function AiSourcing({ bottomInset = 0 }: { bottomInset?: number }) {
                 <Ionicons name={m.fallback ? 'search' : 'sparkles'} size={15} color={C.white} />
               </LinearGradient>
               <View style={{ flex: 1, backgroundColor: C.white, borderRadius: 16, borderTopLeftRadius: 4, padding: 12, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: m.fallback ? C.muted : C.ai }}>{m.fallback ? t('classic_search') : t('ai_assistant')}</Text>
+                <Text style={{ fontSize: fs(12), fontWeight: '800', color: m.fallback ? C.muted : C.ai }}>{m.fallback ? t('classic_search') : t('ai_assistant')}</Text>
                 <AnswerText text={m.text} />
               </View>
             </View>
@@ -173,14 +174,14 @@ export function AiSourcing({ bottomInset = 0 }: { bottomInset?: number }) {
                 <Pressable onPress={() => router.push({ pathname: '/search', params: { q: m.queries?.[0] ?? m.summary ?? '', category: m.category?.id ?? undefined } })}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
                   <Ionicons name="grid-outline" size={15} color={C.ink} />
-                  <Text style={{ fontSize: 13.5, color: C.ink, fontWeight: '600' }}>{t('see_all_results')}</Text>
+                  <Text style={{ fontSize: fs(13.5), color: C.ink, fontWeight: '600' }}>{t('see_all_results')}</Text>
                 </Pressable>
               ) : null}
               {m.text !== t('ai_quota') && (
                 <Pressable onPress={() => setRfq({ title: (m.summary ?? turns[i - 1]?.text ?? '').slice(0, 160), category: m.category ?? null })}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, backgroundColor: C.ink, paddingHorizontal: 12, paddingVertical: 7 }}>
                   <Ionicons name="document-text-outline" size={15} color={C.white} />
-                  <Text style={{ fontSize: 13.5, color: C.white, fontWeight: '700' }}>{t('rfq_multi_short')}</Text>
+                  <Text style={{ fontSize: fs(13.5), color: C.white, fontWeight: '700' }}>{t('rfq_multi_short')}</Text>
                 </Pressable>
               )}
             </View>
@@ -193,14 +194,14 @@ export function AiSourcing({ bottomInset = 0 }: { bottomInset?: number }) {
             </LinearGradient>
             <View style={{ backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TypingDots color={C.ai} />
-              <Text style={{ color: C.muted, fontSize: 13 }}>{t('ai_searching')}</Text>
+              <Text style={{ color: C.muted, fontSize: fs(13) }}>{t('ai_searching')}</Text>
             </View>
           </View>
         )}
       </ScrollView>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + bottomInset, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
         <TextInput value={text} onChangeText={setText} onSubmitEditing={() => ask()} placeholder={t('ai_input_ph')} placeholderTextColor={C.muted} multiline maxLength={600}
-          style={{ flex: 1, maxHeight: 110, minHeight: 44, borderRadius: 22, backgroundColor: C.paper, paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 15.5, color: C.ink }} />
+          style={{ flex: 1, maxHeight: 110, minHeight: 44, borderRadius: 22, backgroundColor: C.paper, paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: fs(15.5), color: C.ink }} />
         <PressScale onPress={() => ask()} disabled={busy || text.trim().length < 2} label={t('send')}>
           <LinearGradient colors={G.ai as any} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="arrow-up" size={22} color={C.white} />

@@ -1,10 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { Button, Field, Loading, Pill, s } from '@/ui';
 import { C } from '@/theme';
+import { Text } from '@/text';
 
 export default function Quote() {
   const { id } = useLocalSearchParams<{ id: string }>();

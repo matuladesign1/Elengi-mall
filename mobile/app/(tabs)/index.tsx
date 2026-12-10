@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
@@ -14,7 +14,8 @@ import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressSca
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
 import { RfqSheet } from '@/rfq';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 type Top = 'ai' | 'products' | 'makers' | 'global';
 const GAP = 8;
@@ -34,7 +35,7 @@ function QuickActions({ onRfq, onCustom }: { onRfq: () => void; onCustom: () => 
           <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={icon as any} size={23} color={C.ink} />
           </View>
-          <Text style={{ fontSize: 12.5, color: C.text, textAlign: 'center', fontWeight: '600' }} numberOfLines={2}>{t(key)}</Text>
+          <Text style={{ fontSize: fs(12.5), color: C.text, textAlign: 'center', fontWeight: '600' }} numberOfLines={2}>{t(key)}</Text>
         </PressScale>
       ))}
     </View>
@@ -58,8 +59,8 @@ function Shortcuts({ data }: { data: any }) {
         <PressScale key={x.key} onPress={x.onPress} style={{ width: 168, backgroundColor: C.white, borderRadius: R.md, padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Image source={publicUrl('product-media', x.p.image)} style={{ width: 54, height: 54, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
           <View style={{ flex: 1, gap: 3 }}>
-            <Text style={{ fontSize: 13, fontWeight: '800', color: C.ink }} numberOfLines={2}>{x.label}</Text>
-            <Text style={{ fontSize: 12.5, color: C.muted }} numberOfLines={1}>{range(x.p.price_min, x.p.price_max, x.p.currency)}</Text>
+            <Text style={{ fontSize: fs(13), fontWeight: '800', color: C.ink }} numberOfLines={2}>{x.label}</Text>
+            <Text style={{ fontSize: fs(12.5), color: C.muted }} numberOfLines={1}>{range(x.p.price_min, x.p.price_max, x.p.currency)}</Text>
           </View>
         </PressScale>
       ))}
@@ -176,8 +177,8 @@ export default function Home() {
               <Ionicons name="earth" size={24} color={C.blue} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{t('global_title')}</Text>
-              <Text style={{ fontSize: 13, color: C.muted }}>{t('global_sub', countryName(country))}</Text>
+              <Text style={{ fontSize: fs(16), fontWeight: '800', color: C.ink }}>{t('global_title')}</Text>
+              <Text style={{ fontSize: fs(13), color: C.muted }}>{t('global_sub', countryName(country))}</Text>
             </View>
           </View>
         ) : (

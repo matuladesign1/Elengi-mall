@@ -3,14 +3,15 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl, uid as newId, uploadFile } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
 import { Avatar, Card, PrimaryButton, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 const ROLES = ['buyer', 'reseller', 'retailer', 'manufacturer', 'individual', 'other'];
 const FREQ = ['weekly', 'monthly', 'quarterly', 'yearly', 'occasional'];
@@ -22,7 +23,7 @@ function Choices({ items, value, onPick, label }: { items: string[]; value: stri
       {items.map((k) => (
         <Pressable key={k} onPress={() => onPick(k)} accessibilityRole="radio" accessibilityState={{ selected: value === k }}
           style={{ borderRadius: R.pill, borderWidth: 1, borderColor: value === k ? C.brand : C.line, backgroundColor: value === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
-          <Text style={{ color: value === k ? C.brand : C.text, fontWeight: '700', fontSize: 13.5 }}>{label(k)}</Text>
+          <Text style={{ color: value === k ? C.brand : C.text, fontWeight: '700', fontSize: fs(13.5) }}>{label(k)}</Text>
         </Pressable>
       ))}
     </View>
@@ -108,7 +109,7 @@ export default function Profile() {
         <View style={{ gap: 5 }}>
           <Text style={sx.label}>{t('email')}</Text>
           <Pressable onPress={() => router.push('/settings/security')} style={[sx.input, { flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={{ flex: 1, color: C.ink, fontSize: 16 }} numberOfLines={1}>{session?.user.email}</Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: fs(16) }} numberOfLines={1}>{session?.user.email}</Text>
             <Text style={{ color: C.brand, fontWeight: '700' }}>{t('edit')}</Text>
           </Pressable>
         </View>
@@ -117,8 +118,8 @@ export default function Profile() {
           <View style={{ flex: 1, gap: 5 }}>
             <Text style={sx.label}>{t('country')}</Text>
             <Pressable onPress={() => setCountrySheet(true)} style={[sx.input, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
-              <Text style={{ fontSize: 18 }}>{flag(p.country_code)}</Text>
-              <Text style={{ flex: 1, color: C.ink, fontSize: 15 }} numberOfLines={1}>{pick(countries.find((c) => c.code === p.country_code)?.name, lang) || p.country_code}</Text>
+              <Text style={{ fontSize: fs(18) }}>{flag(p.country_code)}</Text>
+              <Text style={{ flex: 1, color: C.ink, fontSize: fs(15) }} numberOfLines={1}>{pick(countries.find((c) => c.code === p.country_code)?.name, lang) || p.country_code}</Text>
               <Ionicons name="chevron-down" size={16} color={C.muted} />
             </Pressable>
           </View>
@@ -163,8 +164,8 @@ export default function Profile() {
       <Sheet visible={countrySheet} onClose={() => setCountrySheet(false)} title={t('country')}>
         {countries.map((c) => (
           <Pressable key={c.code} onPress={() => { set('country_code', c.code); setCountrySheet(false); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-            <Text style={{ fontSize: 22 }}>{flag(c.code)}</Text>
-            <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{pick(c.name, lang)}</Text>
+            <Text style={{ fontSize: fs(22) }}>{flag(c.code)}</Text>
+            <Text style={{ flex: 1, fontSize: fs(16), color: C.ink }}>{pick(c.name, lang)}</Text>
             {p.country_code === c.code && <Ionicons name="checkmark" size={22} color={C.brand} />}
           </Pressable>
         ))}

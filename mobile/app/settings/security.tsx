@@ -2,12 +2,13 @@
 // déconnexion de tous les appareils.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { SignedOut, Card, PrimaryButton, sx, toast } from '@/components';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 export default function Security() {
   const { t, userId, session } = useApp();
@@ -50,9 +51,9 @@ export default function Security() {
     <ScrollView contentContainerStyle={{ paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
       <Card title={t('email')}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontSize: 16, color: C.ink, flex: 1 }}>{session?.user.email}</Text>
+          <Text style={{ fontSize: fs(16), color: C.ink, flex: 1 }}>{session?.user.email}</Text>
           <Ionicons name={confirmed ? 'checkmark-circle' : 'alert-circle'} size={18} color={confirmed ? C.good : C.wait} />
-          <Text style={{ color: confirmed ? C.good : C.wait, fontSize: 13 }}>{confirmed ? t('verified_email') : t('unverified_email')}</Text>
+          <Text style={{ color: confirmed ? C.good : C.wait, fontSize: fs(13) }}>{confirmed ? t('verified_email') : t('unverified_email')}</Text>
         </View>
         <TextInput value={email} onChangeText={setEmail} placeholder={t('new_email')} placeholderTextColor={C.muted} autoCapitalize="none" keyboardType="email-address" style={sx.input} />
         <PrimaryButton title={t('change_email')} tone="outline" busy={busy === 'email'} disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={changeEmail} />
@@ -66,8 +67,8 @@ export default function Security() {
         {(identities.length ? identities : [{ provider: 'email' }]).map((i: any) => (
           <View key={i.provider + (i.id ?? '')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ionicons name={i.provider === 'email' ? 'mail-outline' : i.provider === 'phone' ? 'call-outline' : 'logo-google'} size={20} color={C.ink} />
-            <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{i.provider === 'email' ? t('email_password') : i.provider}</Text>
-            <Text style={{ color: C.good, fontSize: 13, fontWeight: '700' }}>{t('connected')}</Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: fs(15) }}>{i.provider === 'email' ? t('email_password') : i.provider}</Text>
+            <Text style={{ color: C.good, fontSize: fs(13), fontWeight: '700' }}>{t('connected')}</Text>
           </View>
         ))}
       </Card>

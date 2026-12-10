@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -12,7 +12,8 @@ import { publicUrl } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
 import { EmptyState, PressScale, SearchBar, Skeleton, tap } from '@/components';
 import { CARD_SELECT, ProductCard } from '@/shop';
-import { C, R } from '@/theme';
+import { C, R, fs, lh } from '@/theme';
+import { Text } from '@/text';
 
 const RAIL = 92, ITEM = 66;
 
@@ -26,8 +27,8 @@ function Tile({ c, size }: { c: any; size: number }) {
         {c.image_path ? <Image source={publicUrl('product-media', c.image_path)} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
           : <MaterialCommunityIcons name={(c.icon || 'shape-outline') as any} size={(size - 14) * 0.45} color={C.deep} />}
       </View>
-      <Text style={{ fontSize: 12.5, color: C.ink, textAlign: 'center', lineHeight: 16 }} numberOfLines={2}>{name}</Text>
-      {c.product_count > 0 && <Text style={{ fontSize: 11, color: C.muted }}>{t('products_n', c.product_count)}</Text>}
+      <Text style={{ fontSize: fs(12.5), color: C.ink, textAlign: 'center', lineHeight: lh(16) }} numberOfLines={2}>{name}</Text>
+      {c.product_count > 0 && <Text style={{ fontSize: fs(11), color: C.muted }}>{t('products_n', c.product_count)}</Text>}
     </PressScale>
   );
 }
@@ -87,7 +88,7 @@ export default function Categories() {
                 <Pressable key={r.key} onPress={() => { if (!on) tap(); setSel(r.key); }} accessibilityRole="tab" accessibilityState={{ selected: on }}
                   style={{ height: ITEM, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 3 }}>
                   {r.mci ? <MaterialCommunityIcons name={r.mci} size={20} color={on ? C.brand : C.muted} /> : <Ionicons name={r.icon} size={19} color={on ? C.brand : C.muted} />}
-                  <Text style={{ fontSize: 11.5, textAlign: 'center', color: on ? C.ink : C.text, fontWeight: on ? '800' : '500', lineHeight: 14 }} numberOfLines={2}>{r.label}</Text>
+                  <Text style={{ fontSize: fs(11.5), textAlign: 'center', color: on ? C.ink : C.text, fontWeight: on ? '800' : '500', lineHeight: lh(14) }} numberOfLines={2}>{r.label}</Text>
                 </Pressable>
               );
             })}
@@ -98,7 +99,7 @@ export default function Categories() {
           {sel === 'deals' ? (
             <FlatList data={deals ?? []} keyExtractor={(p) => p.id} numColumns={2} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
               contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
-              ListHeaderComponent={<Text style={{ fontSize: 15.5, fontWeight: '800', color: C.ink, paddingHorizontal: 10, paddingTop: 4 }}>{t('special_offers')}</Text>}
+              ListHeaderComponent={<Text style={{ fontSize: fs(15.5), fontWeight: '800', color: C.ink, paddingHorizontal: 10, paddingTop: 4 }}>{t('special_offers')}</Text>}
               ListEmptyComponent={deals === null ? <Skeleton w={panelW - 24} h={200} style={{ margin: 12 }} /> : <EmptyState icon="pricetag-outline" title={t('no_deals')} text={t('no_deals_sub')} />}
               renderItem={({ item }) => <ProductCard p={item} width={(panelW - 24) / 2} />} />
           ) : (
@@ -110,17 +111,17 @@ export default function Categories() {
                     <Ionicons name="location" size={22} color={C.brand} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: C.ink }}>{t('local_stock')}</Text>
-                    <Text style={{ fontSize: 12.5, color: C.text }} numberOfLines={2}>{t('local_stock_sub', countryName(country))}</Text>
+                    <Text style={{ fontSize: fs(15), fontWeight: '800', color: C.ink }}>{t('local_stock')}</Text>
+                    <Text style={{ fontSize: fs(12.5), color: C.text }} numberOfLines={2}>{t('local_stock_sub', countryName(country))}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={C.deep} />
                 </PressScale>
               )}
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <Text style={{ fontSize: 15.5, fontWeight: '800', color: C.ink, flex: 1 }} numberOfLines={1}>{root ? pick(root.name, lang) : t('for_you_cats')}</Text>
+                <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: C.ink, flex: 1 }} numberOfLines={1}>{root ? pick(root.name, lang) : t('for_you_cats')}</Text>
                 {root && (
                   <Pressable onPress={() => router.push({ pathname: '/search', params: { category: root.id, label: pick(root.name, lang) } })} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 13, color: C.muted }}>{t('see_all')}</Text>
+                    <Text style={{ fontSize: fs(13), color: C.muted }}>{t('see_all')}</Text>
                     <Ionicons name="chevron-forward" size={15} color={C.muted} />
                   </Pressable>
                 )}

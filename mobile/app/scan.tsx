@@ -5,12 +5,13 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/lib/app';
 import { EmptyState, PrimaryButton, tap } from '@/components';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 
@@ -66,13 +67,13 @@ export default function Scan() {
           {camError ? (
             <View style={{ alignItems: 'center', gap: 10, paddingHorizontal: 34 }}>
               <Ionicons name="camera-outline" size={44} color={C.white} />
-              <Text style={{ color: C.white, fontSize: 16, fontWeight: '800', textAlign: 'center' }}>{t('camera_unavailable')}</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, textAlign: 'center' }}>{t('scan_unavailable_sub')}</Text>
+              <Text style={{ color: C.white, fontSize: fs(16), fontWeight: '800', textAlign: 'center' }}>{t('camera_unavailable')}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: fs(14), textAlign: 'center' }}>{t('scan_unavailable_sub')}</Text>
             </View>
           ) : (
             <>
               <View style={{ width: frame, height: frame, borderRadius: 18, borderWidth: 3, borderColor: C.white }} />
-              <Text style={{ color: C.white, fontSize: 15, textAlign: 'center', paddingHorizontal: 30 }}>{t('scan_hint')}</Text>
+              <Text style={{ color: C.white, fontSize: fs(15), textAlign: 'center', paddingHorizontal: 30 }}>{t('scan_hint')}</Text>
             </>
           )}
         </View>

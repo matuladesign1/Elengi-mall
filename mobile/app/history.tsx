@@ -1,12 +1,13 @@
 // Historique de consultation (produits encore en vente), du plus récent au plus ancien ; effacement complet
 import { Stack, router } from 'expo-router';
-import { Alert, FlatList, Pressable, Text, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, Pressable, useWindowDimensions } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { usePaged } from '@/lib/hooks';
 import { SignedOut, EmptyState, GridSkeleton } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
 import { C } from '@/theme';
+import { Text } from '@/text';
 
 export default function History() {
   const { t, userId } = useApp();

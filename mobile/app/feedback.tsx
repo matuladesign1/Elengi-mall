@@ -2,12 +2,13 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { SignedOut, PrimaryButton, sx, toast } from '@/components';
 import { C } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 export default function Feedback() {
   const { t, userId, build } = useApp();

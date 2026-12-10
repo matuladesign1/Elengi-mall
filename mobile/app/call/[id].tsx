@@ -4,12 +4,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { AudioModule } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { callFunction, WEB_URL } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { Button } from '@/ui';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 export default function Call() {
   const { id, kind = 'voice', incoming } = useLocalSearchParams<{ id: string; kind?: string; incoming?: string }>();
@@ -44,7 +45,7 @@ export default function Call() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: C.deep, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 18 }}>
-      <Text style={{ color: C.white, fontSize: 22, fontWeight: '800', textAlign: 'center' }}>
+      <Text style={{ color: C.white, fontSize: fs(22), fontWeight: '800', textAlign: 'center' }}>
         {incoming ? t('incoming_call') : t(kind === 'video' ? 'call_video' : 'call_voice')}
       </Text>
       {state === 'loading' && <ActivityIndicator color={C.white} size="large" />}

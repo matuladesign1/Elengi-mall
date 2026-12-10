@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, FlatList, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, FlatList, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
@@ -16,7 +16,8 @@ import { pick, useApp } from '@/lib/app';
 import { Chips, EmptyState, FadeIn, GridSkeleton, ListSkeleton, PressScale, PrimaryButton, TopTabs, TypingDots, sx, tap } from '@/components';
 import { CARD_SELECT, ProductCard, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
-import { C, G, R } from '@/theme';
+import { C, G, R, fs, lh } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 type Shot = { uri: string; base64: string; type: string };
 type Found = { label: string | null; query: string | null; keywords: string[]; category: any } | null;
@@ -172,13 +173,13 @@ export default function PhotoSearch() {
             {camError ? (
               <View style={{ alignItems: 'center', gap: 10, paddingHorizontal: 34 }}>
                 <Ionicons name="camera-outline" size={44} color={C.white} />
-                <Text style={{ color: C.white, fontSize: 16, fontWeight: '800', textAlign: 'center' }}>{t('camera_unavailable')}</Text>
-                <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, textAlign: 'center' }}>{t('camera_unavailable_sub')}</Text>
+                <Text style={{ color: C.white, fontSize: fs(16), fontWeight: '800', textAlign: 'center' }}>{t('camera_unavailable')}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: fs(14), textAlign: 'center' }}>{t('camera_unavailable_sub')}</Text>
               </View>
             ) : (
               <>
                 <Corners size={frame} />
-                <Text style={{ color: C.white, fontSize: 14.5, textAlign: 'center', paddingHorizontal: 30, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 }}>
+                <Text style={{ color: C.white, fontSize: fs(14.5), textAlign: 'center', paddingHorizontal: 30, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 }}>
                   {mode === 'search' ? t('photo_hint') : t('photo_ask_hint')}
                 </Text>
               </>
@@ -267,7 +268,7 @@ export default function PhotoSearch() {
             </>
           ) : (
             <FadeIn style={{ gap: 12 }}>
-              <Text style={{ fontSize: 15.5, color: C.text, lineHeight: 22 }}>{answer.answer}</Text>
+              <Text style={{ fontSize: fs(15.5), color: C.text, lineHeight: lh(22) }}>{answer.answer}</Text>
               {answer.query ? <PrimaryButton title={t('see_products', answer.label ?? answer.query)} icon="search" onPress={() => {
                 const f = { label: answer.label ?? null, query: answer.query ?? null, keywords: [], category: null };
                 setFound(f); setProducts(null); setPhase('results'); setTab('products'); runSearch(f);
@@ -291,7 +292,7 @@ export default function PhotoSearch() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
             <Image source={{ uri: shot!.uri }} style={{ width: 38, height: 38, borderRadius: 8 }} contentFit="cover" />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }} numberOfLines={1}>{label ? t('photo_found', label) : t('photo_results')}</Text>
+              <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }} numberOfLines={1}>{label ? t('photo_found', label) : t('photo_results')}</Text>
               {found?.category ? <Text style={sx.small} numberOfLines={1}>{pick(found.category.name, lang)}</Text> : null}
             </View>
             {found?.query ? <Pressable onPress={() => router.push({ pathname: '/search', params: { q: found.query!, category: found.category?.id ?? undefined } })} hitSlop={8}>
@@ -327,7 +328,7 @@ export default function PhotoSearch() {
                   <Ionicons name="sparkles" size={15} color={C.ai} />
                   <Text style={{ fontWeight: '800', color: C.ai }}>{t('ai_assistant')}</Text>
                 </View>
-                <Text style={{ fontSize: 15.5, color: C.text, lineHeight: 22 }}>{answer.answer}</Text>
+                <Text style={{ fontSize: fs(15.5), color: C.text, lineHeight: lh(22) }}>{answer.answer}</Text>
               </FadeIn>
             )}
             <PrimaryButton title={t('rfq_multi_short')} icon="document-text-outline" tone="dark" onPress={() => setRfq(true)} />

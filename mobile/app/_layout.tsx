@@ -2,13 +2,14 @@ import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getLocales } from 'expo-localization';
 import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
 import { ToastHost, toast } from '@/components';
-import { C } from '@/theme';
+import { C, fs, lh } from '@/theme';
+import { Text } from '@/text';
 
 // Textes du filet de sécurité, sans dépendre du reste de l'application (qui peut être en cause)
 const deviceLang = (getLocales()[0]?.languageCode ?? 'fr').toLowerCase();
@@ -33,14 +34,14 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name="refresh" size={34} color={C.brand} />
       </View>
-      <Text style={{ fontSize: 19, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{safe[0]}</Text>
-      <Text style={{ fontSize: 15, color: C.text, textAlign: 'center', lineHeight: 21 }}>{safe[1]}</Text>
+      <Text style={{ fontSize: fs(19), fontWeight: '800', color: C.ink, textAlign: 'center' }}>{safe[0]}</Text>
+      <Text style={{ fontSize: fs(15), color: C.text, textAlign: 'center', lineHeight: lh(21) }}>{safe[1]}</Text>
       <Pressable onPress={() => { retry(); }} accessibilityRole="button"
         style={{ backgroundColor: C.brand, borderRadius: 24, paddingHorizontal: 28, paddingVertical: 13, marginTop: 6 }}>
-        <Text style={{ color: C.white, fontWeight: '800', fontSize: 16 }}>{safe[2]}</Text>
+        <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(16) }}>{safe[2]}</Text>
       </Pressable>
       <Pressable onPress={() => { try { router.replace('/'); } catch { retry(); } }} accessibilityRole="button" hitSlop={10}>
-        <Text style={{ color: C.deep, fontWeight: '700', fontSize: 15 }}>{safe[3]}</Text>
+        <Text style={{ color: C.deep, fontWeight: '700', fontSize: fs(15) }}>{safe[3]}</Text>
       </Pressable>
     </View>
   );
@@ -75,7 +76,7 @@ function RootStack() {
   return (
     <Stack screenOptions={{
       headerStyle: { backgroundColor: C.white }, headerTintColor: C.ink, headerShadowVisible: false,
-      headerTitleStyle: { fontWeight: '800', fontSize: 17 }, contentStyle: { backgroundColor: C.paper }, headerBackButtonDisplayMode: 'minimal',
+      headerTitleStyle: { fontWeight: '800', fontSize: fs(17) }, contentStyle: { backgroundColor: C.paper }, headerBackButtonDisplayMode: 'minimal',
       animation: 'slide_from_right',
     }}>
       <Stack.Screen name="(tabs)" options={bare} />

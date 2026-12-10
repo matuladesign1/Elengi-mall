@@ -1,13 +1,14 @@
 // Assistance : demandes adressées à l'équipe Elengi Mall et nouvelle demande (liée à une commande si besoin)
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { chatTime, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, PrimaryButton, sx, toast } from '@/components';
 import { Sheet } from '@/shop';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 const TOPICS = ['order', 'payment', 'delivery', 'account', 'seller', 'other'];
 
@@ -51,9 +52,9 @@ export default function Support() {
           <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons name="headset" size={28} color={C.brand} />
-              <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: C.ink }}>{t('support_title')}</Text>
+              <Text style={{ flex: 1, fontSize: fs(16), fontWeight: '800', color: C.ink }}>{t('support_title')}</Text>
             </View>
-            <Text style={{ color: C.text, fontSize: 14 }}>{t('support_sub')}</Text>
+            <Text style={{ color: C.text, fontSize: fs(14) }}>{t('support_sub')}</Text>
             {email ? <Text style={sx.small}>{t('support_contact', email)}</Text> : null}
           </View>
         }
@@ -62,7 +63,7 @@ export default function Support() {
           <Pressable onPress={() => router.push(`/support/${x.id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, fontWeight: '800', color: C.ink }} numberOfLines={1}>{x.subject}</Text>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: x.status === 'pending' ? C.brand : x.status === 'closed' ? C.muted : C.good }}>{t(`ticket_${x.status}`)}</Text>
+              <Text style={{ fontSize: fs(12), fontWeight: '700', color: x.status === 'pending' ? C.brand : x.status === 'closed' ? C.muted : C.good }}>{t(`ticket_${x.status}`)}</Text>
             </View>
             <Text style={sx.small}>{chatTime(x.updated_at, lang, t('yesterday'))}</Text>
           </Pressable>

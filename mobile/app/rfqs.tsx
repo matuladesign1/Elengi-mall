@@ -2,13 +2,14 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { dateLabel, unitLabel, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, PrimaryButton, sx } from '@/components';
 import { RfqSheet } from '@/rfq';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const TONE: Record<string, string> = { open: C.wait, quoted: C.good, closed: C.muted, cancelled: C.muted };
 
@@ -29,8 +30,8 @@ export default function Rfqs() {
         renderItem={({ item: r }) => (
           <Pressable onPress={() => r.conversation_id && router.push(`/chat/${r.conversation_id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: 15 }} numberOfLines={2}>{r.title || r.products?.title || r.number}</Text>
-              <Text style={{ fontWeight: '800', fontSize: 12.5, color: TONE[r.status] ?? C.muted }}>{t(`rfq_${r.status}`)}</Text>
+              <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: fs(15) }} numberOfLines={2}>{r.title || r.products?.title || r.number}</Text>
+              <Text style={{ fontWeight: '800', fontSize: fs(12.5), color: TONE[r.status] ?? C.muted }}>{t(`rfq_${r.status}`)}</Text>
             </View>
             <Text style={{ color: C.text }}>{r.quantity} {r.unit ? unitLabel(r.unit, lang, r.quantity) : ''} · {r.destination}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

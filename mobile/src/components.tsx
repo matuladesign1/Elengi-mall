@@ -4,15 +4,13 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-  type StyleProp, type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { C, G, R, shadow } from './theme';
+import { C, G, R, shadow, fs, lh } from './theme';
 import { useApp } from './lib/app';
+import { Text, TextInput } from './text';
 
 const APressable = Animated.createAnimatedComponent(Pressable);
 export const tap = () => { if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => undefined); };
@@ -57,7 +55,7 @@ function RotatingHint({ items, color }: { items: string[]; color: string }) {
     return () => clearInterval(h);
   }, [items.length]);
   return (
-    <Animated.Text numberOfLines={1} style={{ flex: 1, color, fontSize: 15, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+    <Animated.Text numberOfLines={1} style={{ flex: 1, color, fontSize: fs(15), opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
       {items[i % Math.max(items.length, 1)] ?? ''}
     </Animated.Text>
   );
@@ -78,12 +76,12 @@ export function SearchBar({ placeholder, hints, onPress, value, onChangeText, on
       ) : <Ionicons name="search" size={19} color={C.muted} />}
       {readOnly ? (
         <Pressable onPress={onPress} style={{ flex: 1, height: '100%', justifyContent: 'center' }} accessibilityRole="search">
-          {hints && hints.length ? <RotatingHint items={hints} color={C.muted} /> : <Text numberOfLines={1} style={{ color: C.muted, fontSize: 15 }}>{placeholder}</Text>}
+          {hints && hints.length ? <RotatingHint items={hints} color={C.muted} /> : <Text numberOfLines={1} style={{ color: C.muted, fontSize: fs(15) }}>{placeholder}</Text>}
         </Pressable>
       ) : (
         <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSubmit} returnKeyType="search" autoFocus={autoFocus}
           placeholder={listening ? '…' : placeholder} placeholderTextColor={listening ? C.brand : C.muted}
-          style={{ flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 }} />
+          style={{ flex: 1, fontSize: fs(16), color: C.ink, paddingVertical: 0 }} />
       )}
       {onMic && (
         <Pressable onPress={onMic} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('voice_search')}>
@@ -94,7 +92,7 @@ export function SearchBar({ placeholder, hints, onPress, value, onChangeText, on
         <PressScale onPress={onPress ?? onSubmit} label={buttonLabel}>
           <LinearGradient colors={G.button as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 36, borderRadius: R.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>
             <Ionicons name="search" size={17} color={C.white} />
-            {buttonLabel ? <Text style={{ color: C.white, fontWeight: '800', fontSize: 14.5 }}>{buttonLabel}</Text> : null}
+            {buttonLabel ? <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(14.5) }}>{buttonLabel}</Text> : null}
           </LinearGradient>
         </PressScale>
       )}
@@ -128,7 +126,7 @@ export function TopTabs({ items, value, onChange, tone = 'dark', style, size = 1
             onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setBox((bx) => (bx[it.key]?.x === lx && bx[it.key]?.w === width ? bx : { ...bx, [it.key]: { x: lx, w: width } })); }}
             style={{ paddingHorizontal: scroll ? 14 : 6, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 4, flexGrow: scroll ? 0 : 1, justifyContent: 'center' }}>
             {it.icon && <Ionicons name={it.icon} size={size - 1} color={on ? fg : dim} />}
-            <Text style={{ fontSize: on ? size + 1 : size, fontWeight: on ? '800' : '600', color: on ? fg : dim }} numberOfLines={1}>{it.label}</Text>
+            <Text style={{ fontSize: fs(on ? size + 1 : size), fontWeight: on ? '800' : '600', color: on ? fg : dim }} numberOfLines={1}>{it.label}</Text>
           </Pressable>
         );
       })}
@@ -151,7 +149,7 @@ export function Chips({ items, value, onChange, style }: {
           <PressScale key={it.key} onPress={() => { if (!on) tap(); onChange(it.key); }} role="tab" label={it.label}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7, borderRadius: R.pill, backgroundColor: on ? C.blush : C.white, borderWidth: 1, borderColor: on ? C.brand : C.line }}>
             {it.icon && <Ionicons name={it.icon} size={15} color={on ? C.brand : C.text} />}
-            <Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: 14 }}>{it.label}</Text>
+            <Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: fs(14) }}>{it.label}</Text>
           </PressScale>
         );
       })}
@@ -185,7 +183,7 @@ export function Stepper({ value, min = 1, max = 10_000_000, onChange, small }: {
         <Ionicons name="remove" size={18} color={C.ink} />
       </Pressable>
       <TextInput value={txt} onChangeText={(v) => setTxt(v.replace(/[^0-9]/g, ''))} onEndEditing={() => set(Number(txt))} keyboardType="number-pad"
-        style={{ minWidth: 44, textAlign: 'center', fontWeight: '700', fontSize: 15, color: C.ink, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line, height: '100%', paddingVertical: 0 }} />
+        style={{ minWidth: 44, textAlign: 'center', fontWeight: '700', fontSize: fs(15), color: C.ink, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line, height: '100%', paddingVertical: 0 }} />
       <Pressable onPress={() => set(value + 1)} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('increase')}>
         <Ionicons name="add" size={18} color={C.ink} />
       </Pressable>
@@ -201,10 +199,10 @@ export function Row({ icon, label, sub, value, onPress, danger, right, last, ico
       style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: pressed ? C.paper : C.white }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
       {icon && <Ionicons name={icon} size={22} color={danger ? C.danger : iconColor ?? C.text} />}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ fontSize: 15.5, color: danger ? C.danger : C.ink }}>{label}</Text>
-        {sub ? <Text style={{ fontSize: 13, color: C.muted }}>{sub}</Text> : null}
+        <Text style={{ fontSize: fs(15.5), color: danger ? C.danger : C.ink }}>{label}</Text>
+        {sub ? <Text style={{ fontSize: fs(13), color: C.muted }}>{sub}</Text> : null}
       </View>
-      {value ? <Text style={{ fontSize: 14.5, color: C.muted, maxWidth: '45%' }} numberOfLines={1}>{value}</Text> : null}
+      {value ? <Text style={{ fontSize: fs(14.5), color: C.muted, maxWidth: '45%' }} numberOfLines={1}>{value}</Text> : null}
       {right ?? (onPress ? <Ionicons name="chevron-forward" size={18} color={C.faint} /> : null)}
     </Pressable>
   );
@@ -213,7 +211,7 @@ export function Row({ icon, label, sub, value, onPress, danger, right, last, ico
 export function Group({ children, title, style }: { children: ReactNode; title?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ marginTop: 10 }, style]}>
-      {title ? <Text style={{ fontSize: 13, color: C.muted, fontWeight: '700', paddingHorizontal: 16, paddingBottom: 6 }}>{title}</Text> : null}
+      {title ? <Text style={{ fontSize: fs(13), color: C.muted, fontWeight: '700', paddingHorizontal: 16, paddingBottom: 6 }}>{title}</Text> : null}
       <View style={{ backgroundColor: C.white, borderRadius: R.md, marginHorizontal: 12, overflow: 'hidden' }}>{children}</View>
     </View>
   );
@@ -224,10 +222,10 @@ export function Card({ children, title, action, onAction, style }: { children: R
     <View style={[{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 12, marginHorizontal: 12, marginTop: 10 }, style]}>
       {title ? (
         <Pressable onPress={onAction} disabled={!onAction} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, flexShrink: 1 }}>{title}</Text>
+          <Text style={{ fontSize: fs(17), fontWeight: '800', color: C.ink, flexShrink: 1 }}>{title}</Text>
           {onAction ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {action ? <Text style={{ color: C.muted, fontSize: 14 }}>{action}</Text> : null}
+              {action ? <Text style={{ color: C.muted, fontSize: fs(14) }}>{action}</Text> : null}
               <Ionicons name="chevron-forward" size={18} color={C.muted} />
             </View>
           ) : null}
@@ -290,7 +288,7 @@ export function Badge({ n, style, dot }: { n: number; style?: StyleProp<ViewStyl
   if (n <= 0) return null;
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -4, right: -10, minWidth: dot ? 9 : 18, height: dot ? 9 : 18, borderRadius: 9, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: dot ? 0 : 4, borderWidth: 1.5, borderColor: C.white, transform: [{ scale: s }] }, style]}>
-      {!dot && <Text style={{ color: C.white, fontSize: 10.5, fontWeight: '800' }}>{n > 99 ? '99+' : n}</Text>}
+      {!dot && <Text style={{ color: C.white, fontSize: fs(10.5), fontWeight: '800' }}>{n > 99 ? '99+' : n}</Text>}
     </Animated.View>
   );
 }
@@ -322,11 +320,11 @@ export function EmptyState({ icon = 'cube-outline', title, text, action, onActio
       <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name={icon} size={40} color={C.brand} />
       </View>
-      <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{title}</Text>
-      {text ? <Text style={{ fontSize: 14.5, color: C.muted, textAlign: 'center', lineHeight: 20 }}>{text}</Text> : null}
+      <Text style={{ fontSize: fs(17), fontWeight: '800', color: C.ink, textAlign: 'center' }}>{title}</Text>
+      {text ? <Text style={{ fontSize: fs(14.5), color: C.muted, textAlign: 'center', lineHeight: lh(20) }}>{text}</Text> : null}
       {action && onAction ? (
         <PressScale onPress={onAction} style={{ marginTop: 6, backgroundColor: C.brand, borderRadius: R.pill, paddingHorizontal: 22, paddingVertical: 11 }}>
-          <Text style={{ color: C.white, fontWeight: '800', fontSize: 15 }}>{action}</Text>
+          <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(15) }}>{action}</Text>
         </PressScale>
       ) : null}
     </View>
@@ -354,7 +352,7 @@ export function PrimaryButton({ title, onPress, busy, disabled, icon, style, ton
       {busy ? <ActivityIndicator color={fg} /> : (
         <>
           {icon && <Ionicons name={icon} size={19} color={fg} />}
-          <Text style={{ color: fg, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{title}</Text>
+          <Text style={{ color: fg, fontWeight: '800', fontSize: fs(16) }} numberOfLines={1}>{title}</Text>
         </>
       )}
     </PressScale>
@@ -408,7 +406,7 @@ export function ToastHost() {
     <Animated.View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, zIndex: 999, transform: [{ translateY: y }] }}>
       <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(24,16,20,0.94)', borderRadius: R.md, paddingHorizontal: 14, paddingVertical: 12 }, shadow]}>
         <Ionicons name={icon} size={22} color={msg.kind === 'error' ? '#FF8FA6' : msg.kind === 'ok' ? '#7EE2A8' : C.white} />
-        <Text style={{ color: C.white, fontSize: 15, fontWeight: '600', flex: 1 }}>{msg.text}</Text>
+        <Text style={{ color: C.white, fontSize: fs(15), fontWeight: '600', flex: 1 }}>{msg.text}</Text>
       </View>
     </Animated.View>
   );
@@ -422,10 +420,10 @@ export function FadeIn({ children, delay = 0, style }: { children: ReactNode; de
 }
 
 export const sx = StyleSheet.create({
-  h1: { fontSize: 22, fontWeight: '800', color: C.ink },
-  h2: { fontSize: 17, fontWeight: '800', color: C.ink },
-  body: { fontSize: 15, color: C.text, lineHeight: 21 },
-  small: { fontSize: 12.5, color: C.muted },
-  input: { borderWidth: 1, borderColor: '#D5CCD0', borderRadius: R.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: C.ink, backgroundColor: C.white },
-  label: { fontWeight: '700', color: C.text, fontSize: 14 },
+  h1: { fontSize: fs(22), fontWeight: '800', color: C.ink },
+  h2: { fontSize: fs(17), fontWeight: '800', color: C.ink },
+  body: { fontSize: fs(15), color: C.text, lineHeight: lh(21) },
+  small: { fontSize: fs(12.5), color: C.muted },
+  input: { borderWidth: 1, borderColor: '#D5CCD0', borderRadius: R.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: fs(16), color: C.ink, backgroundColor: C.white },
+  label: { fontWeight: '700', color: C.text, fontSize: fs(14) },
 });

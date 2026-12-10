@@ -3,13 +3,14 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { publicUrl, signedUrl } from './lib/media';
 import { unitLabel, useApp } from './lib/app';
 import { firstImage } from './shop';
-import { C, R } from './theme';
+import { C, R, fs } from './theme';
+import { Text } from './text';
 
 // Fuseau horaire par défaut d'un pays (quand la boutique n'a pas précisé le sien)
 const TZ: Record<string, string> = {
@@ -48,7 +49,7 @@ export function Voice({ path, mine, duration }: { path: string; mine: boolean; d
       <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: mine ? 'rgba(255,255,255,0.35)' : C.line }}>
         <View style={{ width: `${progress * 100}%`, height: 3, borderRadius: 2, backgroundColor: color }} />
       </View>
-      <Text style={{ color, fontSize: 12.5 }}>{Math.round(st.currentTime)}″/{total}″</Text>
+      <Text style={{ color, fontSize: fs(12.5) }}>{Math.round(st.currentTime)}″/{total}″</Text>
     </Pressable>
   );
 }
@@ -65,7 +66,7 @@ export function Photo({ path, lazy, label }: { path: string; lazy?: boolean; lab
     return (
       <Pressable onPress={() => setShow(true)} style={{ width: 200, height: 120, borderRadius: 10, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
         <Ionicons name="image-outline" size={28} color={C.muted} />
-        <Text style={{ color: C.muted, fontSize: 13 }}>{label}</Text>
+        <Text style={{ color: C.muted, fontSize: fs(13) }}>{label}</Text>
       </Pressable>
     );
   }
@@ -93,9 +94,9 @@ export function ProductBubble({ p, mine }: { p: any; mine: boolean }) {
     <Pressable onPress={() => router.push(`/product/${p.id}`)} style={{ flexDirection: 'row', gap: 10, width: 240, backgroundColor: C.white, borderRadius: 10, padding: 8 }}>
       <Image source={publicUrl('product-media', firstImage(p))} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={2} style={{ color: C.ink, fontSize: 13.5 }}>{p.title}</Text>
+        <Text numberOfLines={2} style={{ color: C.ink, fontSize: fs(13.5) }}>{p.title}</Text>
         <Text style={{ color: C.ink, fontWeight: '800' }}>{range(p.price_min, p.price_max, p.currency)}</Text>
-        <Text style={{ color: C.muted, fontSize: 12 }}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
+        <Text style={{ color: C.muted, fontSize: fs(12) }}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
       </View>
     </Pressable>
   );
@@ -110,7 +111,7 @@ export function WelcomeCard({ storeName, product, onSendProduct, onQuote, seller
         <Ionicons name="shield-checkmark" size={22} color={C.good} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontWeight: '800', color: C.good }}>{t('chat_safe_title')}</Text>
-          <Text style={{ color: C.text, fontSize: 13 }}>{seller ? t('chat_safe_seller') : t('chat_safe_buyer', storeName)}</Text>
+          <Text style={{ color: C.text, fontSize: fs(13) }}>{seller ? t('chat_safe_seller') : t('chat_safe_buyer', storeName)}</Text>
         </View>
       </View>
       {product && (
@@ -118,9 +119,9 @@ export function WelcomeCard({ storeName, product, onSendProduct, onQuote, seller
           <Pressable onPress={() => router.push(`/product/${product.id}`)} style={{ flexDirection: 'row', gap: 10 }}>
             <Image source={publicUrl('product-media', product.image ?? firstImage(product))} style={{ width: 70, height: 70, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text numberOfLines={2} style={{ color: C.ink, fontSize: 14 }}>{product.title}</Text>
-              <Text style={{ color: C.ink, fontWeight: '800', fontSize: 15.5 }}>{range(product.price_min, product.price_max, product.currency)}</Text>
-              <Text style={{ color: C.muted, fontSize: 12.5 }}>{t('min_short', `${product.moq} ${unitLabel(product.unit, lang, product.moq)}`)}</Text>
+              <Text numberOfLines={2} style={{ color: C.ink, fontSize: fs(14) }}>{product.title}</Text>
+              <Text style={{ color: C.ink, fontWeight: '800', fontSize: fs(15.5) }}>{range(product.price_min, product.price_max, product.currency)}</Text>
+              <Text style={{ color: C.muted, fontSize: fs(12.5) }}>{t('min_short', `${product.moq} ${unitLabel(product.unit, lang, product.moq)}`)}</Text>
             </View>
           </Pressable>
           {!seller && (

@@ -1,11 +1,12 @@
 // Demande de devis : pour un produit, ou adressée à toute la boutique (« Envoyer la demande » depuis la page boutique)
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Text } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { unitLabel, useApp } from '@/lib/app';
 import { Button, Field, Loading, s } from '@/ui';
 import { C } from '@/theme';
+import { Text } from '@/text';
 
 export default function Rfq() {
   const { productId, store } = useLocalSearchParams<{ productId: string; store?: string }>();

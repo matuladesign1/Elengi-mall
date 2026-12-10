@@ -198,6 +198,7 @@ const S: Record<string, [string, string, string, string]> = {
   stats_pending: ['Nouveau fournisseur : ces indicateurs s’afficheront après ses premières commandes.', 'New supplier: these figures appear after its first orders.', 'Moteki ya sika : ba motango oyo ekomonana nsima ya bakomandi na ye ya liboso.', 'Muuzaji mpya: takwimu hizi zitaonekana baada ya maagizo yake ya kwanza.'],
   more_products: ['Plus de produits', 'More products', 'Biloko mosusu', 'Bidhaa zaidi'],
   company_profile: ['Profil de l’entreprise', 'Company profile', 'Lisolo ya kompani', 'Wasifu wa kampuni'],
+  company_details: ['Informations sur l’entreprise', 'Company details', 'Makambo ya kompani', 'Maelezo ya kampuni'],
   similar_from_supplier: ['Produits similaires provenant de ce fournisseur', 'Similar products from this supplier', 'Biloko ekokani ya moteki oyo', 'Bidhaa zinazofanana kutoka kwa muuzaji huyu'],
   lower_price: ['Prix inférieur', 'Lower price', 'Ntalo ya se', 'Bei ya chini'],
   best_sellers: ['Les meilleures ventes de cette boutique', 'Best sellers from this store', 'Biloko etekamaka mingi na butiki oyo', 'Zinazouzwa zaidi dukani hapa'],

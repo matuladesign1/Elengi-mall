@@ -1,12 +1,13 @@
 // Barre d'onglets : l'icône choisie grossit en rebondissant, les pastilles comptent messages et articles du panier
 import { Tabs } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/lib/app';
 import { Badge, tap } from '@/components';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 const TABS: Record<string, { icon: string; label: string }> = {
   index: { icon: 'home', label: 'home' },
@@ -28,7 +29,7 @@ function TabItem({ focused, icon, label, badge, onPress }: { focused: boolean; i
         <Ionicons name={(focused ? icon : `${icon}-outline`) as any} size={24} color={color} />
         <Badge n={badge} />
       </Animated.View>
-      <Text style={{ fontSize: 11.5, color, fontWeight: focused ? '800' : '500' }} numberOfLines={1}>{label}</Text>
+      <Text style={{ fontSize: fs(11.5), color, fontWeight: focused ? '800' : '500' }} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }

@@ -1,6 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { C } from './theme';
+import { C, fs, lh } from './theme';
+import { Text, TextInput } from './text';
 
 export function Button({ title, onPress, kind = 'primary', busy, disabled, icon, style }: {
   title: string; onPress?: () => void; kind?: 'primary' | 'ghost' | 'danger'; busy?: boolean; disabled?: boolean; icon?: any; style?: ViewStyle;
@@ -43,16 +44,16 @@ export { ProductCard } from './shop';
 export const s = StyleSheet.create({
   btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brand, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 18, borderWidth: 1, borderColor: C.brand },
   btnGhost: { backgroundColor: C.white, borderColor: '#D9C4CB' },
-  btnText: { color: C.white, fontWeight: '700', fontSize: 15 },
-  label: { fontWeight: '600', color: C.text, fontSize: 14 },
-  input: { borderWidth: 1, borderColor: '#D5CCD0', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: C.ink, backgroundColor: C.white },
-  empty: { color: C.muted, textAlign: 'center', padding: 32, fontSize: 15 },
-  pill: { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, fontSize: 12.5, fontWeight: '700', overflow: 'hidden' },
+  btnText: { color: C.white, fontWeight: '700', fontSize: fs(15) },
+  label: { fontWeight: '600', color: C.text, fontSize: fs(14) },
+  input: { borderWidth: 1, borderColor: '#D5CCD0', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: fs(16), color: C.ink, backgroundColor: C.white },
+  empty: { color: C.muted, textAlign: 'center', padding: 32, fontSize: fs(15) },
+  pill: { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, fontSize: fs(12.5), fontWeight: '700', overflow: 'hidden' },
   card: { backgroundColor: C.white, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  cardTitle: { fontSize: 14, color: C.ink, fontWeight: '600', lineHeight: 18 },
-  cardPrice: { fontSize: 15, color: C.brand, fontWeight: '800' },
-  small: { fontSize: 12.5, color: C.muted },
-  h1: { fontSize: 22, fontWeight: '800', color: C.ink },
-  h2: { fontSize: 17, fontWeight: '700', color: C.ink, marginBottom: 8 },
+  cardTitle: { fontSize: fs(14), color: C.ink, fontWeight: '600', lineHeight: lh(18) },
+  cardPrice: { fontSize: fs(15), color: C.brand, fontWeight: '800' },
+  small: { fontSize: fs(12.5), color: C.muted },
+  h1: { fontSize: fs(22), fontWeight: '800', color: C.ink },
+  h2: { fontSize: fs(17), fontWeight: '700', color: C.ink, marginBottom: 8 },
   section: { backgroundColor: C.white, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: C.line, gap: 10 },
 });

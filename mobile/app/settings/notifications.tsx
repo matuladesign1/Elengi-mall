@@ -1,11 +1,12 @@
 // Préférences de notification : l'acheteur coupe les groupes qu'il ne veut pas recevoir.
 // Les confirmations de paiement restent toujours envoyées (règle tenue par la base).
 import { useEffect, useState } from 'react';
-import { ScrollView, Switch, Text } from 'react-native';
+import { ScrollView, Switch } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { SignedOut, Group, Row, sx, toast } from '@/components';
 import { C } from '@/theme';
+import { Text } from '@/text';
 
 const GROUPS: [string, string][] = [
   ['orders', 'receipt-outline'], ['quotes', 'document-text-outline'], ['reviews', 'star-outline'], ['support', 'headset-outline'], ['other', 'megaphone-outline'],

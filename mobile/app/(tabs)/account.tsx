@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, WEB_URL } from '@/lib/supabase';
@@ -15,7 +15,8 @@ import { chatTime, useApp } from '@/lib/app';
 import { usePaged } from '@/lib/hooks';
 import { Avatar, Badge, Card, GridSkeleton, PressScale, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const GAP = 8;
 
@@ -24,9 +25,9 @@ function Stat({ n, label, onPress, image }: { n: number | string; label: string;
     <PressScale onPress={onPress} haptic style={{ flex: 1, alignItems: 'center', gap: 3 }} label={label}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         {image ? <Image source={publicUrl('product-media', image)} style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: C.paper }} /> : null}
-        <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{n}</Text>
+        <Text style={{ fontSize: fs(18), fontWeight: '800', color: C.ink }}>{n}</Text>
       </View>
-      <Text style={{ fontSize: 12.5, color: C.text }} numberOfLines={1}>{label}</Text>
+      <Text style={{ fontSize: fs(12.5), color: C.text }} numberOfLines={1}>{label}</Text>
     </PressScale>
   );
 }
@@ -38,7 +39,7 @@ function Tile({ icon, label, onPress, n = 0, color = C.ink }: { icon: any; label
         <Ionicons name={icon} size={26} color={color} />
         <Badge n={n} />
       </View>
-      <Text style={{ fontSize: 12, color: C.text, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+      <Text style={{ fontSize: fs(12), color: C.text, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
     </PressScale>
   );
 }
@@ -86,9 +87,9 @@ export default function Account() {
           <Pressable onPress={() => router.push('/profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessibilityRole="button">
             <Avatar uri={publicUrl('avatars', profile?.avatar_path)} name={name} size={62} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }} numberOfLines={1}>{name}</Text>
+              <Text style={{ fontSize: fs(20), fontWeight: '800', color: C.ink }} numberOfLines={1}>{name}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text style={{ color: C.text, fontSize: 13.5 }}>{profile?.account_type === 'business' ? (profile?.company_name || t('business_account')) : t('edit_profile')}</Text>
+                <Text style={{ color: C.text, fontSize: fs(13.5) }}>{profile?.account_type === 'business' ? (profile?.company_name || t('business_account')) : t('edit_profile')}</Text>
                 <Ionicons name="chevron-forward" size={15} color={C.text} />
               </View>
             </View>
@@ -97,7 +98,7 @@ export default function Account() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Avatar name="E" size={62} />
             <View style={{ flex: 1, gap: 8 }}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{t('welcome_elengi')}</Text>
+              <Text style={{ fontSize: fs(18), fontWeight: '800', color: C.ink }}>{t('welcome_elengi')}</Text>
               <PressScale onPress={() => router.push('/login')} style={{ alignSelf: 'flex-start', backgroundColor: C.brand, borderRadius: R.pill, paddingHorizontal: 18, paddingVertical: 9 }}>
                 <Text style={{ color: C.white, fontWeight: '800' }}>{t('sign_in_up')}</Text>
               </PressScale>
@@ -119,7 +120,7 @@ export default function Account() {
             ['refresh-circle-outline', 'refunds', o.refunds, 'refunds']] as const).map(([icon, key, n, tab]) => (
             <PressScale key={key} onPress={() => go({ pathname: '/orders', params: { tab } })} haptic style={{ flex: 1, alignItems: 'center', gap: 6 }} label={t(key)}>
               <View><Ionicons name={icon} size={25} color={C.ink} /><Badge n={Number(n ?? 0)} /></View>
-              <Text style={{ fontSize: 11.5, color: C.text, textAlign: 'center' }} numberOfLines={2}>{t(key)}</Text>
+              <Text style={{ fontSize: fs(11.5), color: C.text, textAlign: 'center' }} numberOfLines={2}>{t(key)}</Text>
             </PressScale>
           ))}
         </View>
@@ -127,10 +128,10 @@ export default function Account() {
           <Pressable onPress={() => router.push(`/order/${tr.order_id}`)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: C.paper, borderRadius: R.md, padding: 10 }}>
             <Image source={publicUrl('product-media', tr.image)} style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: C.white }} contentFit="cover" />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontWeight: '800', color: C.good, fontSize: 14 }} numberOfLines={1}>{t(`ship_${tr.status}`)}</Text>
-              <Text style={{ color: C.text, fontSize: 13 }} numberOfLines={1}>{[tr.location, tr.note].filter(Boolean).join(' · ') || tr.number}</Text>
+              <Text style={{ fontWeight: '800', color: C.good, fontSize: fs(14) }} numberOfLines={1}>{t(`ship_${tr.status}`)}</Text>
+              <Text style={{ color: C.text, fontSize: fs(13) }} numberOfLines={1}>{[tr.location, tr.note].filter(Boolean).join(' · ') || tr.number}</Text>
             </View>
-            <Text style={{ fontSize: 12, color: C.muted }}>{chatTime(tr.at, lang, t('yesterday'))}</Text>
+            <Text style={{ fontSize: fs(12), color: C.muted }}>{chatTime(tr.at, lang, t('yesterday'))}</Text>
           </Pressable>
         )}
       </Card>
@@ -158,7 +159,7 @@ export default function Account() {
       </Card>
 
       <View style={{ backgroundColor: C.paper, paddingTop: 14 }}>
-        <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, paddingHorizontal: 14 }}>{t('inspired_title')}</Text>
+        <Text style={{ fontSize: fs(17), fontWeight: '800', color: C.ink, paddingHorizontal: 14 }}>{t('inspired_title')}</Text>
         {userId ? (
           <TopTabs items={[{ key: 'history', label: t('history') }, { key: 'favorites', label: t('favorites') }, { key: 'orders', label: t('orders_short') }]}
             value={source} onChange={setSource} scroll size={15} style={{ marginTop: 4, marginBottom: 6 }} />

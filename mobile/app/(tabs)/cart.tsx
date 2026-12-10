@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -13,7 +13,8 @@ import { pick, unitLabel, useApp } from '@/lib/app';
 import { Checkbox, EmptyState, ListSkeleton, PrimaryButton, Stepper, sx, toast } from '@/components';
 import { CARD_SELECT, ProductCard, Sheet, firstImage, flag } from '@/shop';
 import { CheckoutSheet, tierPrice, type Group } from '@/checkout';
-import { C, R } from '@/theme';
+import { C, R, fs, lh } from '@/theme';
+import { Text } from '@/text';
 
 const ITEM_SELECT = 'id, qty, variant_id, created_at, product_variants(name), products(id, title, currency, moq, unit, status, store_id, category_id, stores(id, name, status, logo_path), price_tiers(min_qty, unit_price), product_media(path, sort, kind))';
 
@@ -32,7 +33,7 @@ function CouponsSheet({ store, onClose }: { store: any; onClose: () => void }) {
       {list === null ? <ListSkeleton n={2} /> : list.length === 0 ? <Text style={sx.small}>{t('no_store_coupons')}</Text> : list.map((c) => (
         <View key={c.id} style={{ flexDirection: 'row', borderRadius: R.md, overflow: 'hidden', borderWidth: 1, borderColor: '#F6C6D3' }}>
           <View style={{ width: 96, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center', padding: 10 }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: C.brand }}>{c.discount_type === 'percent' ? `-${Number(c.value)}%` : money(c.value, c.currency ?? 'USD')}</Text>
+            <Text style={{ fontSize: fs(20), fontWeight: '800', color: C.brand }}>{c.discount_type === 'percent' ? `-${Number(c.value)}%` : money(c.value, c.currency ?? 'USD')}</Text>
           </View>
           <View style={{ flex: 1, padding: 10, gap: 3 }}>
             <Text style={{ fontWeight: '800', color: C.ink }} numberOfLines={1}>{c.title || t('coupon')}</Text>
@@ -131,12 +132,12 @@ export default function Cart() {
       <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 10, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={[sx.h1, { flex: 1 }]}>{t('cart')}{items?.length ? ` (${items.length})` : ''}</Text>
-          {!!items?.length && <Pressable onPress={() => setEdit(!edit)} hitSlop={8}><Text style={{ fontSize: 15.5, fontWeight: '700', color: C.ink }}>{edit ? t('done') : t('manage')}</Text></Pressable>}
+          {!!items?.length && <Pressable onPress={() => setEdit(!edit)} hitSlop={8}><Text style={{ fontSize: fs(15.5), fontWeight: '700', color: C.ink }}>{edit ? t('done') : t('manage')}</Text></Pressable>}
         </View>
         <Pressable onPress={() => setCountrySheet(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} hitSlop={6}>
           <Ionicons name="location-outline" size={15} color={C.muted} />
-          <Text style={{ color: C.muted, fontSize: 13.5 }}>{t('deliver_to')} </Text>
-          <Text style={{ color: C.ink, fontSize: 13.5, fontWeight: '700' }}>{flag(country)} {countryName(country)}</Text>
+          <Text style={{ color: C.muted, fontSize: fs(13.5) }}>{t('deliver_to')} </Text>
+          <Text style={{ color: C.ink, fontSize: fs(13.5), fontWeight: '700' }}>{flag(country)} {countryName(country)}</Text>
           <Ionicons name="chevron-down" size={14} color={C.muted} />
         </Pressable>
       </View>
@@ -153,12 +154,12 @@ export default function Cart() {
                 <Checkbox value={groupOn} onChange={(v) => toggle(ids, v)} label={g.store.name} />
                 <Pressable onPress={() => router.push(`/store/${g.store.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Ionicons name="storefront-outline" size={17} color={C.ink} />
-                  <Text style={{ fontWeight: '800', color: C.ink, fontSize: 15, flexShrink: 1 }} numberOfLines={1}>{g.store.name}</Text>
+                  <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15), flexShrink: 1 }} numberOfLines={1}>{g.store.name}</Text>
                   <Ionicons name="chevron-forward" size={16} color={C.muted} />
                 </Pressable>
                 <Pressable onPress={() => setCoupons(g.store)} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                   <Ionicons name="pricetags-outline" size={15} color={C.brand} />
-                  <Text style={{ color: C.brand, fontWeight: '700', fontSize: 13 }}>{t('coupons')}</Text>
+                  <Text style={{ color: C.brand, fontWeight: '700', fontSize: fs(13) }}>{t('coupons')}</Text>
                 </Pressable>
               </View>
               {g.rows.map((r) => {
@@ -172,15 +173,15 @@ export default function Cart() {
                       <Image source={publicUrl('product-media', firstImage(p))} style={{ width: 84, height: 84, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
                     </Pressable>
                     <View style={{ flex: 1, gap: 4 }}>
-                      <Text numberOfLines={2} style={{ color: C.ink, fontSize: 14, lineHeight: 19 }}>{p.title}</Text>
+                      <Text numberOfLines={2} style={{ color: C.ink, fontSize: fs(14), lineHeight: lh(19) }}>{p.title}</Text>
                       {r.product_variants?.name ? <Text style={[sx.small, { backgroundColor: C.paper, alignSelf: 'flex-start', paddingHorizontal: 6, borderRadius: 4, overflow: 'hidden' }]}>{r.product_variants.name}</Text> : null}
-                      {off ? <Text style={{ color: C.danger, fontSize: 12.5 }}>{t('unavailable_short')}</Text> : null}
+                      {off ? <Text style={{ color: C.danger, fontSize: fs(12.5) }}>{t('unavailable_short')}</Text> : null}
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                        <Text style={{ fontSize: 15.5, fontWeight: '800', color: C.ink }}>{unit == null ? '—' : money(unit, p.currency)}<Text style={sx.small}> / {unitLabel(p.unit, lang)}</Text></Text>
+                        <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: C.ink }}>{unit == null ? '—' : money(unit, p.currency)}<Text style={sx.small}> / {unitLabel(p.unit, lang)}</Text></Text>
                         <Stepper value={r.qty} min={Math.min(p.moq, r.qty)} onChange={(v) => setQty(r, v)} small />
                       </View>
                       {r.qty < p.moq
-                        ? <Text style={{ color: C.danger, fontSize: 12.5 }}>{t('moq', p.moq, unitLabel(p.unit, lang, p.moq))}</Text>
+                        ? <Text style={{ color: C.danger, fontSize: fs(12.5) }}>{t('moq', p.moq, unitLabel(p.unit, lang, p.moq))}</Text>
                         : <Text style={sx.small}>{t('subtotal')} : {money(line(r), p.currency)}</Text>}
                     </View>
                   </View>
@@ -194,7 +195,7 @@ export default function Cart() {
           <Pressable onPress={() => router.push('/protection')} style={{ backgroundColor: C.white, marginHorizontal: 8, marginTop: 8, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <Ionicons name="shield-checkmark" size={30} color={C.good} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontWeight: '800', color: C.ink, fontSize: 15 }}>{t('protection_title')}</Text>
+              <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15) }}>{t('protection_title')}</Text>
               <Text style={sx.small}>{t('protection_cart')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
@@ -223,8 +224,8 @@ export default function Cart() {
           ) : (
             <>
               <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                {Object.keys(byCur).length === 0 ? <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }}>—</Text>
-                  : Object.entries(byCur).map(([cur, v]) => <Text key={cur} style={{ fontWeight: '800', color: C.ink, fontSize: 16 }}>{money(v, cur)}</Text>)}
+                {Object.keys(byCur).length === 0 ? <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>—</Text>
+                  : Object.entries(byCur).map(([cur, v]) => <Text key={cur} style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{money(v, cur)}</Text>)}
                 <Text style={sx.small}>{t('excl_shipping')}</Text>
               </View>
               <PrimaryButton title={t('checkout_n', selected.length)} disabled={!selected.length} onPress={startCheckout} style={{ height: 46 }} />
@@ -241,8 +242,8 @@ export default function Cart() {
       <Sheet visible={countrySheet} onClose={() => setCountrySheet(false)} title={t('choose_country')}>
         {countries.filter((c) => c.enabled).map((c) => (
           <Pressable key={c.code} onPress={() => { setCountry(c.code); setCountrySheet(false); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-            <Text style={{ fontSize: 22 }}>{flag(c.code)}</Text>
-            <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{pick(c.name, lang)}</Text>
+            <Text style={{ fontSize: fs(22) }}>{flag(c.code)}</Text>
+            <Text style={{ flex: 1, fontSize: fs(16), color: C.ink }}>{pick(c.name, lang)}</Text>
             {country === c.code && <Ionicons name="checkmark" size={22} color={C.brand} />}
           </Pressable>
         ))}

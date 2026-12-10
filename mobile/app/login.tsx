@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { Button, Field, s } from '@/ui';
 import { C } from '@/theme';
+import { Text } from '@/text';
 
 export default function Login() {
   const { t, lang } = useApp();

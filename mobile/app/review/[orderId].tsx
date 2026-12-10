@@ -3,14 +3,15 @@ import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl, uid, uploadFile } from '@/lib/media';
 import { useApp } from '@/lib/app';
 import { Button, Loading, s } from '@/ui';
 import { STAR, firstImage } from '@/shop';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 type Draft = { rating: number; comment: string; photos: { uri: string; mime: string }[] };
 const empty: Draft = { rating: 0, comment: '', photos: [] };
@@ -102,7 +103,7 @@ export default function WriteReview() {
         <>
           <StarPicker value={form[key]?.rating ?? 0} onChange={(n) => set(key, { rating: n })} />
           <TextInput value={form[key]?.comment ?? ''} onChangeText={(v) => set(key, { comment: v })} placeholder={t('review_comment')} placeholderTextColor={C.muted}
-            multiline maxLength={2000} style={{ minHeight: 80, textAlignVertical: 'top', borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, fontSize: 15, color: C.ink }} />
+            multiline maxLength={2000} style={{ minHeight: 80, textAlignVertical: 'top', borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, fontSize: fs(15), color: C.ink }} />
           {key !== 'store' && (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {(form[key]?.photos ?? []).map((ph, i) => (

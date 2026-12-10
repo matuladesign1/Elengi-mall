@@ -1,12 +1,13 @@
 // Paiements : chaque paiement enregistré par Elengi Mall pour mes commandes, avec son état réel
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, sx } from '@/components';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const TONE: Record<string, string> = { confirmed: C.good, pending: C.wait, failed: C.danger, cancelled: C.muted, refunded: C.blue, disputed: C.danger };
 
@@ -24,7 +25,7 @@ export default function Payments() {
     <FlatList data={rows ?? []} keyExtractor={(p) => p.id} contentContainerStyle={{ padding: 12, gap: 10 }}
       ListHeaderComponent={
         <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
-          <Text style={{ fontWeight: '800', color: C.ink, fontSize: 15.5 }}>{t('payments_accepted')}</Text>
+          <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('payments_accepted')}</Text>
           {methods.map((m) => (
             <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="business-outline" size={18} color={C.good} />
@@ -38,7 +39,7 @@ export default function Payments() {
       renderItem={({ item: p }) => (
         <Pressable onPress={() => router.push(`/order/${p.order_id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: 16 }}>{money(p.amount, p.currency)}</Text>
+            <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{money(p.amount, p.currency)}</Text>
             <Text style={{ fontWeight: '800', color: TONE[p.status] ?? C.muted }}>{t(`pay_${p.status}`)}</Text>
           </View>
           <Text style={{ color: C.text }}>{p.orders?.number} · {p.orders?.stores?.name}</Text>

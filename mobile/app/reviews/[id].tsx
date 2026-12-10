@@ -2,7 +2,7 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -10,7 +10,8 @@ import { publicUrl } from '@/lib/media';
 import { useApp } from '@/lib/app';
 import { Empty, Loading } from '@/ui';
 import { MoreFooter, ReviewItem, STAR, Stars, satisfaction } from '@/shop';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 const PAGE = 20;
 
@@ -71,15 +72,15 @@ export default function Reviews() {
             {sum && sum.count > 0 ? (
               <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
                 <View style={{ alignItems: 'center', gap: 4 }}>
-                  <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink }}>{Number(sum.avg).toFixed(1)}</Text>
+                  <Text style={{ fontSize: fs(40), fontWeight: '800', color: C.ink }}>{Number(sum.avg).toFixed(1)}</Text>
                   <Stars value={Number(sum.avg)} size={16} />
-                  <Text style={{ color: C.muted, fontSize: 13 }}>{t('reviews_n', sum.count)}</Text>
+                  <Text style={{ color: C.muted, fontSize: fs(13) }}>{t('reviews_n', sum.count)}</Text>
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }}>{t(satisfaction(Number(sum.avg)))}</Text>
+                  <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{t(satisfaction(Number(sum.avg)))}</Text>
                   {[5, 4, 3, 2, 1].map((n) => (
                     <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ width: 12, color: C.muted, fontSize: 12.5 }}>{n}</Text>
+                      <Text style={{ width: 12, color: C.muted, fontSize: fs(12.5) }}>{n}</Text>
                       <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: '#EEE' }}>
                         <View style={{ width: `${(Number(dist[n] ?? 0) / max) * 100}%`, height: 6, borderRadius: 3, backgroundColor: STAR }} />
                       </View>

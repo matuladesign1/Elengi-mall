@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
@@ -11,7 +11,8 @@ import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, Card, ListSkeleton, PrimaryButton, sx, toast } from '@/components';
 import { firstImage } from '@/shop';
 import { DisputeSheet, ORDER_SELECT, StatusPill, shareInvoice } from '@/orders';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 const STEPS = ['pending_payment', 'paid', 'shipped', 'delivered'] as const;
 
@@ -72,7 +73,7 @@ export default function OrderDetail() {
       <View style={{ backgroundColor: C.white, padding: 16, gap: 8 }}>
         <StatusPill s={o.status} />
         <Pressable onPress={async () => { await Clipboard.setStringAsync(o.number); toast(t('copied')); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{o.number}</Text>
+          <Text style={{ fontSize: fs(18), fontWeight: '800', color: C.ink }}>{o.number}</Text>
           <Ionicons name="copy-outline" size={16} color={C.muted} />
         </Pressable>
         <Text style={sx.small}>{t('ordered_on', dateLabel(o.created_at, lang, true))}</Text>
@@ -87,7 +88,7 @@ export default function OrderDetail() {
                   </View>
                   <View style={{ flex: 1, height: 2, backgroundColor: i === STEPS.length - 1 ? 'transparent' : i < reached ? C.brand : C.line }} />
                 </View>
-                <Text style={{ fontSize: 11, color: i <= reached ? C.ink : C.muted, textAlign: 'center' }} numberOfLines={2}>{t(`step_${s}`)}</Text>
+                <Text style={{ fontSize: fs(11), color: i <= reached ? C.ink : C.muted, textAlign: 'center' }} numberOfLines={2}>{t(`step_${s}`)}</Text>
               </View>
             ))}
           </View>
@@ -146,8 +147,8 @@ export default function OrderDetail() {
           </View>
         ))}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }}>{t('total')}</Text>
-          <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }}>{money(o.total, o.currency)}</Text>
+          <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{t('total')}</Text>
+          <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{money(o.total, o.currency)}</Text>
         </View>
       </Card>
 

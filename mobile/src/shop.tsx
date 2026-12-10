@@ -2,12 +2,13 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { C } from './theme';
+import { C, fs, lh, sz } from './theme';
 import { pick, unitLabel, useApp } from './lib/app';
 import { publicUrl } from './lib/media';
+import { Text } from './text';
 
 // Bleu réservé à la vérification : l'œil l'associe aux fournisseurs contrôlés par l'équipe
 export const BLUE = '#1B5FD9';
@@ -52,7 +53,7 @@ export function VerifiedBadge({ label, style }: { label: string; style?: ViewSty
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: BLUE_BG, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 }, style]}>
       <Ionicons name="shield-checkmark" size={13} color={BLUE} />
-      <Text style={{ color: BLUE, fontWeight: '800', fontSize: 12.5, fontStyle: 'italic' }}>{label}</Text>
+      <Text style={{ color: BLUE, fontWeight: '800', fontSize: fs(12.5), fontStyle: 'italic' }}>{label}</Text>
     </View>
   );
 }
@@ -63,7 +64,7 @@ export function Tag({ text, tone = 'blue', icon }: { text: string; tone?: 'blue'
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: st.bg, borderWidth: 1, borderColor: st.bd, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
       {icon && <Ionicons name={icon} size={14} color={st.fg} />}
-      <Text style={{ color: st.fg, fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{text}</Text>
+      <Text style={{ color: st.fg, fontSize: fs(13), fontWeight: '600' }} numberOfLines={1}>{text}</Text>
     </View>
   );
 }
@@ -72,7 +73,7 @@ export function SectionHead({ title, onPress, right }: { title: string; onPress?
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
       <Text style={st.head}>{title}</Text>
-      {right ?? (onPress ? <Ionicons name="chevron-forward" size={22} color={C.text} /> : null)}
+      {right ?? (onPress ? <Ionicons name="chevron-forward" size={sz(18)} color={C.text} /> : null)}
     </Pressable>
   );
 }
@@ -138,7 +139,7 @@ export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
         <Image source={publicUrl('store-assets', s.logo_path) ?? require('../assets/icon.png')} style={{ width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }} contentFit="contain" />
         <View style={{ flex: 1, gap: 3 }}>
-          <Text style={{ fontSize: 15.5, fontWeight: '800', color: C.ink }} numberOfLines={1}>{s.name}</Text>
+          <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: C.ink }} numberOfLines={1}>{s.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
             {s.verified && <><Ionicons name="shield-checkmark" size={12} color={BLUE} /><Text style={st.verified}>{t('verified_short')}</Text></>}
             <Text style={st.small} numberOfLines={1}>{[t(`st_${s.seller_type}`), yearsShort(s.joined_at, t), countryName(s.country_code)].filter(Boolean).join(' · ')} {flag(s.country_code)}</Text>
@@ -150,7 +151,7 @@ export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {
         </View>
         {onChat && (
           <Pressable onPress={onChat} hitSlop={6} accessibilityRole="button" style={{ borderWidth: 1.2, borderColor: C.ink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
-            <Text style={{ fontWeight: '700', color: C.ink, fontSize: 13.5 }}>{t('chat_short')}</Text>
+            <Text style={{ fontWeight: '700', color: C.ink, fontSize: fs(13.5) }}>{t('chat_short')}</Text>
           </Pressable>
         )}
       </View>
@@ -159,7 +160,7 @@ export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {
           {products.slice(0, 3).map((p) => (
             <Pressable key={p.id} onPress={() => router.push(`/product/${p.id}`)} style={{ flex: 1, gap: 4 }}>
               <Image source={publicUrl('product-media', p.image)} style={{ width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" transition={140} />
-              <Text style={{ fontSize: 13.5, fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
+              <Text style={{ fontSize: fs(13.5), fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
               <Text style={st.small} numberOfLines={1}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
             </Pressable>
           ))}
@@ -175,7 +176,7 @@ export function MiniCard({ p, sub, width = 140 }: { p: any; sub?: ReactNode; wid
   return (
     <Pressable onPress={() => router.push(`/product/${p.id}`)} style={{ width, gap: 4 }} accessibilityRole="button" accessibilityLabel={p.title}>
       <Image source={publicUrl('product-media', firstImage(p))} style={{ width, height: width, borderRadius: 10, backgroundColor: C.paper }} contentFit="cover" transition={150} />
-      <Text style={{ fontSize: 15, fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
+      <Text style={{ fontSize: fs(15), fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
       {sub}
     </Pressable>
   );
@@ -215,7 +216,7 @@ export function Sheet({ visible, onClose, title, children, footer, scroll = true
         <Animated.View style={{ backgroundColor: C.white, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%', paddingBottom: insets.bottom + 8, transform: [{ translateY: y }] }}>
           <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
-            <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: C.ink }}>{title}</Text>
+            <Text style={{ flex: 1, fontSize: fs(17), fontWeight: '800', color: C.ink }}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('close')}><Ionicons name="close" size={24} color={C.text} /></Pressable>
           </View>
           {scroll ? <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
@@ -234,7 +235,7 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
       {actions.map((a) => (
         <Pressable key={a.label} onPress={() => { onClose(); setTimeout(a.onPress, 220); }} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1 }]} accessibilityRole="button">
           {a.icon && <Ionicons name={a.icon} size={22} color={a.danger ? '#A3101C' : C.ink} />}
-          <Text style={{ fontSize: 16, color: a.danger ? '#A3101C' : C.ink }}>{a.label}</Text>
+          <Text style={{ fontSize: fs(16), color: a.danger ? '#A3101C' : C.ink }}>{a.label}</Text>
         </Pressable>
       ))}
     </Sheet>
@@ -253,7 +254,7 @@ export function ReviewItem({ r, onPhoto }: { r: any; onPhoto?: (paths: string[],
         <Text style={[st.small, { marginLeft: 'auto' }]}>{date}</Text>
       </View>
       {r.product_title && <Text style={st.small} numberOfLines={1}>{r.product_title}</Text>}
-      {r.comment ? <Text style={{ color: C.text, fontSize: 15, lineHeight: 21 }}>{r.comment}</Text> : null}
+      {r.comment ? <Text style={{ color: C.text, fontSize: fs(15), lineHeight: lh(21) }}>{r.comment}</Text> : null}
       {(r.photo_paths ?? []).length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {r.photo_paths.map((path: string, i: number) => (
@@ -265,8 +266,8 @@ export function ReviewItem({ r, onPhoto }: { r: any; onPhoto?: (paths: string[],
       )}
       {r.seller_reply && (
         <View style={{ backgroundColor: C.paper, borderRadius: 8, padding: 10, gap: 2 }}>
-          <Text style={{ fontWeight: '700', color: C.ink, fontSize: 13 }}>{t('seller_reply')}</Text>
-          <Text style={{ color: C.text, fontSize: 14 }}>{r.seller_reply}</Text>
+          <Text style={{ fontWeight: '700', color: C.ink, fontSize: fs(13) }}>{t('seller_reply')}</Text>
+          <Text style={{ color: C.text, fontSize: fs(14) }}>{r.seller_reply}</Text>
         </View>
       )}
     </View>
@@ -303,7 +304,7 @@ export function StoreStats({ stats }: { stats: any }) {
       {items.map((x) => (
         <View key={x.k} style={{ width: '33.33%', paddingRight: 8, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>{x.v}</Text>
+            <Text style={{ fontSize: fs(17), fontWeight: '800', color: C.ink }}>{x.v}</Text>
             {x.good && <Text style={st.highPill}>{t('high')}</Text>}
           </View>
           <Text style={st.small}>{x.k}</Text>
@@ -331,14 +332,14 @@ export function MoreFooter({ loading, end, text }: { loading: boolean; end: bool
 }
 
 export const st = StyleSheet.create({
-  head: { fontSize: 18, fontWeight: '800', color: C.ink, flexShrink: 1 },
+  head: { fontSize: fs(18), fontWeight: '800', color: C.ink, flexShrink: 1 },
   block: { backgroundColor: C.white, paddingHorizontal: 16, paddingVertical: 16, gap: 12, marginTop: 8 },
   card: { backgroundColor: C.white, borderRadius: 10, overflow: 'hidden' },
-  cardTitle: { fontSize: 13.5, color: C.ink, lineHeight: 18, minHeight: 36 },
-  cardPrice: { fontSize: 16.5, color: C.ink, fontWeight: '800' },
-  verified: { color: BLUE, fontWeight: '800', fontSize: 12, fontStyle: 'italic' },
-  sponsored: { position: 'absolute', left: 6, top: 6, fontSize: 10.5, color: C.white, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
-  small: { fontSize: 12.5, color: C.muted },
-  repeat: { fontSize: 11.5, color: '#9A4B00', backgroundColor: '#FFF4E5', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
-  highPill: { fontSize: 11, color: C.white, backgroundColor: C.good, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', fontWeight: '700' },
+  cardTitle: { fontSize: fs(13.5), color: C.ink, lineHeight: lh(18), minHeight: 36 },
+  cardPrice: { fontSize: fs(16.5), color: C.ink, fontWeight: '800' },
+  verified: { color: BLUE, fontWeight: '800', fontSize: fs(12), fontStyle: 'italic' },
+  sponsored: { position: 'absolute', left: 6, top: 6, fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  small: { fontSize: fs(12.5), color: C.muted },
+  repeat: { fontSize: fs(11.5), color: '#9A4B00', backgroundColor: '#FFF4E5', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  highPill: { fontSize: fs(11), color: C.white, backgroundColor: C.good, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', fontWeight: '700' },
 });

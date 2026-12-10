@@ -1,13 +1,14 @@
 // Validation de la commande depuis le panier : adresse de livraison, coupon de chaque boutique, récapitulatif.
 // Les prix, remises et totaux définitifs sont recalculés par la base (checkout_cart) ; aucun paiement n'est simulé ici.
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from './lib/supabase';
 import { useApp } from './lib/app';
 import { Checkbox, PrimaryButton, sx, toast } from './components';
 import { Sheet } from './shop';
-import { C, R } from './theme';
+import { C, R, fs } from './theme';
+import { Text, TextInput } from './text';
 
 export const tierPrice = (tiers: any[], qty: number) =>
   [...(tiers ?? [])].sort((a, b) => b.min_qty - a.min_qty).find((x) => x.min_qty <= qty)?.unit_price ?? null;
@@ -139,7 +140,7 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
                     return (
                       <Pressable key={x?.claim_id ?? 'none'} disabled={!!tooLow} onPress={() => setChoice((ch) => ({ ...ch, [g.store.id]: x?.claim_id ?? null }))}
                         style={{ borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white, paddingHorizontal: 10, paddingVertical: 6, opacity: tooLow ? 0.45 : 1 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '700', color: on ? C.brand : C.text }}>
+                        <Text style={{ fontSize: fs(13), fontWeight: '700', color: on ? C.brand : C.text }}>
                           {x ? (x.discount_type === 'percent' ? `-${Number(x.value)} %` : `-${money(x.value, x.currency ?? g.currency)}`) : t('no_coupon')}
                           {x && Number(x.min_order) > 0 ? ` · ${t('from_amount', money(x.min_order, x.currency ?? g.currency))}` : ''}
                         </Text>

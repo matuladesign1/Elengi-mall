@@ -3,7 +3,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
@@ -13,7 +13,8 @@ import { usePaged } from '@/lib/hooks';
 import { Chips, EmptyState, GridSkeleton, ListSkeleton, PrimaryButton, SearchBar, TopTabs, sx } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, Sheet, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 const GAP = 8;
 
@@ -161,7 +162,7 @@ export default function Search() {
                 {trending.map((q, i) => (
                   <Pressable key={q} onPress={() => run(q)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
                     <Text style={{ width: 22, fontWeight: '800', color: i < 3 ? C.brand : C.muted }}>{i + 1}</Text>
-                    <Text style={{ flex: 1, fontSize: 15.5, color: C.ink }} numberOfLines={1}>{q}</Text>
+                    <Text style={{ flex: 1, fontSize: fs(15.5), color: C.ink }} numberOfLines={1}>{q}</Text>
                     <Ionicons name="trending-up" size={18} color={i < 3 ? C.brand : C.faint} />
                   </Pressable>
                 ))}

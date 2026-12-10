@@ -1,13 +1,14 @@
 // Discussion avec l'équipe Elengi Mall (assistance), en direct
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, ListSkeleton, sx, toast } from '@/components';
-import { C } from '@/theme';
+import { C, fs, lh } from '@/theme';
+import { Text, TextInput } from '@/text';
 
 export default function Ticket() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,9 +53,9 @@ export default function Ticket() {
           const mine = m.sender_id === userId;
           return (
             <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', gap: 2 }}>
-              {!mine && <Text style={{ fontSize: 12, fontWeight: '800', color: C.brand }}>{t('elengi_team')}</Text>}
+              {!mine && <Text style={{ fontSize: fs(12), fontWeight: '800', color: C.brand }}>{t('elengi_team')}</Text>}
               <View style={{ backgroundColor: mine ? C.brand : C.white, borderRadius: 14, padding: 11 }}>
-                <Text style={{ color: mine ? C.white : C.text, fontSize: 15, lineHeight: 21 }}>{m.body}</Text>
+                <Text style={{ color: mine ? C.white : C.text, fontSize: fs(15), lineHeight: lh(21) }}>{m.body}</Text>
               </View>
               <Text style={[sx.small, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>{dateLabel(m.created_at, lang, true)}</Text>
             </View>
@@ -63,7 +64,7 @@ export default function Ticket() {
       {closed ? <Text style={[sx.small, { textAlign: 'center', padding: 16, paddingBottom: insets.bottom + 16 }]}>{t('ticket_closed_note')}</Text> : (
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
           <TextInput value={text} onChangeText={setText} placeholder={t('type_message')} placeholderTextColor={C.muted} multiline maxLength={4000}
-            style={{ flex: 1, maxHeight: 120, borderRadius: 20, backgroundColor: C.paper, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15.5, color: C.ink }} />
+            style={{ flex: 1, maxHeight: 120, borderRadius: 20, backgroundColor: C.paper, paddingHorizontal: 14, paddingVertical: 10, fontSize: fs(15.5), color: C.ink }} />
           <Pressable onPress={send} disabled={busy || !text.trim()} accessibilityLabel={t('send')} style={{ backgroundColor: C.brand, borderRadius: 22, padding: 11, opacity: text.trim() ? 1 : 0.5 }}>
             <Ionicons name="send" size={19} color={C.white} />
           </Pressable>

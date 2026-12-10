@@ -3,13 +3,14 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { pick, useApp } from '@/lib/app';
 import { SignedOut, Card, FadeIn, ListSkeleton, PrimaryButton, sx, toast } from '@/components';
 import { StatusPill } from '@/orders';
-import { C, R } from '@/theme';
+import { C, R, fs } from '@/theme';
+import { Text } from '@/text';
 
 const BANK_FIELDS = ['beneficiary', 'bank', 'account', 'iban', 'swift', 'branch', 'currency'];
 
@@ -17,8 +18,8 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   const { t } = useApp();
   return (
     <Pressable onPress={async () => { await Clipboard.setStringAsync(value); toast(t('copied')); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
-      <Text style={{ width: 110, color: C.muted, fontSize: 13.5 }}>{label}</Text>
-      <Text style={{ flex: 1, color: C.ink, fontWeight: '700', fontSize: 15 }} selectable>{value}</Text>
+      <Text style={{ width: 110, color: C.muted, fontSize: fs(13.5) }}>{label}</Text>
+      <Text style={{ flex: 1, color: C.ink, fontWeight: '700', fontSize: fs(15) }} selectable>{value}</Text>
       <Ionicons name="copy-outline" size={17} color={C.muted} />
     </Pressable>
   );
@@ -55,7 +56,7 @@ export default function Pay() {
           <Ionicons name={pending.length ? 'time-outline' : 'checkmark-circle'} size={46} color={pending.length ? C.wait : C.good} />
           <Text style={[sx.h1, { textAlign: 'center' }]}>{pending.length ? t('order_registered') : t('payment_confirmed')}</Text>
           <Text style={[sx.body, { textAlign: 'center' }]}>{pending.length ? t('order_registered_sub') : t('payment_confirmed_sub')}</Text>
-          {Object.entries(totals).map(([cur, v]) => <Text key={cur} style={{ fontSize: 26, fontWeight: '800', color: C.ink }}>{money(v, cur)}</Text>)}
+          {Object.entries(totals).map(([cur, v]) => <Text key={cur} style={{ fontSize: fs(26), fontWeight: '800', color: C.ink }}>{money(v, cur)}</Text>)}
         </View>
       </FadeIn>
 
@@ -80,7 +81,7 @@ export default function Pay() {
               {BANK_FIELDS.filter((k) => bank[k]).map((k) => <CopyRow key={k} label={t(`bank_${k}`)} value={String(bank[k])} />)}
               {bank.note ? <Text style={sx.body}>{typeof bank.note === 'object' ? pick(bank.note, lang) : String(bank.note)}</Text> : null}
               <View style={{ backgroundColor: C.waitBg, borderRadius: R.sm, padding: 10 }}>
-                <Text style={{ color: C.wait, fontSize: 13.5 }}>{t('transfer_reference_note')}</Text>
+                <Text style={{ color: C.wait, fontSize: fs(13.5) }}>{t('transfer_reference_note')}</Text>
               </View>
             </>
           ) : (

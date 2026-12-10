@@ -5,14 +5,15 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase, WEB_URL } from '@/lib/supabase';
 import { pick, useApp } from '@/lib/app';
 import { LANGS } from '@/lib/i18n';
 import { Group, PrimaryButton, Row, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
-import { C } from '@/theme';
+import { C, fs } from '@/theme';
+import { Text } from '@/text';
 
 const APK_URL = 'https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk';
 const RELEASES = 'https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest';
@@ -22,8 +23,8 @@ function Picker({ visible, title, items, value, onPick, onClose }: { visible: bo
     <Sheet visible={visible} onClose={onClose} title={title}>
       {items.map((i) => (
         <Pressable key={i.code} onPress={() => { onPick(i.code); onClose(); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }} accessibilityRole="radio" accessibilityState={{ selected: value === i.code }}>
-          {i.left ? <Text style={{ fontSize: 22 }}>{i.left}</Text> : null}
-          <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{i.label}</Text>
+          {i.left ? <Text style={{ fontSize: fs(22) }}>{i.left}</Text> : null}
+          <Text style={{ flex: 1, fontSize: fs(16), color: C.ink }}>{i.label}</Text>
           {value === i.code && <Ionicons name="checkmark" size={22} color={C.brand} />}
         </Pressable>
       ))}
