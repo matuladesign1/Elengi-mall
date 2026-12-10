@@ -93,12 +93,35 @@ export async function confirmTransfer(fd) {
     must(await db.rpc('confirm_bank_transfer', { p_order: s(fd, 'order_id'), p_reference: s(fd, 'reference'), p_amount: n(fd, 'amount') }));
   }, 'Virement confirmé : la commande est payée et le montant du vendeur est placé en séquestre.');
 }
+// Séquestre → libérable (la base vérifie que la commande est livrée). « Versé » passe uniquement par requestPayoutRelease.
 export async function setPayoutStatus(fd) {
   return run(fd, async (db) => {
     const status = s(fd, 'status');
-    changed(await db.from('payouts').update({ status, ...(status === 'released' ? { released_at: new Date().toISOString(), provider_ref: s(fd, 'reference') } : {}) })
-      .eq('id', s(fd, 'id')).select('id'));
+    if (!['releasable', 'held'].includes(status)) throw new Error('Pour marquer un versement versé, utilisez Finances → Validation des retraits.');
+    changed(await db.from('payouts').update({ status }).eq('id', s(fd, 'id')).select('id'));
   }, 'Reversement mis à jour.');
+}
+// Virement effectué : versé tout de suite sous le seuil, sinon en attente d'une seconde personne (règle tenue par la base)
+export async function requestPayoutRelease(fd) {
+  return run(fd, async (db) => {
+    const r = must(await db.rpc('payout_release_request', { p_payout: s(fd, 'id'), p_reference: s(fd, 'reference') }));
+    return { ok: r?.released ? 'Versement enregistré comme versé.' : 'Demande enregistrée : une seconde personne doit la valider avant que le versement soit marqué versé.' };
+  });
+}
+export async function decidePayoutRelease(fd) {
+  return run(fd, async (db) => {
+    const approve = s(fd, 'decision') === 'approve';
+    must(await db.rpc('payout_release_decide', { p_request: s(fd, 'id'), p_approve: approve, p_note: s(fd, 'note') }));
+    return { ok: approve ? 'Versement validé et marqué versé.' : 'Demande refusée : le versement reste à libérer.' };
+  });
+}
+export async function saveDualThreshold(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const v = n(fd, 'threshold');
+    if (v == null || v < 0 || v > 100000000) throw new Error('Saisissez un montant en USD, égal ou supérieur à zéro.');
+    must(await db.from('platform_settings').upsert({ key: 'payout_dual_approval_usd', value: Math.round(v * 100) / 100, updated_by: user.id, updated_at: new Date().toISOString() }));
+  }, 'Seuil de double validation enregistré.');
 }
 export async function resolveDispute(fd) {
   return run(fd, async (db) => {

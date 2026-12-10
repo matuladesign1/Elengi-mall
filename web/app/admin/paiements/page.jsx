@@ -1,7 +1,7 @@
 import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { money, date } from '@/lib/format';
-import { confirmTransfer, setPayoutStatus } from '@/app/actions';
+import { confirmTransfer, setPayoutStatus, requestPayoutRelease } from '@/app/actions';
 
 export const metadata = { title: 'Paiements' };
 const here = '/admin/paiements';
@@ -9,11 +9,13 @@ const here = '/admin/paiements';
 export default async function Payments({ searchParams }) {
   const s = await staffPage('payments.read');
   const manage = s.can('payments.manage');
-  const [{ data: waiting }, { data: payments }, { data: payouts }] = await Promise.all([
+  const [{ data: waiting }, { data: payments }, { data: payouts }, { data: releases }] = await Promise.all([
     s.supabase.from('orders').select('id, number, total, currency, created_at, stores(name)').eq('status', 'pending_payment').order('created_at').limit(100),
     s.supabase.from('payments').select('id, amount, currency, method, provider, provider_ref, status, confirmed_at, created_at, orders(number)').order('created_at', { ascending: false }).limit(100),
     s.supabase.from('payouts').select('id, amount, currency, status, released_at, provider_ref, created_at, stores(name), orders(number, status)').order('created_at', { ascending: false }).limit(100),
+    s.supabase.from('payout_releases').select('payout_id').eq('status', 'pending'),
   ]);
+  const pendingRelease = new Set((releases ?? []).map((r) => r.payout_id));
   return (
     <>
       <PageHead title="Paiements" sub="Aucun paiement n’est simulé : une commande est payée par un prestataire connecté, ou par un virement constaté sur le relevé bancaire." />
@@ -44,6 +46,7 @@ export default async function Payments({ searchParams }) {
       </section>
       <section className="card">
         <h2>Reversements aux vendeurs</h2>
+        <p className="muted">Faites le virement au vendeur, puis saisissez sa référence. Au-delà du seuil de double validation, une seconde personne valide le versement dans <a href="/admin/m/withdrawal-approvals">Validation des retraits</a>.</p>
         {!payouts?.length ? <Empty>Aucun reversement.</Empty> : (
           <div className="table-wrap"><table>
             <thead><tr><th>Commande</th><th>Boutique</th><th className="num">Montant</th><th>Statut</th><th>Versé le</th>{manage && <th>Action</th>}</tr></thead>
@@ -57,11 +60,13 @@ export default async function Payments({ searchParams }) {
                       <form action={setPayoutStatus} className="inline"><input type="hidden" name="id" value={p.id} /><Back to={here} />
                         <button className="btn small ghost" name="status" value="releasable" disabled={!['delivered', 'completed'].includes(p.orders?.status)}>Rendre libérable</button></form>
                     )}
-                    {p.status === 'releasable' && (
-                      <form action={setPayoutStatus} className="inline"><input type="hidden" name="id" value={p.id} /><Back to={here} />
-                        <input name="reference" placeholder="Référence du versement" required />
-                        <button className="btn small" name="status" value="released">Marquer versé</button></form>
-                    )}
+                    {p.status === 'releasable' && (pendingRelease.has(p.id) ? (
+                      <a href="/admin/m/withdrawal-approvals">En attente d’une seconde validation</a>
+                    ) : (
+                      <form action={requestPayoutRelease} className="inline"><input type="hidden" name="id" value={p.id} /><Back to={here} />
+                        <input name="reference" placeholder="Référence du virement" required minLength={4} maxLength={120} />
+                        <button className="btn small">Enregistrer le virement</button></form>
+                    ))}
                   </td>
                 )}
               </tr>

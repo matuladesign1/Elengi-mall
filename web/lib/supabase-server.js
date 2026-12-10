@@ -28,7 +28,7 @@ export async function getSession() {
     : { data: [] };
   const perms = new Set((rp ?? []).map((r) => r.permission_key));
   const active = profile?.status === 'active';
-  const superAdmin = roles.includes('super_admin');
+  const superAdmin = roles.includes('super_admin') || roles.includes('owner'); // comme private.has_permission (0016)
   return {
     supabase, user, profile, roles,
     staff: active && (ur ?? []).some((r) => r.roles?.is_staff),

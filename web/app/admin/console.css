@@ -230,7 +230,7 @@
 .m-filters a { padding: 7px 11px; border-radius: 8px; border: 1px solid var(--c-line); color: var(--c-muted); text-decoration: none; font-size: 13px; font-weight: 600; background: var(--c-surface); }
 .m-filters a[aria-current="true"] { background: var(--c-primary-soft); color: var(--c-primary-2); border-color: var(--c-primary); }
 .m-table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.m-tablewrap { overflow-x: auto; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 14px; box-shadow: var(--c-shadow); }
+.m-tablewrap { position: relative; overflow-x: auto; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 14px; box-shadow: var(--c-shadow); }
 .m-table th { text-align: left; font-size: 12px; font-weight: 700; color: var(--c-muted); background: var(--c-surface-2); padding: 11px 14px; white-space: nowrap; border-bottom: 1px solid var(--c-line); }
 .m-table td { padding: 11px 14px; border-bottom: 1px solid var(--c-line-soft); vertical-align: top; color: var(--c-text); }
 .m-table tr:last-child td { border-bottom: 0; }
@@ -287,7 +287,9 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .m-inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 .m-inline input[type="text"] { height: 32px; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-surface-2); color: var(--c-text); padding: 0 9px; font: inherit; font-size: 13px; width: 150px; }
-.m-inline .m-btn { height: 32px; padding: 0 10px; font-size: 13px; }
+.m-inline .m-btn { height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.console .m-inline input.m-ref { width: 190px; }
+.m-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .m-matrix th, .m-matrix td { text-align: center; }
 .m-matrix th:first-child, .m-matrix td:first-child { text-align: left; }
 .m-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c-good); }
