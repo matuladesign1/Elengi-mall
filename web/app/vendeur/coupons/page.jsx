@@ -62,7 +62,7 @@ export default async function Coupons({ searchParams }) {
             <label>Utilisations au total<input name="usage_limit" inputMode="numeric" placeholder="Illimité" /></label>
             <label>Par acheteur<input name="per_user_limit" inputMode="numeric" defaultValue="1" /></label>
           </div>
-          <label className="check"><input type="checkbox" name="is_public" defaultChecked /> Visible par tous les acheteurs (sinon, seuls ceux à qui vous donnez le code peuvent l’utiliser)</label>
+          <label className="check"><input type="checkbox" name="is_public" defaultChecked /> Visible par tous les acheteurs (sinon, seuls ceux à qui vous donnez le code peuvent l’ajouter, dans Mon Elengi → Coupons)</label>
           <p className="muted">Pourcentage : 90 % au plus. Montant fixe ou commande minimale : choisissez la devise, le coupon ne s’applique alors qu’aux commandes dans cette devise. Dates à l’heure de Kinshasa.</p>
           <div><button className="btn">Créer le coupon</button></div>
         </form>
