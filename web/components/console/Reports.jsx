@@ -251,8 +251,10 @@ async function Cities({ s, lang }) {
 }
 
 async function Roles({ s, lang, mod }) {
+  const ranked = await s.supabase.from('roles').select('key, name, is_staff, sort, rank').order('sort');
+  const hierarchy = !ranked.error;
   const [{ data: roles }, { data: rp }, { data: perms }, staff] = await Promise.all([
-    s.supabase.from('roles').select('key, name, is_staff, sort').order('sort'), s.supabase.from('role_permissions').select('role_key, permission_key'),
+    hierarchy ? Promise.resolve(ranked) : s.supabase.from('roles').select('key, name, is_staff, sort').order('sort'), s.supabase.from('role_permissions').select('role_key, permission_key'),
     s.supabase.from('permissions').select('key, description').order('key'),
     s.can('users.read') ? s.supabase.rpc('admin_people', { p_kind: 'staff', p_limit: 5000, p_offset: 0 }) : Promise.resolve({ data: null }),
   ]);
@@ -267,7 +269,7 @@ async function Roles({ s, lang, mod }) {
         <thead><tr><th>{L(lang, 'Permission', 'Permission')}</th>{staffRoles.map((r) => <th key={r.key}>{rname(r)}</th>)}</tr></thead>
         <tbody>{(perms ?? []).map((p) => (
           <tr key={p.key}><td><code>{p.key}</code>{p.description ? <span className="sub">{p.description}</span> : null}</td>
-            {staffRoles.map((r) => <td key={r.key}>{r.key === 'super_admin' || has.has(`${r.key}|${p.key}`) ? <span className="m-dot" title="✓" /> : <span className="m-dot off" />}</td>)}</tr>
+            {staffRoles.map((r) => <td key={r.key}>{r.key === 'super_admin' || r.key === 'owner' || has.has(`${r.key}|${p.key}`) ? <span className="m-dot" title="✓" /> : <span className="m-dot off" />}</td>)}</tr>
         ))}</tbody>
       </table></div>
     );
@@ -275,14 +277,17 @@ async function Roles({ s, lang, mod }) {
   return (
     <>
       <div className="m-tablewrap"><table className="m-table">
-        <thead><tr><th>{L(lang, 'Rôle', 'Role')}</th><th>{L(lang, 'Équipe', 'Staff')}</th><th className="num">{L(lang, 'Personnes', 'People')}</th><th>{L(lang, 'Permissions', 'Permissions')}</th></tr></thead>
+        <thead><tr><th>{L(lang, 'Rôle', 'Role')}</th>{hierarchy && <th className="num">{L(lang, 'Niveau', 'Level')}</th>}<th>{L(lang, 'Équipe', 'Staff')}</th><th className="num">{L(lang, 'Personnes', 'People')}</th><th>{L(lang, 'Permissions', 'Permissions')}</th></tr></thead>
         <tbody>{(roles ?? []).map((r) => (
-          <tr key={r.key}><td><b>{rname(r)}</b><span className="sub"><code>{r.key}</code></span></td><td>{r.is_staff ? <span className="pill good">{L(lang, 'Oui', 'Yes')}</span> : <span className="pill neutral">{L(lang, 'Non', 'No')}</span>}</td>
+          <tr key={r.key}><td><b>{rname(r)}</b><span className="sub"><code>{r.key}</code></span></td>{hierarchy && <td className="num">{r.rank}</td>}<td>{r.is_staff ? <span className="pill good">{L(lang, 'Oui', 'Yes')}</span> : <span className="pill neutral">{L(lang, 'Non', 'No')}</span>}</td>
             <td className="num">{r.is_staff ? num(count[r.key] ?? 0, lang) : '—'}</td>
-            <td>{r.key === 'super_admin' ? <span className="pill wait">{L(lang, 'Toutes', 'All')}</span> : (rp ?? []).filter((x) => x.role_key === r.key).map((x) => <span key={x.permission_key} className="g-chip-code" style={{ margin: '0 4px 4px 0' }}>{x.permission_key}</span>)}</td></tr>
+            <td>{r.key === 'super_admin' || r.key === 'owner' ? <span className="pill wait">{L(lang, 'Toutes', 'All')}</span> : (rp ?? []).filter((x) => x.role_key === r.key).map((x) => <span key={x.permission_key} className="g-chip-code" style={{ margin: '0 4px 4px 0' }}>{x.permission_key}</span>)}</td></tr>
         ))}</tbody>
       </table></div>
-      <Note>{L(lang, 'Règles : personne ne peut s’attribuer un rôle à soi-même ; chaque attribution est enregistrée dans le journal d’audit. ', 'Rules: nobody can grant themselves a role; every grant is recorded in the audit log. ')}<a href="/admin/utilisateurs">{L(lang, 'Attribuer ou retirer un rôle', 'Grant or revoke a role')}</a></Note>
+      <Note>{hierarchy
+        ? L(lang, 'Règles appliquées par la base : on ne gère que les rôles et les personnes de niveau inférieur au sien, jamais les siens ; chaque attribution est enregistrée dans le journal d’audit. ', 'Rules enforced by the database: you only manage roles and people below your own level, never your own; every grant is recorded in the audit log. ')
+        : L(lang, 'Règles appliquées par la base : seul un super administrateur attribue le rôle de super administrateur, personne ne retire ses propres rôles, chaque attribution est enregistrée dans le journal d’audit. ', 'Rules enforced by the database: only a super administrator grants the super administrator role, nobody removes their own roles, every grant is recorded in the audit log. ')}
+        <a href="/admin/utilisateurs">{L(lang, 'Attribuer ou retirer un rôle', 'Grant or revoke a role')}</a></Note>
     </>
   );
 }
