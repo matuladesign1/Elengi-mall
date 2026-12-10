@@ -189,7 +189,7 @@ export async function createStore(fd) {
       owner_id: user.id, name, slug, city: s(fd, 'city'), seller_type: s(fd, 'seller_type') || 'retailer',
       description: s(fd, 'description'), country_code: 'CD',
     }));
-    return { go: '/vendeur?ok=' + encodeURIComponent('Boutique créée. Complétez vos informations et ajoutez vos documents.') };
+    return { go: '/vendeur/boutique?ok=' + encodeURIComponent('Boutique créée. Complétez vos informations et ajoutez vos documents.') };
   });
 }
 export async function updateStore(fd) {

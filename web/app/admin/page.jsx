@@ -7,7 +7,8 @@ import { visibleMenu } from '@/lib/console-menu';
 import { publicUrl } from '@/lib/media';
 import Icon from '@/components/console/Icon';
 import PrintButton from '@/components/console/PrintButton';
-import { AfricaTiles, AreaCompare, Bars, Donut, HBars, Legend, Sparkline, PALETTE } from '@/components/console/Charts';
+import { AfricaTiles, AreaCompare, Bars, Donut, HBars, Legend, PALETTE } from '@/components/console/Charts';
+import { Kpi } from '@/components/console/Dash';
 
 export const metadata = { title: 'Console globale' };
 export const dynamic = 'force-dynamic';
@@ -105,35 +106,6 @@ const ALERTS = [
   ['suspended_stores', 'warn', '/admin/boutiques?statut=suspended', 'store'],
   ['sessions_24h', 'ok', '/admin/m/sessions', 'lock'],
 ];
-
-function Delta({ cur, prev, t }) {
-  const c = Number(cur) || 0, p = Number(prev) || 0;
-  if (!c && !p) return <span className="g-delta flat" title={t.vsPrev}>0 %</span>;
-  if (!p) return <span className="g-delta up" title={t.vsPrev}>{t.new}</span>;
-  const d = ((c - p) / p) * 100;
-  const cls = d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'flat';
-  return (
-    <span className={`g-delta ${cls}`} title={t.vsPrev}>
-      {cls !== 'flat' && <Icon name={cls === 'up' ? 'up' : 'down'} size={12} />}
-      {`${Math.abs(d) >= 100 ? Math.round(Math.abs(d)) : Math.abs(d).toFixed(1).replace('.0', '')} %`}
-    </span>
-  );
-}
-
-function Kpi({ id, icon, title, value, foot, k, t, href, bar }) {
-  return (
-    <a className="g-card g-kpi" href={href}>
-      <div className="g-kpi-top"><span className="g-kpi-label">{title}</span><span className="g-kpi-icon"><Icon name={icon} size={17} /></span></div>
-      <span className="g-kpi-value">{value}</span>
-      {k?.series ? <Sparkline id={id} data={k.series} fluid /> : null}
-      {bar != null && <div className="g-bar g-kpi-bar" aria-hidden="true"><span style={{ width: `${Math.round(bar * 100)}%` }} /></div>}
-      <div className="g-kpi-row">
-        <span className="g-kpi-foot">{foot}</span>
-        {k?.series ? <Delta cur={k.value} prev={k.prev} t={t} /> : null}
-      </div>
-    </a>
-  );
-}
 
 const monthLabel = (m, lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'short' }).format(new Date(`${m}-15T12:00:00Z`));
 const monthLong = (m, lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric' }).format(new Date(`${m}-15T12:00:00Z`));

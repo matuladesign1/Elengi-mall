@@ -17,15 +17,15 @@ const T = {
 };
 
 const setCookie = (k, v) => { document.cookie = `${k}=${v}; path=/; max-age=31536000; samesite=lax`; };
-const active = (path, href) => {
+const active = (path, href, home) => {
   const base = href.split('?')[0];
-  return base === '/admin' ? path === '/admin' : path === base || path.startsWith(base + '/');
+  return base === home ? path === home : path === base || path.startsWith(base + '/');
 };
 
-function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate }) {
+function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate, home, subtitle }) {
   const path = usePathname();
   const [q, setQ] = useState('');
-  const current = menu.find((s) => s.items.some((i) => active(path, i.href)))?.key;
+  const current = menu.find((s) => s.items.some((i) => active(path, i.href, home)))?.key;
   const [open, setOpen] = useState(() => new Set(current ? [current] : ['main']));
   useEffect(() => { if (current) setOpen((o) => (o.has(current) ? o : new Set([...o, current]))); }, [current]);
   const needle = q.trim().toLowerCase();
@@ -38,9 +38,9 @@ function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate }) {
   };
   return (
     <aside className="c-side" aria-label={t.menu}>
-      <Link href="/admin" className="c-brand" onClick={onNavigate}>
+      <Link href={home} className="c-brand" onClick={onNavigate}>
         <img src="/icon.png" alt="" width="36" height="36" />
-        <span><b>Elengi Mall</b><small>{t.console}</small></span>
+        <span><b>Elengi Mall</b><small>{subtitle?.[lang] ?? t.console}</small></span>
       </Link>
       {!collapsed && (
         <label className="c-modsearch">
@@ -65,7 +65,7 @@ function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate }) {
                 <ul>
                   {s.items.map((i) => (
                     <li key={i.href + i.en}>
-                      <Link href={i.href} onClick={onNavigate} aria-current={active(path, i.href) && (i.href.includes('?') ? false : true) ? 'page' : undefined}>{i[lang]}</Link>
+                      <Link href={i.href} onClick={onNavigate} aria-current={active(path, i.href, home) && (i.href.includes('?') ? false : true) ? 'page' : undefined}>{i[lang]}{i.n > 0 && <span className="c-count">{i.n > 99 ? '99+' : i.n}</span>}</Link>
                     </li>
                   ))}
                 </ul>
@@ -108,7 +108,7 @@ function Notifications({ items, t }) {
   );
 }
 
-function UserMenu({ user, t }) {
+function UserMenu({ user, t, lang, switchTo }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const router = useRouter();
@@ -134,7 +134,7 @@ function UserMenu({ user, t }) {
       {open && (
         <div className="c-menu" role="menu">
           <p className="c-menu-title">{user.name || user.email}<small>{user.email}</small><small>{user.roles}</small></p>
-          <Link href="/vendeur" role="menuitem" onClick={() => setOpen(false)}><Icon name="store" size={16} /> {t.seller}</Link>
+          {switchTo && <Link href={switchTo.href} role="menuitem" onClick={() => setOpen(false)}><Icon name={switchTo.icon ?? 'store'} size={16} /> {switchTo[lang] ?? t.seller}</Link>}
           <button type="button" role="menuitem" onClick={signOut}><Icon name="logout" size={16} /> {t.out}</button>
         </div>
       )}
@@ -143,23 +143,27 @@ function UserMenu({ user, t }) {
 }
 
 // Rafraîchit les compteurs quand une donnée surveillée change (temps réel Supabase, avec les droits de la personne)
-function LiveCounts() {
+const ADMIN_LIVE = ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds'];
+function LiveCounts({ tables, channel }) {
   const router = useRouter();
+  const key = tables.join(',');
   useEffect(() => {
     const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
     let timer;
     const refresh = () => { clearTimeout(timer); timer = setTimeout(() => router.refresh(), 1500); };
-    const ch = sb.channel('console-badges');
-    ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds'].forEach((table) => {
+    const ch = sb.channel(channel);
+    key.split(',').forEach((table) => {
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
     });
     ch.subscribe();
     return () => { clearTimeout(timer); sb.removeChannel(ch); };
-  }, [router]);
+  }, [router, key, channel]);
   return null;
 }
 
-export default function ConsoleShell({ menu, user, notifications, theme: theme0, lang: lang0, children }) {
+// Coque commune : console d'administration (par défaut) et espace vendeur (home, titre, recherche, lien, tables suivies)
+export default function ConsoleShell({ menu, user, notifications, theme: theme0, lang: lang0, children, home = '/admin', subtitle,
+  search = { action: '/admin/recherche' }, switchTo = { href: '/vendeur', icon: 'store' }, live = ADMIN_LIVE, channel = 'console-badges', langToggle = true }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [theme, setTheme] = useState(theme0);
@@ -178,23 +182,25 @@ export default function ConsoleShell({ menu, user, notifications, theme: theme0,
   const switchLang = () => { const n = lang === 'fr' ? 'en' : 'fr'; setLang(n); setCookie('console_lang', n); router.refresh(); };
   return (
     <div className={`console${collapsed ? ' collapsed' : ''}${drawer ? ' drawer' : ''}`} data-theme={theme}>
-      <LiveCounts />
-      <Sidebar menu={menu} lang={lang} t={t} collapsed={collapsed} onExpand={() => setCollapsed(false)} onNavigate={() => setDrawer(false)} />
+      <LiveCounts tables={live} channel={channel} />
+      <Sidebar menu={menu} lang={lang} t={t} collapsed={collapsed} onExpand={() => setCollapsed(false)} onNavigate={() => setDrawer(false)} home={home} subtitle={subtitle} />
       {drawer && <button type="button" className="c-scrim" aria-label={t.collapse} onClick={() => setDrawer(false)} />}
       <div className="c-main">
         <header className="c-top">
           <button type="button" className="c-iconbtn" onClick={toggleCollapse} aria-label={collapsed ? t.expand : t.collapse}><Icon name="menu" size={20} /></button>
-          <form action="/admin/recherche" className="c-search" role="search">
-            <Icon name="search" size={17} />
-            <input name="q" placeholder={t.search} aria-label={t.search} />
-          </form>
+          {search ? (
+            <form action={search.action} className="c-search" role="search">
+              <Icon name="search" size={17} />
+              <input name="q" placeholder={search[lang] ?? t.search} aria-label={search[lang] ?? t.search} />
+            </form>
+          ) : <span className="c-search-gap" />}
           <div className="c-top-actions">
-            <button type="button" className="c-chip" onClick={switchLang} aria-label={t.lang}>{lang === 'fr' ? 'EN' : 'FR'}</button>
+            {langToggle && <button type="button" className="c-chip" onClick={switchLang} aria-label={t.lang}>{lang === 'fr' ? 'EN' : 'FR'}</button>}
             <button type="button" className="c-iconbtn" onClick={switchTheme} aria-label={theme === 'dark' ? t.theme_light : t.theme_dark}>
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
             </button>
             <Notifications items={notifications} t={t} />
-            <UserMenu user={user} t={t} />
+            <UserMenu user={user} t={t} lang={lang} switchTo={switchTo} />
           </div>
         </header>
         <main className="c-page">{children}</main>
