@@ -1,26 +1,12 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/supabase-server';
-import NavLink from '@/components/NavLink';
+import { consolePrefs } from '@/lib/console-i18n';
+import { visibleMenu } from '@/lib/console-menu';
 import SignOut from '@/components/SignOut';
+import ConsoleShell from '@/components/console/Shell';
+import { BADGES } from '@/lib/console-badges';
+import './console.css';
 
-const NAV = [
-  ['/admin', 'Tableau de bord', null],
-  ['/admin/boutiques', 'Vendeurs et KYC', 'sellers.read'],
-  ['/admin/produits', 'Modération produits', 'catalog.moderate'],
-  ['/admin/certifications', 'Certifications', 'sellers.verify'],
-  ['/admin/avis', 'Avis et signalements', 'catalog.moderate'],
-  ['/admin/categories', 'Catégories', 'catalog.manage'],
-  ['/admin/commandes', 'Commandes', 'orders.read'],
-  ['/admin/devis', 'Demandes et devis', 'quotes.read'],
-  ['/admin/paiements', 'Paiements', 'payments.read'],
-  ['/admin/litiges', 'Litiges', 'disputes.manage'],
-  ['/admin/messages', 'Messages signalés', 'messages.moderate'],
-  ['/admin/assistance', 'Assistance', 'support.manage'],
-  ['/admin/retours', 'Avis sur l’application', 'support.manage'],
-  ['/admin/utilisateurs', 'Utilisateurs et rôles', 'users.read'],
-  ['/admin/journal', 'Journal d’audit', 'audit.read'],
-  ['/admin/parametres', 'Paramètres', 'settings.manage'],
-];
 
 export default async function AdminLayout({ children }) {
   const s = await getSession();
@@ -38,26 +24,19 @@ export default async function AdminLayout({ children }) {
       </main>
     );
   }
+  const { lang, theme } = await consolePrefs();
+  const { data: badges } = await s.supabase.rpc('admin_badges');
+  const notifications = BADGES
+    .filter(([key]) => badges?.[key] != null)
+    .map(([key, href, label, tone]) => ({ n: Number(badges[key]) || 0, href, label: label[lang], tone }));
+  const user = {
+    name: s.profile?.full_name || '',
+    email: s.user.email,
+    roles: s.roles.filter((r) => r !== 'buyer').join(' · '),
+  };
   return (
-    <div className="shell">
-      <aside className="side">
-        <a className="brand" href="/admin">
-          <img src="/icon.png" alt="" width="38" height="38" />
-          <span><b>Elengi Mall</b><small>Console d’administration</small></span>
-        </a>
-        <nav aria-label="Console">
-          {NAV.filter(([, , p]) => !p || s.can(p)).map(([href, label]) => (
-            <NavLink key={href} href={href} exact={href === '/admin'}>{label}</NavLink>
-          ))}
-          <NavLink href="/vendeur">Espace vendeur</NavLink>
-        </nav>
-        <div className="who">
-          <div>{s.profile?.full_name || s.user.email}</div>
-          <div style={{ opacity: 0.75 }}>{s.roles.filter((r) => r !== 'buyer').join(' · ')}</div>
-          <SignOut />
-        </div>
-      </aside>
-      <main className="page">{children}</main>
-    </div>
+    <ConsoleShell menu={visibleMenu(s.can)} user={user} notifications={notifications} theme={theme} lang={lang}>
+      {children}
+    </ConsoleShell>
   );
 }
