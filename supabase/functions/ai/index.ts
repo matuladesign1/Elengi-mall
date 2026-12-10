@@ -408,10 +408,10 @@ function providers(): Provider[] {
   return order.filter((p) => !!KEY[p]());
 }
 
-// Délai maximal par appel, pour passer au prestataire suivant au lieu de bloquer l'application
-async function post(url: string, headers: Record<string, string>, body: unknown) {
+// Délai maximal par appel (20 s), pour passer au prestataire suivant au lieu de bloquer l'application
+async function post(url: string, headers: Record<string, string>, body: unknown, ms = 20_000) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 45_000);
+  const timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctl.signal });
     const d = await r.json().catch(() => ({}));
@@ -440,10 +440,10 @@ async function listModels(p: Provider): Promise<string[]> {
     .filter((n: string) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|exp|preview|thinking/.test(n));
 }
 
-// Le plus récent des modèles rapides : « mini » chez OpenAI, « flash » (puis « flash-lite ») chez Google
+// Le plus récent des modèles rapides : « mini » chez OpenAI, « flash-lite » (puis « flash ») chez Google
 async function pickModel(p: Provider) {
   const names = await listModels(p);
-  const fast = names.filter((n) => (p === 'openai' ? /-mini$/.test(n) : !/lite/.test(n)));
+  const fast = names.filter((n) => (p === 'openai' ? /-mini$/.test(n) : /lite/.test(n)));
   const pool = (fast.length ? fast : names).sort((a, b) => version(b) - version(a));
   if (!pool.length) throw new Error(`${p}_no_model`);
   picked[p] = pool[0];
@@ -467,8 +467,10 @@ async function callOpenAI(content: Part[], system: string, maxTokens: number) {
     ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
     : { type: 'text', text: c.text ?? '' });
   return await withModel('openai', env('OPENAI_MODEL'), 'gpt-4o-mini', async (model) => {
+    const reasoning = /^(gpt-5|o\d)/.test(model);
     const d = await post('https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, {
-      model, max_completion_tokens: Math.max(maxTokens, 1500),
+      model, max_completion_tokens: reasoning ? Math.max(maxTokens * 2, 1500) : maxTokens,
+      ...(reasoning ? { reasoning_effort: 'minimal' } : {}),
       messages: [{ role: 'system', content: system }, { role: 'user', content: parts }],
     });
     return String(d.choices?.[0]?.message?.content ?? '').trim();
@@ -485,11 +487,22 @@ async function callAnthropic(content: Part[], system: string, maxTokens: number)
 async function callGemini(content: Part[], system: string, maxTokens: number) {
   const parts = content.map((c) => c.type === 'image' && c.source
     ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text ?? '' });
-  return await withModel('gemini', env('GEMINI_MODEL'), 'gemini-flash-latest', async (model) => {
-    const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': geminiKey() }, {
-      system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
-      generationConfig: { maxOutputTokens: Math.max(maxTokens, 2048) },
-    });
+  return await withModel('gemini', env('GEMINI_MODEL'), 'gemini-flash-lite-latest', async (model) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    // Réflexion coupée pour répondre vite (réglage selon la génération du modèle) ; si refusé, appel normal
+    // deno-lint-ignore no-explicit-any
+    let d: any = null;
+    for (const thinkingConfig of [{ thinkingBudget: 0 }, { thinkingLevel: 'minimal' }, null]) {
+      try {
+        d = await post(url, { 'x-goog-api-key': geminiKey() }, {
+          system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
+          generationConfig: { maxOutputTokens: Math.max(maxTokens, 1024), ...(thinkingConfig ? { thinkingConfig } : {}) },
+        });
+        break;
+      } catch (e) {
+        if (!thinkingConfig || !/thinking/i.test(e instanceof Error ? e.message : String(e))) throw e;
+      }
+    }
     return (d.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought)
       .map((x: { text?: string }) => x.text ?? '').join('').trim();
   });
@@ -499,23 +512,42 @@ const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string
   openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini,
 };
 
-// Premier prestataire configuré ; en cas d'erreur ou de délai dépassé, le suivant prend le relais
+// Prestataire hors service (crédit épuisé, clé refusée, surcharge) : mis de côté 10 minutes
+const down: Partial<Record<Provider, number>> = {};
+const isDown = (p: Provider) => (down[p] ?? 0) > Date.now();
+const lasting = (m: string) => /credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
+
+// Premier prestataire disponible ; s'il ne répond pas en 6 secondes, le suivant est lancé en parallèle
+// et la première bonne réponse est retenue. En cas d'erreur, le suivant prend le relais aussitôt.
 async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
-  const list = providers();
-  if (!list.length) throw new Error('ai_not_configured');
-  let last = 'ai_failed';
-  for (const p of list) {
-    ctx.units++;
-    try {
-      const out = await CALL[p](content as Part[], system, maxTokens);
-      if (out) return out;
-      last = `${p}: empty`;
-    } catch (e) {
-      last = `${p}: ${e instanceof Error ? e.message : String(e)}`;
-      console.error('[ai:provider]', last);
-    }
-  }
-  throw new Error(last);
+  const all = providers();
+  if (!all.length) throw new Error('ai_not_configured');
+  const list = all.filter((p) => !isDown(p));
+  const queue = list.length ? list : all;
+  return await new Promise<string>((resolve, reject) => {
+    let next = 0, running = 0, done = false, last = 'ai_failed';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const launch = () => {
+      if (done || next >= queue.length) { if (!running && !done) { done = true; reject(new Error(last)); } return; }
+      const p = queue[next++];
+      running++; ctx.units++;
+      clearTimeout(timer);
+      timer = setTimeout(launch, 6_000);
+      CALL[p](content as Part[], system, maxTokens).then((out) => {
+        running--;
+        if (done) return;
+        if (out) { done = true; clearTimeout(timer); delete down[p]; resolve(out); return; }
+        last = `${p}: empty`; launch();
+      }, (e) => {
+        running--;
+        last = `${p}: ${e instanceof Error ? e.message : String(e)}`;
+        console.error('[ai:provider]', last);
+        if (lasting(last)) down[p] = Date.now() + 600_000;
+        if (!done) launch();
+      });
+    };
+    launch();
+  });
 }
 
 // deno-lint-ignore no-explicit-any
