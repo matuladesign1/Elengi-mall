@@ -52,6 +52,22 @@ sleep 6
 adb exec-out screencap -p > "$OUT/$n-accueil-defilement.png"
 textes "$n-accueil-defilement"
 
+# Erreurs rattrapées par l'application pendant l'ouverture des écrans
+if adb logcat -d | grep -q "ELENGI_ERREUR"; then
+  echo "ÉCHEC : erreur de l'application pendant l'ouverture des écrans" | tee -a "$OUT/resume.txt"
+  adb logcat -d | grep -A 14 "ELENGI_ERREUR" | head -80
+  adb logcat -d > "$OUT/journal.txt"
+  exit 1
+fi
+
+# Appuis réels : onglets, puces, rail des catégories (lent puis rapide), défilement, pages du compte
+echo "--- Appuis sur l'écran :" | tee -a "$OUT/resume.txt"
+if ! python3 .github/scripts/android-touch.py "$OUT"; then
+  echo "ÉCHEC : l'application s'est fermée pendant les appuis (voir le rapport ci-dessus)" | tee -a "$OUT/resume.txt"
+  adb logcat -d > "$OUT/journal.txt"
+  exit 1
+fi
+
 adb logcat -d > "$OUT/journal.txt"
 echo "--- Messages de l'application (JavaScript) :"
 grep -E "ReactNativeJS" "$OUT/journal.txt" | head -40 || true

@@ -1,10 +1,57 @@
-import { Stack, router } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { getLocales } from 'expo-localization';
 import { useEffect } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
-import { ToastHost } from '@/components';
+import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
+import { ToastHost, toast } from '@/components';
 import { C } from '@/theme';
+
+// Textes du filet de sécurité, sans dépendre du reste de l'application (qui peut être en cause)
+const deviceLang = (getLocales()[0]?.languageCode ?? 'fr').toLowerCase();
+const SAFE: Record<string, [string, string, string, string]> = {
+  fr: ['Un problème est survenu sur cet écran', 'L’erreur a été transmise à l’équipe Elengi Mall. Vous pouvez réessayer ou revenir à l’accueil.', 'Réessayer', 'Accueil'],
+  en: ['Something went wrong on this screen', 'The error was sent to the Elengi Mall team. You can try again or go back home.', 'Try again', 'Home'],
+  ln: ['Likambo moko esalemi na lokasa oyo', 'Libunga etindami epai ya ekipi ya Elengi Mall. Okoki komeka lisusu to kozonga na ebandeli.', 'Meka lisusu', 'Ebandeli'],
+  sw: ['Hitilafu imetokea kwenye ukurasa huu', 'Hitilafu imetumwa kwa timu ya Elengi Mall. Unaweza kujaribu tena au kurudi mwanzo.', 'Jaribu tena', 'Mwanzo'],
+};
+const safe = SAFE[deviceLang] ?? SAFE.fr;
+const FAILED: Record<string, string> = {
+  fr: 'Cette action n’a pas abouti. Réessayez.', en: 'That action didn’t work. Please try again.',
+  ln: 'Likambo yango esalemi te. Meka lisusu.', sw: 'Kitendo hicho hakikufaulu. Jaribu tena.',
+};
+installErrorHandler(() => toast(FAILED[deviceLang] ?? FAILED.fr, 'error'));
+
+// Écran affiché à la place d'une page qui a rencontré une erreur, au lieu de fermer l'application
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => { reportError(error, true, 'affichage'); }, [error]);
+  return (
+    <View style={{ flex: 1, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}>
+      <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="refresh" size={34} color={C.brand} />
+      </View>
+      <Text style={{ fontSize: 19, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{safe[0]}</Text>
+      <Text style={{ fontSize: 15, color: C.text, textAlign: 'center', lineHeight: 21 }}>{safe[1]}</Text>
+      <Pressable onPress={() => { retry(); }} accessibilityRole="button"
+        style={{ backgroundColor: C.brand, borderRadius: 24, paddingHorizontal: 28, paddingVertical: 13, marginTop: 6 }}>
+        <Text style={{ color: C.white, fontWeight: '800', fontSize: 16 }}>{safe[2]}</Text>
+      </Pressable>
+      <Pressable onPress={() => { try { router.replace('/'); } catch { retry(); } }} accessibilityRole="button" hitSlop={10}>
+        <Text style={{ color: C.deep, fontWeight: '700', fontSize: 15 }}>{safe[3]}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// Écran courant, joint aux erreurs enregistrées
+function ScreenTracker() {
+  const path = usePathname();
+  useEffect(() => { setCurrentScreen(path ?? ''); }, [path]);
+  return null;
+}
 
 // Appels entrants : les règles d'accès ne transmettent que les appels de mes conversations
 function IncomingCalls() {
@@ -67,6 +114,7 @@ export default function RootLayout() {
   return (
     <AppProvider>
       <StatusBar style="dark" />
+      <ScreenTracker />
       <IncomingCalls />
       <RootStack />
       <ToastHost />

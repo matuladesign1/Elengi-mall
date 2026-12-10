@@ -33,6 +33,7 @@ Deno.serve(async (req) => {
   // Coupons réclamés mais jamais utilisés ; ceux d'une commande restent attachés à la pièce comptable.
   await admin.from('coupon_claims').delete().eq('user_id', me.id).is('order_id', null);
   await admin.from('app_feedback').update({ user_id: null }).eq('user_id', me.id);
+  await admin.from('app_errors').update({ user_id: null }).eq('user_id', me.id);
   await admin.from('stores').update({ status: 'suspended', status_note: 'Compte du propriétaire supprimé' }).eq('owner_id', me.id);
   const { data: files } = await admin.storage.from('avatars').list(me.id);
   if (files?.length) await admin.storage.from('avatars').remove(files.map((f) => `${me.id}/${f.name}`));
