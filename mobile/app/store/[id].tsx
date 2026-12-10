@@ -14,6 +14,7 @@ import {
   BLUE, BLUE_BG, CARD_SELECT, MoreFooter, Sheet, StoreStats, Tag, VerifiedBadge, dedupe, flag, placeLabel, st, yearsLabel,
 } from '@/shop';
 import { C } from '@/theme';
+import { toast } from '@/components';
 
 type TabKey = 'home' | 'products' | 'profile';
 const PAGE = 20;
@@ -25,7 +26,7 @@ const SERVICE_ICONS: Record<string, any> = {
 export default function Store() {
   const params = useLocalSearchParams<{ id: string; tab?: string }>();
   const id = params.id;
-  const { t, lang, userId, requireAuth } = useApp();
+  const { t, lang, userId, requireAuth, money } = useApp();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const headerH = insets.top + 54;
@@ -44,6 +45,7 @@ export default function Store() {
   const [catsOpen, setCatsOpen] = useState(false);
   const [viewer, setViewer] = useState<{ bucket: string; paths: string[]; index: number } | null>(null);
   const [banner, setBanner] = useState(0);
+  const [coupons, setCoupons] = useState<any[]>([]);
   const feed = useRef({ offset: 0, loading: false, end: false, run: 0 });
 
   useEffect(() => {
@@ -53,7 +55,17 @@ export default function Store() {
     });
     supabase.rpc('browse_products', { p_store: id, p_limit: 6 }).select(CARD_SELECT).then(({ data }) => setBest(data ?? []));
     supabase.from('countries').select('code, name').then(({ data }) => setCountries(Object.fromEntries((data ?? []).map((c) => [c.code, c.name]))));
-  }, [id]);
+    supabase.rpc('store_coupons', { p_store: id }).then(({ data }) => setCoupons(Array.isArray(data) ? data : []));
+  }, [id, userId]);
+
+  async function claim(c: any) {
+    if (!requireAuth()) return;
+    const { error } = await supabase.rpc('claim_coupon', { p_coupon: c.id });
+    if (error) return toast(error.message, 'error');
+    setCoupons((list) => list.map((x) => (x.id === c.id ? { ...x, claimed: true } : x)));
+    toast(t('coupon_claimed'));
+  }
+  const off = (c: any) => (c.discount_type === 'percent' ? `-${Number(c.value)} %` : `-${c.currency ? money(c.value, c.currency) : Number(c.value)}`);
 
   const page = useCallback(async (reset = false) => {
     const f = feed.current;
@@ -92,7 +104,7 @@ export default function Store() {
 
   const header = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 8, paddingHorizontal: 10, backgroundColor: C.brand, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel="retour" style={{ paddingTop: 6 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ paddingTop: 6 }}>
         <Ionicons name="chevron-back" size={26} color={C.white} />
       </Pressable>
       <View style={{ flex: 1, height: 38, flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 999, paddingLeft: 12, paddingRight: 6 }}>
@@ -189,6 +201,27 @@ export default function Store() {
               {banners.map((m, i) => <View key={m.id} style={{ width: i === banner ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === banner ? C.white : 'rgba(255,255,255,0.6)' }} />)}
             </View>
           )}
+        </View>
+      )}
+      {coupons.length > 0 && (
+        <View style={st.block}>
+          <Text style={st.head}>{t('coupons')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {coupons.map((c) => (
+              <Pressable key={c.id} onPress={() => claim(c)} disabled={c.claimed} accessibilityRole="button"
+                style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#F6C6D3', backgroundColor: '#FFF5F7', overflow: 'hidden' }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
+                  <Text style={{ color: C.brand, fontWeight: '800', fontSize: 15 }}>{off(c)}</Text>
+                  <Text style={{ color: C.brand, fontSize: 12 }} numberOfLines={1}>
+                    {c.title || (Number(c.min_order) > 0 && c.currency ? t('from_amount', money(c.min_order, c.currency)) : c.code)}
+                  </Text>
+                </View>
+                <Text style={{ alignSelf: 'stretch', textAlignVertical: 'center', backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: 12.5, paddingHorizontal: 10, paddingVertical: 14 }}>
+                  {c.claimed ? t('claimed') : t('claim')}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </View>
       )}
       {certs.length > 0 && (

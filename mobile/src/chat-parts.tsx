@@ -33,6 +33,7 @@ export const responseLabel = (m: number | null | undefined) => {
 };
 
 export function Voice({ path, mine, duration }: { path: string; mine: boolean; duration?: number | null }) {
+  const { t } = useApp();
   const [url, setUrl] = useState<string | undefined>();
   useEffect(() => { signedUrl('chat-media', path).then(setUrl); }, [path]);
   const player = useAudioPlayer(url ? { uri: url } : null);
@@ -42,7 +43,7 @@ export function Voice({ path, mine, duration }: { path: string; mine: boolean; d
   const progress = total ? Math.min(1, st.currentTime / total) : 0;
   return (
     <Pressable onPress={() => { if (st.playing) player.pause(); else { if (st.didJustFinish || st.currentTime >= st.duration) player.seekTo(0); player.play(); } }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 170 }} accessibilityLabel="lecture">
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 170 }} accessibilityLabel={t('play')}>
       <Ionicons name={st.playing ? 'pause-circle' : 'play-circle'} size={34} color={color} />
       <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: mine ? 'rgba(255,255,255,0.35)' : C.line }}>
         <View style={{ width: `${progress * 100}%`, height: 3, borderRadius: 2, backgroundColor: color }} />
@@ -53,6 +54,7 @@ export function Voice({ path, mine, duration }: { path: string; mine: boolean; d
 }
 
 export function Photo({ path, lazy, label }: { path: string; lazy?: boolean; label: string }) {
+  const { t } = useApp();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [url, setUrl] = useState<string | undefined>();
@@ -69,7 +71,7 @@ export function Photo({ path, lazy, label }: { path: string; lazy?: boolean; lab
   }
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityLabel="photo">
+      <Pressable onPress={() => setOpen(true)} accessibilityLabel={t('photo')}>
         <Image source={url} style={{ width: 210, height: 210, borderRadius: 10, backgroundColor: C.paper }} contentFit="cover" transition={150} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>

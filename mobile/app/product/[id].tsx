@@ -115,10 +115,10 @@ function OptionsSheet({ d, onClose, onAdd }: { d: any; onClose: () => void; onAd
       )}
       <Text style={{ fontWeight: '700', color: C.ink }}>{t('quantity')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Pressable onPress={() => setQ(qty - 1)} accessibilityLabel="moins" hitSlop={8}><Ionicons name="remove-circle-outline" size={34} color={C.deep} /></Pressable>
+        <Pressable onPress={() => setQ(qty - 1)} accessibilityLabel={t('decrease')} hitSlop={8}><Ionicons name="remove-circle-outline" size={34} color={C.deep} /></Pressable>
         <TextInput value={txt} onChangeText={(v) => setTxt(v.replace(/[^0-9]/g, ''))} onEndEditing={() => setQ(Number(txt))} keyboardType="number-pad"
           style={{ minWidth: 90, textAlign: 'center', fontSize: 18, fontWeight: '800', borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingVertical: 8, color: C.ink }} />
-        <Pressable onPress={() => setQ(qty + 1)} accessibilityLabel="plus" hitSlop={8}><Ionicons name="add-circle-outline" size={34} color={C.deep} /></Pressable>
+        <Pressable onPress={() => setQ(qty + 1)} accessibilityLabel={t('increase')} hitSlop={8}><Ionicons name="add-circle-outline" size={34} color={C.deep} /></Pressable>
         <Text style={st.small}>{unit(qty)}</Text>
       </View>
       <Text style={st.small}>{t('quantity_min', `${p.moq} ${unit(p.moq)}`)}</Text>
@@ -282,7 +282,7 @@ export default function ProductScreen() {
 
   const header = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 8, paddingHorizontal: 10, backgroundColor: C.brand, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="retour" style={{ paddingTop: 6 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={{ paddingTop: 6 }}>
         <Ionicons name="chevron-back" size={26} color={C.white} />
       </Pressable>
       <Pressable onPress={() => router.push('/search')} accessibilityRole="search"
@@ -301,7 +301,7 @@ export default function ProductScreen() {
           </View>
         )}
       </Pressable>
-      <Pressable onPress={() => setSheet('menu')} hitSlop={8} accessibilityLabel="menu" style={{ paddingTop: 7 }}>
+      <Pressable onPress={() => setSheet('menu')} hitSlop={8} accessibilityLabel={t('more_options')} style={{ paddingTop: 7 }}>
         <Ionicons name="ellipsis-horizontal" size={24} color={C.white} />
       </Pressable>
     </View>
@@ -368,7 +368,7 @@ export default function ProductScreen() {
             </ScrollView>
           )}
           <View style={{ position: 'absolute', top: 14, right: 14, gap: 12 }}>
-            <Pressable onPress={toggleFav} accessibilityRole="button" accessibilityLabel="favori"
+            <Pressable onPress={toggleFav} accessibilityRole="button" accessibilityLabel={t('favorites')}
               style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
               <Ionicons name={fav ? 'heart' : 'heart-outline'} size={24} color={fav ? C.brand : C.ink} />
             </Pressable>

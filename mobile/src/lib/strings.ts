@@ -389,6 +389,12 @@ export const S2: Record<string, [string, string, string, string]> = {
 
   // Recherche par photo et code QR
   camera_needed: ['Autorisez l’appareil photo', 'Allow camera access', 'Pesa nzela na camera', 'Ruhusu kamera'],
+  flash: ['Flash', 'Flash', 'Flash', 'Mwako'],
+  switch_camera: ['Changer de caméra', 'Switch camera', 'Kobongola camera', 'Badilisha kamera'],
+  more_options: ['Plus d’options', 'More options', 'Makambo mosusu', 'Chaguo zaidi'],
+  decrease: ['Diminuer', 'Decrease', 'Kokitisa', 'Punguza'],
+  increase: ['Augmenter', 'Increase', 'Kobakisa', 'Ongeza'],
+  play: ['Écouter', 'Play', 'Koyoka', 'Sikiliza'],
   camera_unavailable: ['Appareil photo indisponible', 'Camera unavailable', 'Camera ezali kosala te', 'Kamera haipatikani'],
   camera_unavailable_sub: ['Il est peut-être utilisé par une autre application. Vous pouvez choisir une photo dans la galerie.', 'Another app may be using it. You can pick a photo from your gallery instead.', 'Mbele application mosusu ezali kosalela yango. Okoki kopona foto na galerie.', 'Huenda programu nyingine inaitumia. Unaweza kuchagua picha kwenye matunzio.'],
   scan_unavailable_sub: ['Il est peut-être utilisé par une autre application. Fermez-la puis réessayez.', 'Another app may be using it. Close that app and try again.', 'Mbele application mosusu ezali kosalela yango. Kanga yango mpe meka lisusu.', 'Huenda programu nyingine inaitumia. Ifunge kisha ujaribu tena.'],

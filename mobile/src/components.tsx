@@ -67,11 +67,12 @@ export function SearchBar({ placeholder, hints, onPress, value, onChangeText, on
   placeholder: string; hints?: string[]; onPress?: () => void; value?: string; onChangeText?: (v: string) => void; onSubmit?: () => void;
   onCamera?: () => void; onMic?: () => void; listening?: boolean; autoFocus?: boolean; button?: boolean; buttonLabel?: string; style?: StyleProp<ViewStyle>;
 }) {
+  const { t } = useApp();
   const readOnly = !!onPress;
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', height: 44, backgroundColor: C.white, borderRadius: R.pill, paddingLeft: 12, paddingRight: button ? 4 : 10, gap: 8, borderWidth: 1.5, borderColor: C.brand }, style]}>
       {onCamera ? (
-        <Pressable onPress={onCamera} hitSlop={8} accessibilityRole="button" accessibilityLabel="photo">
+        <Pressable onPress={onCamera} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('photo_search')}>
           <Ionicons name="camera-outline" size={22} color={C.text} />
         </Pressable>
       ) : <Ionicons name="search" size={19} color={C.muted} />}
@@ -85,7 +86,7 @@ export function SearchBar({ placeholder, hints, onPress, value, onChangeText, on
           style={{ flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 }} />
       )}
       {onMic && (
-        <Pressable onPress={onMic} hitSlop={8} accessibilityRole="button" accessibilityLabel="micro">
+        <Pressable onPress={onMic} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('voice_search')}>
           <Ionicons name={listening ? 'stop-circle' : 'mic-outline'} size={22} color={listening ? C.brand : C.text} />
         </Pressable>
       )}
@@ -173,18 +174,19 @@ export function Checkbox({ value, onChange, size = 22, label }: { value: boolean
 
 // Quantité : boutons − / + et saisie libre, jamais sous le minimum
 export function Stepper({ value, min = 1, max = 10_000_000, onChange, small }: { value: number; min?: number; max?: number; onChange: (v: number) => void; small?: boolean }) {
+  const { t } = useApp();
   const [txt, setTxt] = useState(String(value));
   useEffect(() => setTxt(String(value)), [value]);
   const set = (n: number) => { const v = Math.max(min, Math.min(max, Math.floor(n) || min)); setTxt(String(v)); if (v !== value) { tap(); onChange(v); } };
   const h = small ? 30 : 36;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.line, borderRadius: R.sm, height: h, backgroundColor: C.white }}>
-      <Pressable onPress={() => set(value - 1)} disabled={value <= min} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center', opacity: value <= min ? 0.35 : 1 }} accessibilityLabel="moins">
+      <Pressable onPress={() => set(value - 1)} disabled={value <= min} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center', opacity: value <= min ? 0.35 : 1 }} accessibilityLabel={t('decrease')}>
         <Ionicons name="remove" size={18} color={C.ink} />
       </Pressable>
       <TextInput value={txt} onChangeText={(v) => setTxt(v.replace(/[^0-9]/g, ''))} onEndEditing={() => set(Number(txt))} keyboardType="number-pad"
         style={{ minWidth: 44, textAlign: 'center', fontWeight: '700', fontSize: 15, color: C.ink, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line, height: '100%', paddingVertical: 0 }} />
-      <Pressable onPress={() => set(value + 1)} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="plus">
+      <Pressable onPress={() => set(value + 1)} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('increase')}>
         <Ionicons name="add" size={18} color={C.ink} />
       </Pressable>
     </View>

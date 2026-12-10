@@ -161,10 +161,10 @@ export default function PhotoSearch() {
               <Ionicons name="close" size={26} color={C.white} />
             </Pressable>
             <View style={{ flex: 1 }} />
-            <Pressable onPress={() => setFlash(flash === 'off' ? 'on' : 'off')} hitSlop={8} accessibilityLabel="flash" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+            <Pressable onPress={() => setFlash(flash === 'off' ? 'on' : 'off')} hitSlop={8} accessibilityLabel={t('flash')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
               <Ionicons name={flash === 'on' ? 'flash' : 'flash-off'} size={21} color={C.white} />
             </Pressable>
-            <Pressable onPress={() => setFacing(facing === 'back' ? 'front' : 'back')} hitSlop={8} accessibilityLabel="caméra" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => setFacing(facing === 'back' ? 'front' : 'back')} hitSlop={8} accessibilityLabel={t('switch_camera')} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="camera-reverse-outline" size={22} color={C.white} />
             </Pressable>
           </View>

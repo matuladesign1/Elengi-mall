@@ -111,7 +111,7 @@ export default function Search() {
   const head = (
     <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingBottom: submitted ? 0 : 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel="retour" style={{ padding: 4 }}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ padding: 4 }}>
           <Ionicons name="chevron-back" size={26} color={C.ink} />
         </Pressable>
         <SearchBar style={{ flex: 1 }} placeholder={params.label && !text ? params.label : t('search_ph')} value={text} onChangeText={setText} onSubmit={() => run(text)}

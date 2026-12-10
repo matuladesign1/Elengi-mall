@@ -285,7 +285,7 @@ export default function Chat() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: '#F1EDEF' }}>
       {/* En-tête */}
       <View style={{ backgroundColor: C.white, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} hitSlop={10} style={{ padding: 4 }} accessibilityLabel="retour">
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} hitSlop={10} style={{ padding: 4 }} accessibilityLabel={t('back')}>
           <Ionicons name="chevron-back" size={26} color={C.ink} />
         </Pressable>
         <Pressable onPress={() => buyer && router.push(`/store/${store.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -299,7 +299,7 @@ export default function Chat() {
         </Pressable>
         {buyer && <Pressable onPress={() => router.push(`/store/${store.id}`)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('store_btn')}><Ionicons name="storefront-outline" size={23} color={C.ink} /></Pressable>}
         {callsOn && <Pressable onPress={() => call('voice')} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('call_voice')}><Ionicons name="call-outline" size={22} color={C.ink} /></Pressable>}
-        <Pressable onPress={() => setMore(true)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel="menu"><Ionicons name="ellipsis-horizontal" size={23} color={C.ink} /></Pressable>
+        <Pressable onPress={() => setMore(true)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('more_options')}><Ionicons name="ellipsis-horizontal" size={23} color={C.ink} /></Pressable>
       </View>
 
       <FlatList inverted data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12 }} keyboardShouldPersistTaps="handled"
