@@ -15,6 +15,8 @@ const NAV = [
   ['/admin/paiements', 'Paiements', 'payments.read'],
   ['/admin/litiges', 'Litiges', 'disputes.manage'],
   ['/admin/messages', 'Messages signalés', 'messages.moderate'],
+  ['/admin/assistance', 'Assistance', 'support.manage'],
+  ['/admin/retours', 'Avis sur l’application', 'support.manage'],
   ['/admin/utilisateurs', 'Utilisateurs et rôles', 'users.read'],
   ['/admin/journal', 'Journal d’audit', 'audit.read'],
   ['/admin/parametres', 'Paramètres', 'settings.manage'],

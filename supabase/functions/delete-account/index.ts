@@ -22,10 +22,17 @@ Deno.serve(async (req) => {
   if (body.confirm !== 'DELETE') return json({ error: 'confirmation_required' }, 400);
 
   await admin.from('profiles').update({ full_name: null, avatar_path: null, city: null, company_name: null, status: 'deleted' }).eq('id', me.id);
-  await admin.from('user_private').update({ email: null, phone: null }).eq('user_id', me.id);
-  for (const table of ['addresses', 'cart_items', 'favorites', 'store_follows', 'search_history', 'push_tokens']) {
+  await admin.from('user_private').update({
+    email: null, phone: null, company_role: null, company_address: null, tax_info: {},
+    sourcing_frequency: null, sourcing_budget: null, notification_prefs: {},
+  }).eq('user_id', me.id);
+  for (const table of ['addresses', 'cart_items', 'favorites', 'store_follows', 'search_history', 'push_tokens', 'conversation_tags', 'ai_usage']) {
     await admin.from(table).delete().eq('user_id', me.id);
   }
+  await admin.from('product_views').delete().eq('viewer', me.id);
+  // Coupons réclamés mais jamais utilisés ; ceux d'une commande restent attachés à la pièce comptable.
+  await admin.from('coupon_claims').delete().eq('user_id', me.id).is('order_id', null);
+  await admin.from('app_feedback').update({ user_id: null }).eq('user_id', me.id);
   await admin.from('stores').update({ status: 'suspended', status_note: 'Compte du propriétaire supprimé' }).eq('owner_id', me.id);
   const { data: files } = await admin.storage.from('avatars').list(me.id);
   if (files?.length) await admin.storage.from('avatars').remove(files.map((f) => `${me.id}/${f.name}`));

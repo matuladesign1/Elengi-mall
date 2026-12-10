@@ -58,3 +58,23 @@ export const PROTECTION_ITEMS = {
 export const LANGS = { fr: 'Français', en: 'Anglais', ln: 'Lingala', sw: 'Swahili' };
 export const EVENTS = { accept: 'Devis accepté', decline: 'Devis refusé', change: 'Modification demandée' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+// ---------- Messagerie, coupons, suivi des colis, assistance ----------
+export const TIMEZONES = {
+  'Africa/Kinshasa': 'Kinshasa (UTC+1)', 'Africa/Lubumbashi': 'Lubumbashi, Goma (UTC+2)', 'Africa/Brazzaville': 'Brazzaville (UTC+1)',
+  'Africa/Luanda': 'Luanda (UTC+1)', 'Africa/Kigali': 'Kigali (UTC+2)', 'Africa/Bujumbura': 'Bujumbura (UTC+2)', 'Africa/Lusaka': 'Lusaka (UTC+2)',
+  'Africa/Kampala': 'Kampala (UTC+3)', 'Africa/Nairobi': 'Nairobi (UTC+3)', 'Africa/Dar_es_Salaam': 'Dar es Salaam (UTC+3)',
+  'Africa/Johannesburg': 'Johannesburg (UTC+2)', 'Africa/Lagos': 'Lagos (UTC+1)', 'Africa/Douala': 'Douala (UTC+1)',
+  'Africa/Abidjan': 'Abidjan (UTC+0)', 'Africa/Dakar': 'Dakar (UTC+0)', 'Africa/Casablanca': 'Casablanca', 'Africa/Cairo': 'Le Caire',
+  'Europe/Paris': 'Paris', 'Europe/Brussels': 'Bruxelles', 'Asia/Dubai': 'Dubaï (UTC+4)', 'Asia/Shanghai': 'Chine (UTC+8)',
+  'Asia/Kolkata': 'Inde (UTC+5:30)', 'Europe/Istanbul': 'Istanbul (UTC+3)', 'America/Toronto': 'Toronto, Montréal', 'America/New_York': 'New York',
+};
+export const SHIP_STEPS = {
+  ready: 'Colis prêt', picked_up: 'Remis au transporteur', in_transit: 'En route', out_for_delivery: 'En cours de livraison',
+  delayed: 'Retard', returned: 'Retourné au vendeur', lost: 'Colis perdu', delivered: 'Livré', pending: 'En attente',
+};
+export const TICKET = { open: 'Nouveau message', pending: 'Réponse envoyée', closed: 'Clôturé' };
+export const AI_ACTIONS = {
+  translate: 'Traduction des messages', translate_text: 'Traduction en direct (saisie)', transcribe: 'Transcription des vocaux',
+  image_search: 'Recherche par photo', image_ask: 'Questions sur une photo', sourcing: 'Mode IA (recherche de produits)', assistant: 'Assistant des boutiques',
+};

@@ -1,20 +1,34 @@
 import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Back, Empty } from '@/components/ui';
-import { date, tr, pct, PAYMENT_METHODS, PROTECTION_ITEMS, LANGS } from '@/lib/format';
-import { addRate, saveSetting, toggleCountry, savePaymentMethods, saveProtection, saveSupportEmail } from '@/app/actions';
+import { date, tr, pct, PAYMENT_METHODS, PROTECTION_ITEMS, LANGS, AI_ACTIONS } from '@/lib/format';
+import { aiStatus } from '@/lib/ai';
+import { addRate, saveSetting, toggleCountry, savePaymentMethods, saveProtection, saveSupportEmail, saveBankDetails } from '@/app/actions';
+
+const BANK = [
+  ['beneficiary', 'Bénéficiaire (titulaire du compte)', 'Nom exact du titulaire'], ['bank', 'Banque', 'Ex. : Rawbank, Equity BCDC'],
+  ['account', 'Numéro de compte', ''], ['iban', 'IBAN', 'Si la banque en fournit un'], ['swift', 'Code SWIFT / BIC', 'Pour les virements internationaux'],
+  ['branch', 'Agence', 'Ville ou agence'], ['currency', 'Devise du compte', 'Ex. : USD'],
+];
+const SERVICES_AI = [['translate', 'Traduction des messages'], ['transcribe', 'Transcription des vocaux'], ['vision', 'Recherche et questions par photo'], ['sourcing', 'Mode IA'], ['assistant', 'Assistant des boutiques']];
 
 export const metadata = { title: 'Paramètres' };
 const here = '/admin/parametres';
 
 export default async function Settings({ searchParams }) {
   const s = await staffPage('settings.manage');
-  const [{ data: rates }, { data: settings }, { data: currencies }, { data: countries }] = await Promise.all([
+  const day1 = new Date(Date.now() - 86_400_000).toISOString(), day30 = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const actions = Object.keys(AI_ACTIONS);
+  const [{ data: rates }, { data: settings }, { data: currencies }, { data: countries }, ai, ...usage] = await Promise.all([
     s.supabase.from('latest_exchange_rates').select('*').order('base'),
     s.supabase.from('platform_settings').select('*'),
     s.supabase.from('currencies').select('code, name').eq('enabled', true).order('code'),
     s.supabase.from('countries').select('code, name, currency, enabled').order('code'),
+    aiStatus(s.supabase),
+    ...actions.flatMap((a) => [day1, day30].map((since) => s.supabase.from('ai_usage').select('id', { count: 'exact', head: true }).eq('action', a).gte('created_at', since))),
   ]);
   const setting = Object.fromEntries((settings ?? []).map((x) => [x.key, x.value]));
+  const bank = setting.bank_transfer_details && typeof setting.bank_transfer_details === 'object' ? setting.bank_transfer_details : {};
+  const used = Object.fromEntries(actions.map((a, i) => [a, [usage[i * 2]?.count ?? 0, usage[i * 2 + 1]?.count ?? 0]]));
   return (
     <>
       <PageHead title="Paramètres" sub="Devises, commission et pays ouverts. Chaque modification est inscrite au journal d’audit." />
@@ -73,6 +87,33 @@ export default async function Settings({ searchParams }) {
             <label>E-mail du service client<input name="email" type="email" defaultValue={typeof setting.support_email === 'string' ? setting.support_email : ''} placeholder="support@…" /></label>
             <button className="btn ghost">Enregistrer</button>
           </form>
+        </section>
+      </div>
+      <div className="grid2">
+        <section className="card">
+          <h2>Virement bancaire</h2>
+          <p className="note">Ces coordonnées s’affichent aux acheteurs à l’étape du paiement, avec le numéro de commande à indiquer comme motif. Vérifiez chaque caractère avec la banque : une erreur enverrait l’argent des clients ailleurs. Tant qu’elles sont vides, l’application indique qu’elles seront affichées dès leur publication et que l’équipe peut les communiquer par l’assistance.</p>
+          <form action={saveBankDetails} className="stack">
+            <Back to={here} />
+            {BANK.map(([k, label, ph]) => (
+              <label key={k}>{label}<input name={k} defaultValue={bank[k] ?? ''} placeholder={ph} maxLength={k === 'iban' ? 40 : 120} autoComplete="off" /></label>
+            ))}
+            <div><button className="btn">Enregistrer les coordonnées</button></div>
+          </form>
+          <p className="muted" style={{ marginTop: 8 }}>Chaque virement reçu est ensuite confirmé à la main dans « Paiements » : l’application ne marque jamais une commande payée toute seule.</p>
+        </section>
+        <section className="card">
+          <h2>Intelligence artificielle</h2>
+          {ai === null ? <p className="note">Impossible de joindre le service d’IA pour le moment.</p> : (
+            <ul className="plain">
+              {SERVICES_AI.map(([k, l]) => <li key={k}><span className={`pill ${ai[k] ? 'good' : 'neutral'}`}>{ai[k] ? 'Actif' : 'Inactif'}</span> {l}</li>)}
+            </ul>
+          )}
+          <p className="muted">Pour activer : dans Supabase, Edge Functions → Secrets, ajoutez <code>ANTHROPIC_API_KEY</code> (traduction, photo, Mode IA, assistant). La transcription des vocaux demande en plus <code>TRANSCRIBE_API_KEY</code> (service compatible Whisper). Chaque compte a une limite d’utilisation par 24 heures.</p>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Fonction</th><th className="num">24 h</th><th className="num">30 jours</th></tr></thead>
+            <tbody>{actions.map((a) => <tr key={a}><td>{AI_ACTIONS[a]}</td><td className="num">{used[a][0]}</td><td className="num">{used[a][1]}</td></tr>)}</tbody>
+          </table></div>
         </section>
       </div>
       <section className="card">

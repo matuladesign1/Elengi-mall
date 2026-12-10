@@ -11,9 +11,10 @@ export default async function Dashboard({ searchParams }) {
   }
   const { data: st, error } = await s.supabase.rpc('admin_dashboard_stats');
   if (error) return <><PageHead title="Tableau de bord" /><p className="flash err">{error.message}</p></>;
-  const [{ count: certs }, { count: productReports }] = await Promise.all([
+  const [{ count: certs }, { count: productReports }, { count: tickets }] = await Promise.all([
     s.supabase.from('certifications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     s.supabase.from('product_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    s.can('support.manage') ? s.supabase.from('support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'open') : { count: 0 },
   ]);
   const queue = [
     [st.kyc_pending, 'documents KYC à examiner', '/admin/boutiques?statut=pending'],
@@ -25,6 +26,7 @@ export default async function Dashboard({ searchParams }) {
     [st.flagged_7d, 'messages filtrés automatiquement (7 jours)', '/admin/messages'],
     [st.reports_open, 'signalements d’utilisateurs', '/admin/messages?statut=signalements'],
     [st.disputes_open, 'litiges ouverts', '/admin/litiges'],
+    ...(s.can('support.manage') ? [[tickets ?? 0, 'demandes d’assistance sans réponse', '/admin/assistance']] : []),
     [st.orders?.pending_payment ?? 0, 'commandes en attente de paiement', '/admin/paiements'],
   ];
   const gmv = Object.entries(st.gmv ?? {});

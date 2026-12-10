@@ -25,6 +25,7 @@ export default async function SellerLayout({ children }) {
           <NavLink href="/vendeur/produits">Produits</NavLink>
           <NavLink href="/vendeur/demandes">Demandes et devis</NavLink>
           <NavLink href="/vendeur/commandes">Commandes</NavLink>
+          <NavLink href="/vendeur/coupons">Coupons</NavLink>
           <NavLink href="/vendeur/vitrine">Vitrine de la boutique</NavLink>
           <NavLink href="/vendeur/certifications">Certifications</NavLink>
           <NavLink href="/vendeur/avis">Avis clients</NavLink>

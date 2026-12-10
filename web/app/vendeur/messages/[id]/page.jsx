@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getSession } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back } from '@/components/ui';
-import { date, money, LANGS } from '@/lib/format';
+import { date, money, LANGS, UNITS } from '@/lib/format';
 import ChatThread from '@/components/ChatThread';
 import { createQuote } from '@/app/actions';
 
@@ -12,11 +12,11 @@ export default async function Thread({ params, searchParams }) {
   const s = await getSession();
   const { id } = await params;
   const here = `/vendeur/messages/${id}`;
-  const { data: c } = await s.supabase.from('conversations').select('id, buyer_id, store_id, created_at, stores(name), products(id, title)').eq('id', id).maybeSingle();
+  const { data: c } = await s.supabase.from('conversations').select('id, buyer_id, store_id, created_at, stores(name, lang), products(id, title)').eq('id', id).maybeSingle();
   if (!c) notFound();
   const [{ data: buyer }, { data: rfqs }, { data: quotes }, { data: mine }] = await Promise.all([
     s.supabase.from('profiles').select('full_name, country_code, lang, account_type, company_name, created_at').eq('id', c.buyer_id).maybeSingle(),
-    s.supabase.from('rfqs').select('id, number, quantity, destination, status, created_at, products(title)').eq('conversation_id', id).order('created_at', { ascending: false }),
+    s.supabase.from('rfqs').select('id, number, title, quantity, unit, destination, status, created_at, products(title)').eq('conversation_id', id).order('created_at', { ascending: false }),
     s.supabase.from('quotes').select('id, number, status, total, currency').eq('conversation_id', id).order('created_at', { ascending: false }),
     s.supabase.from('profiles').select('lang').eq('id', s.user.id).maybeSingle(),
   ]);
@@ -25,7 +25,7 @@ export default async function Thread({ params, searchParams }) {
       <PageHead title={buyer?.full_name || 'Acheteur'} sub={<a href="/vendeur/messages">← Toutes les conversations</a>} />
       <Flash searchParams={searchParams} />
       <div className="chat-layout">
-        <ChatThread conversationId={id} me={s.user.id} buyerId={c.buyer_id} lang={mine?.lang ?? 'fr'} />
+        <ChatThread conversationId={id} me={s.user.id} buyerId={c.buyer_id} lang={c.stores?.lang ?? mine?.lang ?? 'fr'} />
         <aside className="chat-side">
           <section className="card">
             <h2>Acheteur</h2>
@@ -43,7 +43,7 @@ export default async function Thread({ params, searchParams }) {
             {!rfqs?.length ? <p className="muted">Aucune demande dans cette conversation.</p> : rfqs.map((r) => (
               <div key={r.id} className="side-item">
                 <div><b>{r.number}</b> <Status value={r.status} /></div>
-                <div className="muted">{r.products?.title ?? 'Demande à la boutique'} · {r.quantity} · {r.destination}</div>
+                <div className="muted">{r.title || r.products?.title || 'Demande à la boutique'} · {r.quantity}{r.unit ? ` ${UNITS[r.unit] ?? r.unit}` : ''} · {r.destination}</div>
                 {r.status === 'open' && (
                   <form action={createQuote}><input type="hidden" name="rfq_id" value={r.id} /><Back to={here} /><button className="btn small">Préparer un devis</button></form>
                 )}

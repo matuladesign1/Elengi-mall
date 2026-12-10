@@ -20,7 +20,8 @@ function LoginForm() {
     if (mode === 'in') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) { setMsg({ err: error.message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : error.message }); setBusy(false); return; }
-      router.replace(params.get('suite') || '/');
+      const suite = params.get('suite') ?? '';
+      router.replace(suite.startsWith('/') && !suite.startsWith('//') && !suite.startsWith('/\\') ? suite : '/');
       router.refresh();
     } else {
       const { error } = await supabase.auth.signUp({
@@ -36,8 +37,17 @@ function LoginForm() {
     <main className="auth">
       <section className="auth-card">
         <p className="lockup"><img src="/icon.png" alt="" width="40" height="40" /><span>Elengi Mall</span></p>
-        <h1>{mode === 'in' ? 'Connexion à l’espace professionnel' : 'Créer un compte professionnel'}</h1>
-        <p className="sub">Équipe ELENGI et vendeurs. Les acheteurs utilisent l’application mobile.</p>
+        {params.get('suite') === '/suppression-compte' ? (
+          <>
+            <h1>Connexion</h1>
+            <p className="sub">Connectez-vous avec l’adresse e-mail et le mot de passe du compte Elengi Mall à supprimer.</p>
+          </>
+        ) : (
+          <>
+            <h1>{mode === 'in' ? 'Connexion à l’espace professionnel' : 'Créer un compte professionnel'}</h1>
+            <p className="sub">Équipe ELENGI et vendeurs. Les acheteurs utilisent l’application mobile.</p>
+          </>
+        )}
         <form onSubmit={submit} className="stack">
           {mode === 'up' && <label>Nom complet<input name="name" required autoComplete="name" /></label>}
           <label>Adresse e-mail<input name="email" type="email" required autoComplete="email" /></label>

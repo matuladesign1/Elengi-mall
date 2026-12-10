@@ -155,14 +155,16 @@ export default function ChatThread({ conversationId, me, buyerId, lang = 'fr' })
               </Fragment>
             );
           }
-          const ours = m.sender_id && m.sender_id !== buyerId;
+          // Réponse de l'assistant IA : écrite au nom de la boutique (sans auteur), donc de votre côté
+          const ours = m.ai_generated || (m.sender_id && m.sender_id !== buyerId);
           const tr = m.translations?.[lang];
           const source = m.body || m.translations?.transcript;
           const showTr = tr && !orig[m.id];
           return (
             <Fragment key={m.id}>
               {sep && <div className="chat-day">{d}</div>}
-              <div className={`bubble ${ours ? 'ours' : 'theirs'}`}>
+              <div className={`bubble ${ours ? 'ours' : 'theirs'}${m.ai_generated ? ' ai' : ''}`}>
+                {m.ai_generated && <p className="bubble-ai">✦ Assistant IA · réponse automatique</p>}
                 {m.kind === 'text' && <p>{showTr ? tr : m.body}</p>}
                 {m.kind === 'rfq' && <><p className="bubble-title">Demande de devis</p>{m.body && <p>{showTr ? tr : m.body}</p>}<a href="/vendeur/demandes">Voir la demande</a></>}
                 {m.kind === 'quote' && <><p className="bubble-title">Devis {m.body}</p><a href={`/vendeur/devis/${m.quote_id}`}>Ouvrir le devis</a></>}

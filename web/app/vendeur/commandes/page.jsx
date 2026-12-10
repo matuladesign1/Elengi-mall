@@ -1,8 +1,38 @@
 import { redirect } from 'next/navigation';
 import { getSession, myStore } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
-import { money, date } from '@/lib/format';
-import { sellerOrderStatus } from '@/app/actions';
+import { money, date, SHIP_STEPS } from '@/lib/format';
+import { sellerOrderStatus, addShipmentEvent } from '@/app/actions';
+
+// Étapes que le vendeur peut ajouter ; la livraison est confirmée par l'acheteur dans l'application (elle libère le paiement)
+const SELLER_STEPS = ['ready', 'picked_up', 'in_transit', 'out_for_delivery', 'delayed', 'returned', 'lost'];
+
+function Tracking({ o }) {
+  const events = [...(o.shipments?.shipment_events ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return (
+    <details className="tracking">
+      <summary>Suivi du colis{events.length ? ` (${events.length})` : ''}</summary>
+      {events.length > 0 && (
+        <ol className="timeline">
+          {events.slice(0, 8).map((e) => (
+            <li key={e.id}><b>{SHIP_STEPS[e.status] ?? e.status}</b>{e.location ? ` · ${e.location}` : ''}<div className="muted">{e.note ? `${e.note} · ` : ''}{date(e.created_at)}</div></li>
+          ))}
+        </ol>
+      )}
+      {['preparing', 'shipped'].includes(o.status) && (
+        <form action={addShipmentEvent} className="stack" style={{ gap: 6, marginTop: 8 }}>
+          <input type="hidden" name="order_id" value={o.id} /><Back to={here} />
+          <select name="status" defaultValue={o.status === 'preparing' ? 'ready' : 'in_transit'} aria-label="Étape">
+            {SELLER_STEPS.map((k) => <option key={k} value={k}>{SHIP_STEPS[k]}</option>)}
+          </select>
+          <input name="location" placeholder="Lieu (ex. : Matadi, port)" maxLength={120} aria-label="Lieu" />
+          <input name="note" placeholder="Précision pour l’acheteur" maxLength={300} aria-label="Précision" />
+          <button className="btn small ghost">Ajouter l’étape</button>
+        </form>
+      )}
+    </details>
+  );
+}
 
 export const metadata = { title: 'Commandes' };
 const here = '/vendeur/commandes';
@@ -11,7 +41,7 @@ export default async function SellerOrders({ searchParams }) {
   const s = await getSession();
   const b = await myStore(s);
   if (!b) redirect('/vendeur');
-  const { data: orders } = await s.supabase.from('orders').select('id, number, total, currency, commission_amount, status, created_at, paid_at, order_items(description, quantity), shipments(carrier, tracking_number)')
+  const { data: orders } = await s.supabase.from('orders').select('id, number, total, currency, commission_amount, status, created_at, paid_at, order_items(description, quantity), shipments(carrier, tracking_number, status, shipment_events(id, status, note, location, created_at))')
     .eq('store_id', b.id).order('created_at', { ascending: false }).limit(100);
   return (
     <>
@@ -43,6 +73,7 @@ export default async function SellerOrders({ searchParams }) {
                   <form action={sellerOrderStatus} className="inline"><input type="hidden" name="id" value={o.id} /><Back to={here} />
                     <button className="btn small danger" name="status" value="cancelled">Annuler</button></form>
                 )}
+                {['preparing', 'shipped', 'delivered', 'completed'].includes(o.status) && <Tracking o={o} />}
               </td>
             </tr>
           ))}</tbody>

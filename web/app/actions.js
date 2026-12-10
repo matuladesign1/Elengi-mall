@@ -466,3 +466,91 @@ export async function saveSupportEmail(fd) {
     must(await db.from('platform_settings').upsert({ key: 'support_email', value: email ?? '', updated_by: user.id, updated_at: new Date().toISOString() }));
   }, 'Contact du service client enregistré.');
 }
+
+// ===================== Messagerie de la boutique : assistant IA, langue, fuseau horaire =====================
+export async function saveAssistant(fd) {
+  return run(fd, async (db) => {
+    const lang = s(fd, 'lang') || 'fr', timezone = s(fd, 'timezone');
+    if (timezone && !/^[A-Za-z]+(\/[A-Za-z0-9_+-]+){1,2}$/.test(timezone)) throw new Error('Fuseau horaire invalide.');
+    changed(await db.from('stores').update({ ai_assistant: fd.get('ai_assistant') === 'on', lang, timezone }).eq('id', s(fd, 'store_id')).select('id'));
+  }, 'Réglages de la messagerie enregistrés.');
+}
+
+// ===================== Coupons de la boutique =====================
+const kinDate = (d, end) => (d ? `${d}T${end ? '23:59:59' : '00:00:00'}+01:00` : null); // jour entier, heure de Kinshasa
+export async function createCoupon(fd) {
+  return run(fd, async (db) => {
+    const code = (s(fd, 'code') || '').toUpperCase().replace(/\s+/g, '-');
+    if (!/^[A-Z0-9-]{4,32}$/.test(code)) throw new Error('Code : 4 à 32 caractères, lettres sans accent, chiffres ou tirets (ex. : BIENVENUE-10).');
+    const type = s(fd, 'discount_type') === 'amount' ? 'amount' : 'percent';
+    const value = n(fd, 'value');
+    if (!value || value <= 0) throw new Error('Indiquez la valeur de la réduction.');
+    if (type === 'percent' && value > 90) throw new Error('Une réduction en pourcentage ne peut pas dépasser 90 %.');
+    const min = n(fd, 'min_order') ?? 0;
+    if (min < 0) throw new Error('La commande minimale ne peut pas être négative.');
+    const currency = s(fd, 'currency');
+    if ((type === 'amount' || min > 0) && !currency) throw new Error('Choisissez la devise du montant.');
+    const starts = kinDate(s(fd, 'starts_on'), false) ?? new Date().toISOString(), ends = kinDate(s(fd, 'ends_on'), true);
+    if (ends && new Date(ends) <= new Date(starts)) throw new Error('La date de fin doit suivre la date de début.');
+    const limit = n(fd, 'usage_limit'), perUser = n(fd, 'per_user_limit') ?? 1;
+    if (limit != null && (limit < 1 || !Number.isInteger(limit))) throw new Error('Le nombre total d’utilisations doit être un entier positif.');
+    if (perUser < 1 || perUser > 100 || !Number.isInteger(perUser)) throw new Error('Utilisations par acheteur : de 1 à 100.');
+    must(await db.from('coupons').insert({
+      store_id: s(fd, 'store_id'), code, title: s(fd, 'title'), discount_type: type, value, min_order: min, currency,
+      starts_at: starts, ends_at: ends, usage_limit: limit, per_user_limit: perUser, is_public: fd.get('is_public') === 'on', is_active: true,
+    }));
+  }, 'Coupon créé. Les acheteurs le récupèrent sur vos fiches produit et dans leur panier.');
+}
+export async function setCouponActive(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('coupons').update({ is_active: s(fd, 'active') === 'true' }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Coupon mis à jour.');
+}
+
+// ===================== Suivi des colis =====================
+const SHIP_STEPS = ['ready', 'picked_up', 'in_transit', 'out_for_delivery', 'delayed', 'returned', 'lost'];
+export async function addShipmentEvent(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const status = s(fd, 'status');
+    if (!SHIP_STEPS.includes(status)) throw new Error('Choisissez l’étape du colis.');
+    const order = s(fd, 'order_id');
+    let ship = must(await db.from('shipments').select('id').eq('order_id', order).maybeSingle());
+    if (!ship) ship = must(await db.from('shipments').insert({ order_id: order, status }).select('id').single());
+    must(await db.from('shipment_events').insert({ shipment_id: ship.id, status, location: s(fd, 'location'), note: s(fd, 'note'), created_by: user.id }));
+  }, 'Étape ajoutée : l’acheteur la voit dans le suivi de sa commande et reçoit une notification.');
+}
+
+// ===================== Console : virement bancaire, assistance =====================
+const BANK_FIELDS = ['beneficiary', 'bank', 'account', 'iban', 'swift', 'branch', 'currency'];
+export async function saveBankDetails(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const v = Object.fromEntries(BANK_FIELDS.map((k) => [k, s(fd, k)]).filter(([, x]) => x));
+    const empty = Object.keys(v).length === 0;
+    if (!empty && (!v.beneficiary || !v.bank || !(v.account || v.iban))) {
+      throw new Error('Indiquez au minimum le bénéficiaire, la banque et le numéro de compte ou l’IBAN.');
+    }
+    if (v.swift && !/^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(v.swift.toUpperCase().replace(/\s/g, ''))) throw new Error('Code SWIFT/BIC : 8 ou 11 caractères.');
+    if (v.swift) v.swift = v.swift.toUpperCase().replace(/\s/g, '');
+    // false = pas de coordonnées : l'application l'indique à l'acheteur au lieu d'afficher un virement incomplet
+    must(await db.from('platform_settings').upsert({ key: 'bank_transfer_details', value: empty ? false : v, updated_by: user.id, updated_at: new Date().toISOString() }));
+    return { ok: empty ? 'Coordonnées retirées : l’application n’affiche plus de virement.' : 'Coordonnées bancaires enregistrées : elles s’affichent aux acheteurs à l’étape du paiement.' };
+  });
+}
+export async function replySupport(fd) {
+  return run(fd, async (db) => {
+    const user = await me(db);
+    const body = s(fd, 'body');
+    if (!body) throw new Error('Écrivez votre réponse.');
+    must(await db.from('support_messages').insert({ ticket_id: s(fd, 'ticket_id'), sender_id: user.id, body: body.slice(0, 4000) }));
+    await db.from('support_tickets').update({ assigned_to: user.id }).eq('id', s(fd, 'ticket_id')).is('assigned_to', null);
+  }, 'Réponse envoyée : la personne la reçoit dans l’application.');
+}
+export async function setTicketStatus(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    if (!['open', 'pending', 'closed'].includes(status)) throw new Error('Statut inconnu.');
+    changed(await db.from('support_tickets').update({ status, updated_at: new Date().toISOString() }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Ticket mis à jour.');
+}
