@@ -8,7 +8,7 @@
 //   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
 //   status          prestataires configurés, pour l'affichage dans l'application
 // Prestataires (secrets Supabase), essayés dans cet ordre, le suivant prenant le relais si l'un ne répond pas :
-//   OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GEMINI_API_KEY (+ GEMINI_MODEL).
+//   OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL).
 //   AI_PROVIDER_ORDER (facultatif, ex. « anthropic,openai,gemini ») change l'ordre.
 // Traduction : GOOGLE_TRANSLATE_API_KEY (facultatif), sinon le premier prestataire ci-dessus.
 // Messages vocaux : TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper), sinon OPENAI_API_KEY.
@@ -396,13 +396,16 @@ async function assistant(ctx: Ctx, convId: string) {
 // ---------------------------------------------------------------- Prestataires
 // Le contenu est écrit une seule fois (texte et photos au format Anthropic) puis adapté à chaque prestataire.
 type Provider = 'openai' | 'anthropic' | 'gemini';
-const KEYS: Record<Provider, string> = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY' };
+const geminiKey = () => env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY');
+const KEY: Record<Provider, () => string> = {
+  openai: () => env('OPENAI_API_KEY'), anthropic: () => env('ANTHROPIC_API_KEY'), gemini: geminiKey,
+};
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 
 function providers(): Provider[] {
   const wanted = (env('AI_PROVIDER_ORDER') || 'openai,anthropic,gemini').split(',').map((x) => x.trim().toLowerCase());
-  const order = [...wanted, 'openai', 'anthropic', 'gemini'].filter((x, i, a) => x in KEYS && a.indexOf(x) === i) as Provider[];
-  return order.filter((p) => !!env(KEYS[p]));
+  const order = [...wanted, 'openai', 'anthropic', 'gemini'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
+  return order.filter((p) => !!KEY[p]());
 }
 
 // Délai maximal par appel, pour passer au prestataire suivant au lieu de bloquer l'application
@@ -439,7 +442,7 @@ async function callGemini(content: Part[], system: string, maxTokens: number) {
   const model = env('GEMINI_MODEL') || 'gemini-2.5-flash';
   const parts = content.map((c) => c.type === 'image' && c.source
     ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text ?? '' });
-  const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': env('GEMINI_API_KEY') }, {
+  const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': geminiKey() }, {
     system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
     generationConfig: { maxOutputTokens: Math.max(maxTokens, 1024) },
   });
