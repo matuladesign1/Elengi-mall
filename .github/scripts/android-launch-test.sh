@@ -63,7 +63,7 @@ fi
 # Appuis réels : onglets, puces, rail des catégories (lent puis rapide), défilement, pages du compte
 echo "--- Appuis sur l'écran :" | tee -a "$OUT/resume.txt"
 if ! python3 .github/scripts/android-touch.py "$OUT"; then
-  echo "ÉCHEC : l'application s'est fermée pendant les appuis (voir le rapport ci-dessus)" | tee -a "$OUT/resume.txt"
+  echo "ÉCHEC pendant les appuis sur l'écran (cause détaillée ci-dessus)" | tee -a "$OUT/resume.txt"
   adb logcat -d > "$OUT/journal.txt"
   exit 1
 fi

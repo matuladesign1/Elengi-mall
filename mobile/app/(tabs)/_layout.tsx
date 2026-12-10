@@ -33,7 +33,9 @@ function TabItem({ focused, icon, label, badge, onPress }: { focused: boolean; i
   );
 }
 
-function TabBar({ state, navigation }: any) {
+// Expo Router 58 donne à la barre { state, emitter, navigateToTab } (plus d'objet navigation) :
+// appeler navigation.emit fermait l'application au premier appui sur un onglet.
+function TabBar({ state, emitter, navigateToTab, navigation }: any) {
   const insets = useSafeAreaInsets();
   const { t, counts } = useApp();
   const badges: Record<string, number> = { messages: counts.messages, cart: counts.cart, account: counts.orders + counts.support };
@@ -43,8 +45,12 @@ function TabBar({ state, navigation }: any) {
         const focused = state.index === index;
         const meta = TABS[route.name] ?? { icon: 'ellipse', label: route.name };
         const onPress = () => {
-          const ev = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!focused && !ev.defaultPrevented) { tap(); navigation.navigate(route.name, route.params); }
+          const bus = emitter ?? navigation;
+          const ev = bus?.emit?.({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (focused || ev?.defaultPrevented) return;
+          tap();
+          if (typeof navigateToTab === 'function') navigateToTab(route.key);
+          else navigation?.navigate?.(route.name, route.params);
         };
         return <TabItem key={route.key} focused={focused} icon={meta.icon} label={t(meta.label)} badge={badges[route.name] ?? 0} onPress={onPress} />;
       })}
