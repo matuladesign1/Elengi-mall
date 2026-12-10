@@ -92,7 +92,7 @@ function Cell({ col, row, lang, names }) {
   }
   switch (type) {
     case 'status': return <span className={`pill ${opts.map?.[v]?.tone ?? 'neutral'}`}>{text}</span>;
-    case 'bool': case 'has': return <span className={`pill ${v ? 'good' : 'neutral'}`}>{v ? t.yes : t.no}</span>;
+    case 'bool': case 'has': return <span className={`pill ${v ? (opts.bad ? 'bad' : 'good') : 'neutral'}`}>{v ? t.yes : t.no}</span>;
     case 'code': return <span className="g-chip-code">{String(v)}</span>;
     case 'mono': return <code title={String(v)}>{String(v).length > 28 ? `${String(v).slice(0, 26)}…` : String(v)}</code>;
     case 'ago': return <span title={text}>{agoText(v, lang)}</span>;

@@ -11,17 +11,17 @@ export function niceMax(v) {
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
 }
 
-const compact = (v, locale) => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+const compact = (v, locale) => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: Math.abs(v) > 0 && Math.abs(v) < 10 ? 2 : 1 }).format(v);
 
 // Petite courbe d'évolution dans les cartes d'indicateurs
-export function Sparkline({ data = [], id, w = 112, h = 34, color = 'var(--c-primary)' }) {
+export function Sparkline({ data = [], id, w = 112, h = 34, color = 'var(--c-primary)', fluid = false }) {
   const vals = data.map((v) => Number(v) || 0);
   if (vals.length < 2) return null;
   const max = Math.max(...vals, 0);
   const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, max > 0 ? h - 3 - (v / max) * (h - 7) : h - 3]);
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" className="g-spark">
+    <svg viewBox={`0 0 ${w} ${h}`} width={fluid ? '100%' : w} height={h} preserveAspectRatio={fluid ? 'none' : undefined} aria-hidden="true" className="g-spark">
       <defs>
         <linearGradient id={`sp-${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={{ stopColor: color, stopOpacity: 0.32 }} />
@@ -29,7 +29,7 @@ export function Sparkline({ data = [], id, w = 112, h = 34, color = 'var(--c-pri
         </linearGradient>
       </defs>
       <path d={`${line} L${w} ${h} L0 ${h} Z`} style={{ fill: `url(#sp-${id})` }} />
-      <path d={line} style={{ fill: 'none', stroke: color, strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round' }} />
+      <path d={line} vectorEffect="non-scaling-stroke" style={{ fill: 'none', stroke: color, strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round' }} />
     </svg>
   );
 }
