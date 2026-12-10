@@ -7,8 +7,8 @@
 //   sourcing        Mode IA : besoin de l'acheteur → recherches dans le vrai catalogue → réponse qui ne cite que ces produits
 //   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
 //   status          prestataires configurés, pour l'affichage dans l'application
-// Prestataires (secrets Supabase), essayés dans cet ordre, le suivant prenant le relais si l'un ne répond pas :
-//   OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL).
+// Prestataires (secrets Supabase), essayés dans cet ordre (Gemini d'abord), le suivant prenant le relais si l'un ne répond pas :
+//   GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL), OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL).
 //   AI_PROVIDER_ORDER (facultatif, ex. « anthropic,openai,gemini ») change l'ordre.
 // Traduction : GOOGLE_TRANSLATE_API_KEY (facultatif), sinon le premier prestataire ci-dessus.
 // Messages vocaux : TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper), sinon OPENAI_API_KEY.
@@ -403,8 +403,8 @@ const KEY: Record<Provider, () => string> = {
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 
 function providers(): Provider[] {
-  const wanted = (env('AI_PROVIDER_ORDER') || 'openai,anthropic,gemini').split(',').map((x) => x.trim().toLowerCase());
-  const order = [...wanted, 'openai', 'anthropic', 'gemini'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
+  const wanted = (env('AI_PROVIDER_ORDER') || 'gemini,openai,anthropic').split(',').map((x) => x.trim().toLowerCase());
+  const order = [...wanted, 'gemini', 'openai', 'anthropic'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
   return order.filter((p) => !!KEY[p]());
 }
 
@@ -484,26 +484,33 @@ async function callAnthropic(content: Part[], system: string, maxTokens: number)
   return (d.content ?? []).filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('').trim();
 }
 
+// Réglages de réflexion essayés du plus rapide au plus lent ; celui que le modèle accepte est gardé en mémoire
+const THINK: (Record<string, unknown> | null)[] = [{ thinkingBudget: 0 }, { thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null];
+const thinkOk: Record<string, number> = {};
+const badArgument = (m: string) => /invalid argument|thinking|budget|level|http_400/i.test(m);
+
 async function callGemini(content: Part[], system: string, maxTokens: number) {
   const parts = content.map((c) => c.type === 'image' && c.source
     ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text ?? '' });
   return await withModel('gemini', env('GEMINI_MODEL'), 'gemini-flash-lite-latest', async (model) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    // Réflexion coupée pour répondre vite (réglage selon la génération du modèle) ; si refusé, appel normal
     // deno-lint-ignore no-explicit-any
     let d: any = null;
-    for (const thinkingConfig of [{ thinkingBudget: 0 }, { thinkingLevel: 'minimal' }, null]) {
+    for (let i = thinkOk[model] ?? 0; i < THINK.length; i++) {
+      const thinkingConfig = THINK[i];
       try {
         d = await post(url, { 'x-goog-api-key': geminiKey() }, {
           system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
           generationConfig: { maxOutputTokens: Math.max(maxTokens, 1024), ...(thinkingConfig ? { thinkingConfig } : {}) },
-        });
+        }, 15_000);
+        if (thinkOk[model] !== i) { thinkOk[model] = i; console.log(`[ai:gemini] ${model} thinking ${JSON.stringify(thinkingConfig)}`); }
         break;
       } catch (e) {
-        if (!thinkingConfig || !/thinking/i.test(e instanceof Error ? e.message : String(e))) throw e;
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!thinkingConfig || !badArgument(msg)) throw e;
       }
     }
-    return (d.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought)
+    return (d?.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought)
       .map((x: { text?: string }) => x.text ?? '').join('').trim();
   });
 }
@@ -517,7 +524,7 @@ const down: Partial<Record<Provider, number>> = {};
 const isDown = (p: Provider) => (down[p] ?? 0) > Date.now();
 const lasting = (m: string) => /credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
 
-// Premier prestataire disponible ; s'il ne répond pas en 6 secondes, le suivant est lancé en parallèle
+// Premier prestataire disponible ; s'il ne répond pas en 5 secondes, le suivant est lancé en parallèle
 // et la première bonne réponse est retenue. En cas d'erreur, le suivant prend le relais aussitôt.
 async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
   const all = providers();
@@ -532,7 +539,7 @@ async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 
       const p = queue[next++];
       running++; ctx.units++;
       clearTimeout(timer);
-      timer = setTimeout(launch, 6_000);
+      timer = setTimeout(launch, 5_000);
       CALL[p](content as Part[], system, maxTokens).then((out) => {
         running--;
         if (done) return;
