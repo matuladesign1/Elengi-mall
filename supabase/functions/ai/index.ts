@@ -420,15 +420,59 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   } finally { clearTimeout(timer); }
 }
 
+// Modèle choisi automatiquement quand celui par défaut n'est plus proposé par le prestataire (gardé en mémoire)
+const picked: Partial<Record<Provider, string>> = {};
+const modelGone = (m: string) => /no longer available|not found|does not exist|deprecated|not supported|model_not_found|http_404/i.test(m);
+const version = (n: string) => Number((n.match(/(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
+
+async function listModels(p: Provider): Promise<string[]> {
+  if (p === 'openai') {
+    const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}` } });
+    const d = await r.json().catch(() => ({}));
+    return (d.data ?? []).map((m: { id: string }) => String(m.id))
+      .filter((n: string) => /^gpt-\d/.test(n) && !/audio|realtime|search|transcribe|tts|image|codex|instruct|\d{4}-\d{2}-\d{2}/.test(n));
+  }
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': geminiKey() } });
+  const d = await r.json().catch(() => ({}));
+  return (d.models ?? [])
+    .filter((m: { supportedGenerationMethods?: string[] }) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+    .map((m: { name: string }) => String(m.name).replace(/^models\//, ''))
+    .filter((n: string) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|exp|preview|thinking/.test(n));
+}
+
+// Le plus récent des modèles rapides : « mini » chez OpenAI, « flash » (puis « flash-lite ») chez Google
+async function pickModel(p: Provider) {
+  const names = await listModels(p);
+  const fast = names.filter((n) => (p === 'openai' ? /-mini$/.test(n) : !/lite/.test(n)));
+  const pool = (fast.length ? fast : names).sort((a, b) => version(b) - version(a));
+  if (!pool.length) throw new Error(`${p}_no_model`);
+  picked[p] = pool[0];
+  console.log(`[ai:model] ${p} → ${pool[0]}`);
+  return pool[0];
+}
+
+async function withModel(p: Provider, fixed: string, fallback: string, call: (model: string) => Promise<string>) {
+  if (fixed) return await call(fixed);
+  try {
+    return await call(picked[p] ?? fallback);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!modelGone(msg)) throw e;
+    return await call(await pickModel(p));
+  }
+}
+
 async function callOpenAI(content: Part[], system: string, maxTokens: number) {
   const parts = content.map((c) => c.type === 'image' && c.source
     ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
     : { type: 'text', text: c.text ?? '' });
-  const d = await post('https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, {
-    model: env('OPENAI_MODEL') || 'gpt-4o-mini', max_completion_tokens: maxTokens,
-    messages: [{ role: 'system', content: system }, { role: 'user', content: parts }],
+  return await withModel('openai', env('OPENAI_MODEL'), 'gpt-4o-mini', async (model) => {
+    const d = await post('https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, {
+      model, max_completion_tokens: Math.max(maxTokens, 1500),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: parts }],
+    });
+    return String(d.choices?.[0]?.message?.content ?? '').trim();
   });
-  return String(d.choices?.[0]?.message?.content ?? '').trim();
 }
 
 async function callAnthropic(content: Part[], system: string, maxTokens: number) {
@@ -439,14 +483,16 @@ async function callAnthropic(content: Part[], system: string, maxTokens: number)
 }
 
 async function callGemini(content: Part[], system: string, maxTokens: number) {
-  const model = env('GEMINI_MODEL') || 'gemini-2.5-flash';
   const parts = content.map((c) => c.type === 'image' && c.source
     ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text ?? '' });
-  const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': geminiKey() }, {
-    system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
-    generationConfig: { maxOutputTokens: Math.max(maxTokens, 1024) },
+  return await withModel('gemini', env('GEMINI_MODEL'), 'gemini-flash-latest', async (model) => {
+    const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': geminiKey() }, {
+      system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
+      generationConfig: { maxOutputTokens: Math.max(maxTokens, 2048) },
+    });
+    return (d.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought)
+      .map((x: { text?: string }) => x.text ?? '').join('').trim();
   });
-  return (d.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim();
 }
 
 const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string>> = {
