@@ -12,6 +12,7 @@ import { supabase, WEB_URL } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { pick, unitLabel, useApp } from '@/lib/app';
 import { Button, Empty, Loading } from '@/ui';
+import { toast } from '@/components';
 import {
   BLUE, BLUE_BG, CARD_SELECT, STAR, MoreFooter, ProductCard, ReviewItem, SectionHead, Sheet, Stars, StoreStats, Strip, Tag,
   VerifiedBadge, compactCount, dedupe, flag, placeLabel, satisfaction, st, yearsLabel,
@@ -150,7 +151,7 @@ function ReportSheet({ onClose, onSend }: { onClose: () => void; onSend: (reason
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, lang, price, money, userId, requireAuth, deviceId, country, setCountry, currency } = useApp();
+  const { t, lang, price, money, userId, requireAuth, deviceId, country, setCountry, currency, refreshCounts } = useApp();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const headerH = insets.top + 54;
@@ -172,6 +173,7 @@ export default function ProductScreen() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [coupons, setCoupons] = useState<any[]>([]);
   const [tabsOn, setTabsOn] = useState(false);
   const [tab, setTab] = useState<'overview' | 'details' | 'more'>('overview');
   const scrollRef = useRef<ScrollView>(null);
@@ -187,6 +189,7 @@ export default function ProductScreen() {
       if (!alive) return;
       if (error || !data) { setMissing(true); return; }
       setD(data); setFav(!!data.is_favorite);
+      supabase.rpc('store_coupons', { p_store: data.store.id }).then(({ data: c }) => { if (alive) setCoupons(Array.isArray(c) ? c : []); });
     });
     const rel = (scope: string, limit = 10) => supabase.rpc('related_products', { p_product: id, p_scope: scope, p_limit: limit }).select(CARD_SELECT);
     Promise.all([rel('store_similar'), rel('store_best'), rel('also_liked'), rel('store_featured', 6)]).then(([a, b, c, e]) => {
@@ -255,8 +258,15 @@ export default function ProductScreen() {
     if (!requireAuth()) return;
     const { error } = await supabase.from('cart_items').upsert({ user_id: userId, product_id: id, variant_id: variant, qty }, { onConflict: 'user_id,product_id,variant_id' });
     if (error) return Alert.alert('Elengi Mall', error.message);
-    setSheet(null); setCartCount((c) => c + 1);
-    Alert.alert('Elengi Mall', t('added'), [{ text: t('go_cart'), onPress: () => router.push('/cart') }, { text: 'OK' }]);
+    setSheet(null); setCartCount((c) => c + 1); refreshCounts();
+    toast(t('added'));
+  }
+  async function claim(c: any) {
+    if (!requireAuth()) return;
+    const { error } = await supabase.rpc('claim_coupon', { p_coupon: c.id });
+    if (error) return toast(error.message, 'error');
+    setCoupons((list) => list.map((x) => (x.id === c.id ? { ...x, claimed: true } : x)));
+    toast(t('coupon_claimed'));
   }
   async function report(reason: string, details: string) {
     if (!requireAuth()) return;
@@ -442,6 +452,21 @@ export default function ProductScreen() {
             )}
           </View>
           {tiers.length > 0 && p.currency !== currency && <Text style={st.small}>{price(tiers[0].unit_price, p.currency)}</Text>}
+
+          {coupons.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {coupons.map((c) => (
+                <Pressable key={c.id} onPress={() => claim(c)} disabled={c.claimed} accessibilityRole="button"
+                  style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#F6C6D3', backgroundColor: '#FFF5F7', overflow: 'hidden' }}>
+                  <Text style={{ paddingHorizontal: 10, paddingVertical: 7, color: C.brand, fontWeight: '800' }}>
+                    {c.discount_type === 'percent' ? `-${Number(c.value)} %` : `-${money(c.value, c.currency ?? p.currency)}`}
+                    {Number(c.min_order) > 0 ? <Text style={{ fontWeight: '600', fontSize: 12.5 }}> · {t('from_amount', money(c.min_order, c.currency ?? p.currency))}</Text> : null}
+                  </Text>
+                  <Text style={{ backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: 12.5, paddingHorizontal: 10, paddingVertical: 8 }}>{c.claimed ? t('claimed') : t('claim')}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
 
           {(d.reviews.last_90d > 0 || certs.length > 0) && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -734,23 +759,27 @@ export default function ProductScreen() {
       </ScrollView>
 
       {/* ---------- Barre d'actions ---------- */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Pressable onPress={() => router.push(`/store/${store.id}`)} accessibilityRole="button" style={{ alignItems: 'center', width: 58 }}>
-          <Ionicons name="storefront-outline" size={25} color={C.ink} />
-          <Text style={{ fontSize: 13, color: C.ink }}>{t('store_btn')}</Text>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
+        <Pressable onPress={() => router.push(`/store/${store.id}`)} accessibilityRole="button" style={{ alignItems: 'center', width: 50 }}>
+          <Ionicons name="storefront-outline" size={24} color={C.ink} />
+          <Text style={{ fontSize: 12, color: C.ink }} numberOfLines={1}>{t('store_btn')}</Text>
         </Pressable>
-        <Pressable onPress={chat} disabled={busy === 'chat'} accessibilityRole="button"
-          style={{ flex: 1, height: 50, borderRadius: 25, borderWidth: 1.5, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: busy === 'chat' ? 0.6 : 1 }}>
+        <Pressable onPress={chat} disabled={busy === 'chat'} accessibilityRole="button" style={{ alignItems: 'center', width: 56, opacity: busy === 'chat' ? 0.6 : 1 }}>
           <View>
-            {contactImg ? <Image source={contactImg} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.paper }} contentFit="cover" />
+            {contactImg ? <Image source={contactImg} style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: C.paper }} contentFit="cover" />
               : <Ionicons name="chatbubble-ellipses-outline" size={24} color={C.ink} />}
-            {stats.active_recently && <View style={{ position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: '#1FA855', borderWidth: 2, borderColor: C.white }} />}
+            {stats.active_recently && <View style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#1FA855', borderWidth: 2, borderColor: C.white }} />}
+            {store.ai_assistant && <Ionicons name="sparkles" size={12} color={C.ai} style={{ position: 'absolute', top: -4, right: -8 }} />}
           </View>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{t('chat_here')}</Text>
+          <Text style={{ fontSize: 12, color: C.ink }} numberOfLines={1}>{t('chat_short')}</Text>
+        </Pressable>
+        <Pressable onPress={() => (requireAuth() ? setSheet('options') : undefined)} accessibilityRole="button"
+          style={{ flex: 1, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: C.ink }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t('add_cart')}</Text>
         </Pressable>
         <Pressable onPress={inquiry} accessibilityRole="button"
-          style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: C.white }}>{t('send_inquiry')}</Text>
+          style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: C.white }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t('send_inquiry')}</Text>
         </Pressable>
       </View>
 

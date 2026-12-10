@@ -1,63 +1,86 @@
-// Recherche par texte, voix ou photo ; résultats en défilement sans fin, avec tri
-import { Stack, useLocalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
+// Recherche : texte, voix (transcription) ou photo ; recherches récentes et tendances ; résultats produits ou
+// fournisseurs avec tri et filtres (promos, personnalisation, certifiés, fabricants, stock local ou mondial, minimum).
+import { router, useLocalSearchParams } from 'expo-router';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
 import { fileBase64 } from '@/lib/media';
 import { useApp } from '@/lib/app';
-import { Empty, Loading, ProductCard } from '@/ui';
-import { CARD_SELECT, MoreFooter, dedupe } from '@/shop';
-import { C } from '@/theme';
+import { usePaged } from '@/lib/hooks';
+import { Chips, EmptyState, GridSkeleton, ListSkeleton, PrimaryButton, SearchBar, TopTabs, sx } from '@/components';
+import { CARD_SELECT, MoreFooter, ProductCard, Sheet, StoreCard } from '@/shop';
+import { RfqSheet } from '@/rfq';
+import { C, R } from '@/theme';
 
-const PAGE = 20;
-const SORTS = ['relevance', 'popular', 'price_asc', 'new'] as const;
+const GAP = 8;
 
 export default function Search() {
-  const params = useLocalSearchParams<{ q?: string; category?: string; label?: string; photo?: string; voice?: string }>();
-  const { t, lang, userId } = useApp();
+  const params = useLocalSearchParams<{ q?: string; category?: string; label?: string; photo?: string; voice?: string; similar?: string; tab?: string }>();
+  const { t, lang, userId, country, requireAuth } = useApp();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [q, setQ] = useState(params.q ?? '');
-  const [sort, setSort] = useState<(typeof SORTS)[number]>(params.q ? 'relevance' : 'popular');
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [end, setEnd] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState(params.q ?? '');
+  const [query, setQuery] = useState(params.q ?? '');
+  const [submitted, setSubmitted] = useState(!!(params.q || params.category));
+  const [mode, setMode] = useState('products');
+  const [sort, setSort] = useState(params.q ? 'relevance' : 'popular');
+  const [filter, setFilter] = useState('all');
+  const [zone, setZone] = useState(params.tab === 'local' || params.tab === 'global' ? params.tab : 'products');
+  const [maxMoq, setMaxMoq] = useState('');
+  const [filters, setFilters] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [trending, setTrending] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const [working, setWorking] = useState(false);
+  const [rfq, setRfq] = useState(false);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const feed = useRef({ query: params.q ?? '', sort: 'popular' as string, offset: 0, loading: false, end: false, run: 0 });
+  const cardW = (width - GAP * 3) / 2;
 
-  const page = useCallback(async (reset = false) => {
-    const f = feed.current;
-    if (!reset && (f.loading || f.end)) return;
-    const run = reset ? ++f.run : f.run;
-    f.loading = true; setBusy(true);
-    const offset = reset ? 0 : f.offset;
-    const { data, error } = await supabase.rpc('browse_products', {
-      p_query: f.query || null, p_category: params.category ?? null, p_sort: f.query ? f.sort : f.sort === 'relevance' ? 'popular' : f.sort,
-      p_limit: PAGE, p_offset: offset,
+  useEffect(() => {
+    if (params.photo === '1') { router.replace('/photo-search'); return; }
+    if (params.voice === '1') voice();
+    supabase.rpc('trending_searches', { p_limit: 10 }).then(({ data }) => setTrending(Array.isArray(data) ? data : []));
+    loadRecent();
+  }, []);
+  function loadRecent() {
+    if (!userId) return;
+    supabase.from('search_history').select('query').eq('user_id', userId).order('created_at', { ascending: false }).limit(40)
+      .then(({ data }) => setRecent([...new Set((data ?? []).map((x: any) => String(x.query).trim()).filter(Boolean))].slice(0, 12) as string[]));
+  }
+
+  const products = usePaged<any>(async (offset, limit) => {
+    const { data } = await supabase.rpc('feed_products', {
+      p_query: query || null, p_category: params.category ?? null, p_filter: filter, p_tab: zone, p_country: country,
+      p_sort: query ? sort : sort === 'relevance' ? 'popular' : sort, p_max_moq: Number(maxMoq) > 0 ? Number(maxMoq) : null,
+      p_exclude: params.similar ? [params.similar] : null, p_limit: limit, p_offset: offset,
     }).select(CARD_SELECT);
-    if (run !== f.run) return;
-    const got = data ?? [];
-    f.offset = offset + got.length; f.end = !error && got.length < PAGE; f.loading = false;
-    setEnd(f.end); setBusy(false);
-    setRows((r) => dedupe([...(reset || !r ? [] : r), ...got]));
-  }, [params.category]);
+    return data;
+  }, [query, sort, filter, zone, maxMoq, params.category], 20, submitted && mode === 'products');
 
-  const run = useCallback((query: string, kind: 'text' | 'voice' | 'image' = 'text', nextSort?: string) => {
-    feed.current.query = query.trim();
-    if (nextSort) feed.current.sort = nextSort;
-    else if (query.trim()) { feed.current.sort = 'relevance'; setSort('relevance'); }
-    setRows(null); setEnd(false);
-    page(true);
-    if (userId && query.trim()) supabase.from('search_history').insert({ user_id: userId, query: query.trim(), kind }).then(() => undefined);
-  }, [page, userId]);
+  const stores = usePaged<any>(async (offset, limit) => {
+    const { data } = await supabase.rpc('feed_stores', {
+      p_type: filter === 'manufacturer' ? 'manufacturer' : null, p_tab: zone === 'products' ? 'all' : zone, p_country: country,
+      p_query: query || null, p_category: params.category ?? null, p_limit: limit, p_offset: offset,
+    });
+    return Array.isArray(data) ? data : [];
+  }, [query, filter, zone, params.category], 12, submitted && mode === 'stores');
 
-  const unavailable = (e?: string) => Alert.alert('Elengi Mall', e === 'not_configured' ? t('service_soon') : t('error'));
-
+  function run(q: string, kind: 'text' | 'voice' | 'image' = 'text') {
+    const v = q.trim();
+    setText(v); setQuery(v); setSubmitted(true);
+    setSort(v ? 'relevance' : 'popular');
+    if (userId && v) supabase.from('search_history').insert({ user_id: userId, query: v.slice(0, 200), kind }).then(() => loadRecent());
+  }
+  async function clearRecent() {
+    if (!userId) return;
+    await supabase.from('search_history').delete().eq('user_id', userId);
+    setRecent([]);
+  }
   async function voice() {
+    if (!requireAuth()) return;
     if (!listening) {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) return;
@@ -74,57 +97,134 @@ export default function Search() {
     setWorking(true);
     const { data, error } = await callFunction<{ text: string }>('ai', { action: 'transcribe', audio_base64: await fileBase64(recorder.uri), mime: 'audio/m4a', lang });
     setWorking(false);
-    if (error || !data?.text) return unavailable(error);
-    setQ(data.text); run(data.text, 'voice');
+    if (error || !data?.text) return Alert.alert('Elengi Mall', error === 'not_configured' ? t('voice_unavailable') : t('error'));
+    run(data.text, 'voice');
   }
 
-  async function photo() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, base64: true });
-    const a = res.assets?.[0];
-    if (res.canceled || !a?.base64) return;
-    setWorking(true);
-    const { data, error } = await callFunction<{ query: string; label?: string }>('ai', { action: 'image_search', image_base64: a.base64, media_type: a.mimeType ?? 'image/jpeg', lang });
-    setWorking(false);
-    if (error || !data?.query) return unavailable(error);
-    setQ(data.query); run(data.query, 'image');
-  }
+  const sorts = [
+    ...(query ? [{ key: 'relevance', label: t('sort_relevance') }] : []),
+    { key: 'popular', label: t('sort_popular') }, { key: 'price_asc', label: t('sort_price_asc') },
+    { key: 'price_desc', label: t('sort_price_desc') }, { key: 'new', label: t('sort_new') }, { key: 'views', label: t('sort_views') },
+  ];
+  const activeFilters = (filter !== 'all' ? 1 : 0) + (zone !== 'products' ? 1 : 0) + (Number(maxMoq) > 0 ? 1 : 0);
 
-  useEffect(() => {
-    feed.current.sort = params.q ? 'relevance' : 'popular';
-    run(params.q ?? '', 'text', feed.current.sort);
-    if (params.photo === '1') photo();
-    else if (params.voice === '1') voice();
-  }, []);
-
-  const cardW = (width - 12 * 2 - 10) / 2;
-  return (
-    <>
-      <Stack.Screen options={{ title: params.label ?? t('home') }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, margin: 12, marginBottom: 6, backgroundColor: C.white, borderRadius: 999, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14 }}>
-        <Ionicons name="search" size={20} color={C.muted} />
-        <TextInput value={q} onChangeText={setQ} onSubmitEditing={() => run(q)} returnKeyType="search" autoFocus={!params.category && !params.photo && !params.voice && !params.q}
-          placeholder={listening ? t('listening') : t('search_ph')} placeholderTextColor={listening ? C.brand : C.muted} style={{ flex: 1, paddingVertical: 12, fontSize: 16, color: C.ink }} />
-        <Pressable onPress={voice} accessibilityLabel={t('voice_search')} hitSlop={8}><Ionicons name={listening ? 'stop-circle' : 'mic-outline'} size={24} color={C.brand} /></Pressable>
-        <Pressable onPress={photo} accessibilityLabel={t('photo_search')} hitSlop={8}><Ionicons name="camera-outline" size={24} color={C.deep} /></Pressable>
+  const head = (
+    <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingBottom: submitted ? 0 : 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel="retour" style={{ padding: 4 }}>
+          <Ionicons name="chevron-back" size={26} color={C.ink} />
+        </Pressable>
+        <SearchBar style={{ flex: 1 }} placeholder={params.label && !text ? params.label : t('search_ph')} value={text} onChangeText={setText} onSubmit={() => run(text)}
+          autoFocus={!params.q && !params.category && !params.voice} onCamera={() => router.push('/photo-search')} onMic={voice} listening={listening}
+          button buttonLabel={t('search')} />
       </View>
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingBottom: 8 }}>
-          {SORTS.filter((k) => k !== 'relevance' || feed.current.query).map((k) => (
-            <Pressable key={k} onPress={() => { setSort(k); run(feed.current.query, 'text', k); }} accessibilityRole="button" accessibilityState={{ selected: sort === k }}
-              style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: sort === k ? C.ink : C.line, backgroundColor: sort === k ? C.ink : C.white }}>
-              <Text style={{ color: sort === k ? C.white : C.text, fontWeight: '600' }}>{t(`sort_${k}`)}</Text>
+      {submitted && (
+        <>
+          <TopTabs items={[{ key: 'products', label: t('products') }, { key: 'stores', label: t('suppliers') }]} value={mode} onChange={setMode} size={15} style={{ marginTop: 4, paddingHorizontal: 40 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>{mode === 'products' ? <Chips items={sorts} value={sort} onChange={setSort} /> : <View style={{ height: 50 }} />}</View>
+            <Pressable onPress={() => setFilters(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, borderLeftWidth: 1, borderLeftColor: C.line }} accessibilityRole="button">
+              <Ionicons name="options-outline" size={18} color={activeFilters ? C.brand : C.ink} />
+              <Text style={{ fontWeight: '700', color: activeFilters ? C.brand : C.ink }}>{t('filters')}{activeFilters ? ` (${activeFilters})` : ''}</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+    </View>
+  );
+
+  if (!submitted) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.white }}>
+        {head}
+        {working ? <ListSkeleton n={3} /> : (
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 22 }} keyboardShouldPersistTaps="handled">
+            {listening && <Text style={{ color: C.brand, fontWeight: '700', textAlign: 'center' }}>● {t('listening')}</Text>}
+            {recent.length > 0 && (
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={[sx.h2, { flex: 1 }]}>{t('recent_searches')}</Text>
+                  <Pressable onPress={clearRecent} hitSlop={8} accessibilityLabel={t('clear')}><Ionicons name="trash-outline" size={20} color={C.muted} /></Pressable>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {recent.map((q) => (
+                    <Pressable key={q} onPress={() => run(q)} style={{ backgroundColor: C.paper, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7 }}>
+                      <Text style={{ color: C.text }} numberOfLines={1}>{q}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+            {trending.length > 0 && (
+              <View style={{ gap: 10 }}>
+                <Text style={sx.h2}>{t('trending')}</Text>
+                {trending.map((q, i) => (
+                  <Pressable key={q} onPress={() => run(q)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
+                    <Text style={{ width: 22, fontWeight: '800', color: i < 3 ? C.brand : C.muted }}>{i + 1}</Text>
+                    <Text style={{ flex: 1, fontSize: 15.5, color: C.ink }} numberOfLines={1}>{q}</Text>
+                    <Ionicons name="trending-up" size={18} color={i < 3 ? C.brand : C.faint} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            <Pressable onPress={() => router.push('/photo-search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.mist, borderRadius: R.md, padding: 14 }}>
+              <Ionicons name="camera" size={26} color={C.brand} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', color: C.ink }}>{t('photo_search')}</Text>
+                <Text style={sx.small}>{t('photo_search_sub')}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.muted} />
+            </Pressable>
+          </ScrollView>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      {head}
+      {mode === 'products' ? (
+        <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+          columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingVertical: GAP }}
+          onEndReached={products.more} onEndReachedThreshold={0.7} keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (
+            <EmptyState icon="search-outline" title={t('no_results')} text={t('no_results_rfq')} action={t('rfq_multi_short')} onAction={() => (requireAuth() ? setRfq(true) : undefined)} />
+          )}
+          ListFooterComponent={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
+          renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
+      ) : (
+        <FlatList data={stores.rows ?? []} keyExtractor={(s) => s.id} onEndReached={stores.more} onEndReachedThreshold={0.6}
+          ListEmptyComponent={stores.rows === null ? <ListSkeleton /> : <EmptyState icon="business-outline" title={t('no_suppliers')} />}
+          ListFooterComponent={stores.rows?.length ? <MoreFooter loading={stores.loading} end={stores.end} text={t('end_list')} /> : null}
+          renderItem={({ item }) => <StoreCard s={item} />} />
+      )}
+      <Sheet visible={filters} onClose={() => setFilters(false)} title={t('filters')}
+        footer={<View style={{ flexDirection: 'row', gap: 10 }}>
+          <PrimaryButton title={t('reset')} tone="outline" style={{ flex: 1 }} onPress={() => { setFilter('all'); setZone('products'); setMaxMoq(''); setFilters(false); }} />
+          <PrimaryButton title={t('apply')} style={{ flex: 1 }} onPress={() => setFilters(false)} />
+        </View>}>
+        <Text style={sx.label}>{t('show')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[['all', 'all'], ['deals', 'deals'], ['custom', 'customization'], ['certified', 'certified'], ['manufacturer', 'makers'], ['new', 'sort_new']].map(([k, label]) => (
+            <Pressable key={k} onPress={() => setFilter(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: filter === k ? C.brand : C.line, backgroundColor: filter === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
+              <Text style={{ color: filter === k ? C.brand : C.text, fontWeight: '700' }}>{t(label)}</Text>
             </Pressable>
           ))}
-        </ScrollView>
-      </View>
-      {working || rows === null ? <Loading /> : (
-        <FlatList data={rows} keyExtractor={(p) => p.id} numColumns={2}
-          columnWrapperStyle={{ gap: 10, paddingHorizontal: 12 }} contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
-          onEndReached={() => page()} onEndReachedThreshold={0.8}
-          ListEmptyComponent={<Empty text={t('no_results')} />}
-          ListFooterComponent={rows.length ? <MoreFooter loading={busy} end={end} text={t('end_list')} /> : null}
-          renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
-      )}
-    </>
+        </View>
+        <Text style={sx.label}>{t('supplier_location')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[['products', 'everywhere'], ['local', 'local_stock'], ['global', 'international']].map(([k, label]) => (
+            <Pressable key={k} onPress={() => setZone(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: zone === k ? C.brand : C.line, backgroundColor: zone === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
+              <Text style={{ color: zone === k ? C.brand : C.text, fontWeight: '700' }}>{t(label)}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={sx.label}>{t('max_moq')}</Text>
+        <TextInput value={maxMoq} onChangeText={(v) => setMaxMoq(v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="100" placeholderTextColor={C.muted} style={sx.input} />
+      </Sheet>
+      <RfqSheet visible={rfq} onClose={() => setRfq(false)} prefill={{ title: query }} />
+    </View>
   );
 }
+

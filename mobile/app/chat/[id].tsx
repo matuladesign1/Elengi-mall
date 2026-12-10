@@ -1,101 +1,152 @@
-import { Image } from 'expo-image';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+// Discussion : interlocuteur (heure locale, réactivité), carte de sécurité et produit, messages avec traduction
+// sous l'original (« Traduction Elengi »), réponses de l'assistant IA de la boutique signalées comme telles,
+// suggestions rapides, traduction en direct avant l'envoi, photos, vocaux, devis et appels.
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
-import { signedUrl, uid, uploadFile } from '@/lib/media';
+import { publicUrl, uid, uploadFile } from '@/lib/media';
 import { useApp } from '@/lib/app';
-import { LANGS } from '@/lib/i18n';
-import { Loading, s } from '@/ui';
-import { C } from '@/theme';
+import { useDebounced } from '@/lib/hooks';
+import { Avatar, ListSkeleton, TypingDots, tap, toast } from '@/components';
+import { ActionSheet, Sheet } from '@/shop';
+import { Photo, ProductBubble, Voice, WelcomeCard, localTime, responseLabel } from '@/chat-parts';
+import { C, R } from '@/theme';
 
-function Voice({ path, mine }: { path: string; mine: boolean }) {
-  const [url, setUrl] = useState<string | undefined>();
-  useEffect(() => { signedUrl('chat-media', path).then(setUrl); }, [path]);
-  const player = useAudioPlayer(url ? { uri: url } : null);
-  const st = useAudioPlayerStatus(player);
-  const color = mine ? C.white : C.deep;
-  return (
-    <Pressable onPress={() => { if (st.playing) player.pause(); else { if (st.didJustFinish || st.currentTime >= st.duration) player.seekTo(0); player.play(); } }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 150 }} accessibilityLabel="lecture">
-      <Ionicons name={st.playing ? 'pause-circle' : 'play-circle'} size={32} color={color} />
-      <Text style={{ color }}>{Math.round(st.currentTime)} / {Math.round(st.duration || 0)} s</Text>
-    </Pressable>
-  );
-}
-
-function Photo({ path }: { path: string }) {
-  const [url, setUrl] = useState<string | undefined>();
-  useEffect(() => { signedUrl('chat-media', path).then(setUrl); }, [path]);
-  return <Image source={url} style={{ width: 200, height: 200, borderRadius: 10, backgroundColor: C.paper }} contentFit="cover" />;
-}
+const LANG_NAMES: Record<string, string> = { fr: 'Français', en: 'English', ln: 'Lingála', sw: 'Kiswahili', zh: '中文', ar: 'العربية', pt: 'Português', es: 'Español', tr: 'Türkçe', hi: 'हिन्दी' };
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, lang, userId } = useApp();
+  const { t, lang, userId, ai, dataSaver, refreshCounts } = useApp();
+  const insets = useSafeAreaInsets();
+  const [info, setInfo] = useState<any>(null);
   const [conv, setConv] = useState<any>(null);
-  const [title, setTitle] = useState('');
   const [msgs, setMsgs] = useState<any[] | null>(null);
+  const [products, setProducts] = useState<Record<string, any>>({});
   const [text, setText] = useState('');
-  const [auto, setAuto] = useState(false);
-  const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
   const [sending, setSending] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
+  const [live, setLive] = useState(false);
+  const [target, setTarget] = useState('en');
+  const [preview, setPreview] = useState<{ src: string; text: string } | null>(null);
+  const [aiTyping, setAiTyping] = useState(false);
+  const [plus, setPlus] = useState(false);
+  const [menu, setMenu] = useState<any>(null);
+  const [more, setMore] = useState(false);
+  const [langSheet, setLangSheet] = useState(false);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const rec = useAudioRecorderState(recorder);
   const [recording, setRecording] = useState(false);
-  const autoRef = useRef(auto); autoRef.current = auto;
-
-  const translateMsg = async (m: any) => {
-    if (!m.body && !m.translations?.transcript) return;
-    const { error } = await callFunction('ai', { action: 'translate', message_id: m.id, target: lang });
-    if (error) Alert.alert('Elengi Mall', error === 'not_configured' ? t('service_soon') : t('error'));
-  };
+  const translating = useRef(new Set<string>());
+  const assistTimer = useRef<any>(null);
+  const draft = useDebounced(text, 700);
 
   useEffect(() => {
+    let alive = true;
     (async () => {
-      const { data: c } = await supabase.from('conversations').select('*, stores(id, name, owner_id, calls_enabled)').eq('id', id).single();
-      setConv(c);
-      if (c && c.buyer_id === userId) setTitle(c.stores?.name);
-      else if (c) {
-        const { data: p } = await supabase.from('profiles').select('full_name').eq('id', c.buyer_id).maybeSingle();
-        setTitle(p?.full_name || c.stores?.name);
-      }
-      const { data } = await supabase.from('messages').select('*').eq('conversation_id', id).order('created_at', { ascending: false }).limit(150);
-      setMsgs(data ?? []);
-      supabase.rpc('mark_conversation_read', { p_conv: id }).then(() => undefined);
+      const [i, c, m] = await Promise.all([
+        supabase.rpc('conversation_info', { p_conv: id }),
+        supabase.from('conversations').select('id, buyer_id, store_id, buyer_unread, store_unread, product_id').eq('id', id).maybeSingle(),
+        supabase.from('messages').select('*').eq('conversation_id', id).order('created_at', { ascending: false }).limit(200),
+      ]);
+      if (!alive) return;
+      if (i.error || !i.data) { setMsgs([]); toast(t('error'), 'error'); return; }
+      setInfo(i.data); setConv(c.data); setMsgs(m.data ?? []);
+      const other = i.data.role === 'buyer' ? i.data.store?.lang : i.data.buyer?.lang;
+      setTarget(other && other !== lang ? other : lang === 'en' ? 'fr' : 'en');
+      supabase.rpc('mark_conversation_read', { p_conv: id }).then(() => refreshCounts());
     })();
     const ch = supabase.channel(`chat-${id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (p: any) => {
         setMsgs((m) => [p.new, ...(m ?? []).filter((x) => x.id !== p.new.id)]);
-        if (p.new.sender_id !== userId) {
-          supabase.rpc('mark_conversation_read', { p_conv: id }).then(() => undefined);
-          if (autoRef.current && p.new.lang && p.new.lang !== lang && p.new.body) translateMsg(p.new);
-        }
+        if (p.new.sender_id !== userId) { setAiTyping(false); supabase.rpc('mark_conversation_read', { p_conv: id }).then(() => refreshCounts()); }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (p: any) => {
         setMsgs((m) => (m ?? []).map((x) => (x.id === p.new.id ? p.new : x)));
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations', filter: `id=eq.${id}` }, (p: any) => setConv(p.new))
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => { alive = false; supabase.removeChannel(ch); clearTimeout(assistTimer.current); };
   }, [id, userId]);
 
+  // Traduction automatique des messages reçus dans une autre langue (mise en cache par la base)
+  useEffect(() => {
+    if (!auto || !msgs || ai?.translate === false) return;
+    msgs.slice(0, 20).forEach((m) => {
+      const src = m.body || m.translations?.transcript;
+      if (!src || m.sender_id === userId || m.kind === 'system' || !m.lang || m.lang === lang || m.translations?.[lang] || translating.current.has(m.id)) return;
+      translating.current.add(m.id);
+      callFunction('ai', { action: 'translate', message_id: m.id, target: lang });
+    });
+  }, [msgs, auto, lang, ai]);
+
+  // Produits envoyés dans la discussion
+  useEffect(() => {
+    const need = [...new Set((msgs ?? []).filter((m) => m.kind === 'product' && m.product_id && !(m.product_id in products)).map((m) => m.product_id as string))];
+    if (!need.length) return;
+    supabase.from('products').select('id, title, price_min, price_max, currency, moq, unit, product_media(path, sort, kind)').in('id', need)
+      .then(({ data }) => setProducts((p) => ({ ...p, ...Object.fromEntries(need.map((x) => [x, (data ?? []).find((d: any) => d.id === x) ?? null])) })));
+  }, [msgs]);
+
+  // Traduction en direct du brouillon
+  useEffect(() => {
+    if (!live || !draft.trim() || target === lang) { setPreview(null); return; }
+    let alive = true;
+    callFunction<{ text: string }>('ai', { action: 'translate_text', text: draft.trim(), source: lang, target }).then(({ data, error }) => {
+      if (!alive) return;
+      if (error) { setPreview(null); if (error === 'not_configured') { setLive(false); toast(t('translation_unavailable'), 'info'); } return; }
+      setPreview({ src: draft.trim(), text: data?.text ?? '' });
+    });
+    return () => { alive = false; };
+  }, [draft, live, target]);
+
+  const buyer = info?.role === 'buyer';
+  const store = info?.store ?? {};
+  const product = info?.product;
+
+  function askAssistant() {
+    if (!buyer || !store.ai_assistant || ai?.assistant === false) return;
+    clearTimeout(assistTimer.current);
+    assistTimer.current = setTimeout(async () => {
+      setAiTyping(true);
+      const { data, error } = await callFunction<any>('ai', { action: 'assistant', conversation_id: id });
+      if (error || !data?.message_id) setAiTyping(false);
+      else setTimeout(() => setAiTyping(false), 6000);
+    }, 1800);
+  }
   async function insert(row: object) {
     const { data, error } = await supabase.from('messages').insert({ conversation_id: id, sender_id: userId, lang, ...row }).select().single();
-    if (error) { Alert.alert('Elengi Mall', error.message); return; }
+    if (error) { Alert.alert('Elengi Mall', error.message); return false; }
     setMsgs((m) => [data, ...(m ?? []).filter((x) => x.id !== data.id)]);
+    return true;
   }
-  async function sendText() {
-    const body = text.trim(); if (!body) return;
-    setSending(true); setText('');
-    await insert({ kind: 'text', body });
+  async function sendText(raw?: string) {
+    const body = (raw ?? text).trim();
+    if (!body || sending) return;
+    const translated = !raw && live && preview && preview.src === body && preview.text ? preview.text : null;
+    tap();
+    setSending(true);
+    if (!raw) setText('');
+    setPreview(null);
+    const ok = await insert({ kind: 'text', body: translated ?? body, lang: translated ? target : lang });
     setSending(false);
+    if (ok) askAssistant();
   }
-  async function sendPhoto() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
-    const a = res.assets?.[0]; if (res.canceled || !a) return;
+  async function sendImage(fromCamera: boolean) {
+    setPlus(false);
+    if (fromCamera) {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return;
+    }
+    const res = fromCamera ? await ImagePicker.launchCameraAsync({ quality: 0.7 }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    const a = res.assets?.[0];
+    if (res.canceled || !a) return;
     setSending(true);
     try {
       const path = await uploadFile('chat-media', `${id}/${uid()}.jpg`, a.uri, a.mimeType ?? 'image/jpeg');
@@ -103,11 +154,17 @@ export default function Chat() {
     } catch (e: any) { Alert.alert('Elengi Mall', e.message); }
     setSending(false);
   }
+  async function sendProduct() {
+    setPlus(false);
+    if (!product) return;
+    if (await insert({ kind: 'product', product_id: product.id, body: product.title })) askAssistant();
+  }
   async function toggleRecord() {
     if (!recording) {
-      const perm = await AudioModule.requestRecordingPermissionsAsync(); if (!perm.granted) return;
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
+      if (!perm.granted) return;
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await recorder.prepareToRecordAsync(); recorder.record(); setRecording(true);
+      await recorder.prepareToRecordAsync(); recorder.record(); setRecording(true); tap();
       return;
     }
     const seconds = (rec.durationMillis ?? 0) / 1000;
@@ -117,92 +174,239 @@ export default function Chat() {
     setSending(true);
     try {
       const path = await uploadFile('chat-media', `${id}/${uid()}.m4a`, recorder.uri, 'audio/m4a');
-      await insert({ kind: 'voice', media_path: path, media_mime: 'audio/m4a', media_duration: Math.round(seconds * 10) / 10 });
+      if (await insert({ kind: 'voice', media_path: path, media_mime: 'audio/m4a', media_duration: Math.round(seconds * 10) / 10 })) askAssistant();
     } catch (e: any) { Alert.alert('Elengi Mall', e.message); }
     setSending(false);
   }
-  function actions(m: any) {
-    if (m.sender_id === userId || !conv) return;
-    const other = conv.buyer_id === userId ? conv.stores?.owner_id : conv.buyer_id;
-    Alert.alert('Elengi Mall', undefined, [
-      { text: t('report'), onPress: async () => { await supabase.from('message_reports').insert({ message_id: m.id, reporter_id: userId, reason: 'signalé depuis l’application' }); Alert.alert('Elengi Mall', t('reported')); } },
-      { text: t('block'), style: 'destructive', onPress: async () => { await supabase.from('user_blocks').insert({ blocker_id: userId, blocked_id: other }); Alert.alert('Elengi Mall', t('blocked')); } },
-      { text: t('cancel'), style: 'cancel' },
-    ]);
-  }
   async function transcribe(m: any) {
     const { error } = await callFunction('ai', { action: 'transcribe', message_id: m.id });
-    if (error) Alert.alert('Elengi Mall', error === 'not_configured' ? t('service_soon') : t('error'));
+    if (error) toast(error === 'not_configured' ? t('voice_unavailable') : t('error'), 'error');
+  }
+  async function translateOne(m: any) {
+    const { error } = await callFunction('ai', { action: 'translate', message_id: m.id, target: lang });
+    if (error) toast(error === 'not_configured' ? t('translation_unavailable') : t('error'), 'error');
+  }
+  const quote = () => { setPlus(false); router.push(product ? `/rfq/${product.id}` : `/rfq/boutique?store=${store.id}`); };
+  const call = (kind: 'voice' | 'video') => { setPlus(false); setMore(false); router.push(`/call/${id}?kind=${kind}`); };
+  async function archive() {
+    const col = buyer ? 'buyer_archived' : 'store_archived';
+    await supabase.from('conversations').update({ [col]: true }).eq('id', id);
+    toast(t('archived_done')); router.back();
+  }
+  async function block() {
+    const other = buyer ? store.owner_id : info?.buyer?.id;
+    if (!other) return;
+    const { error } = await supabase.from('user_blocks').insert({ blocker_id: userId, blocked_id: other });
+    if (error && error.code !== '23505') return toast(error.message, 'error');
+    toast(t('blocked'));
+  }
+  async function report(m: any) {
+    await supabase.from('message_reports').insert({ message_id: m.id, reporter_id: userId, reason: 'signalé depuis l’application' });
+    toast(t('reported'));
   }
 
-  const langName = (c?: string) => LANGS.find((l) => l.code === c)?.label ?? '';
+  if (!msgs || !info) {
+    return <View style={{ flex: 1, paddingTop: insets.top + 60, backgroundColor: C.paper }}><ListSkeleton n={4} /></View>;
+  }
+
+  const title = buyer ? (store.contact_name || store.name) : (info.buyer?.name || t('client'));
+  const sub = buyer ? (store.contact_name ? store.name : t(`st_${store.seller_type}`)) : (info.buyer?.country_code ?? '');
+  const time = buyer ? localTime(store.timezone, store.country_code, lang) : localTime(null, info.buyer?.country_code, lang);
+  const resp = buyer ? responseLabel(store.response_minutes) : null;
+  const lastMine = msgs.find((m) => m.sender_id === userId);
+  const readByOther = buyer ? conv?.store_unread === 0 : conv?.buyer_unread === 0;
+  const callsOn = store.calls_enabled !== false;
+  const chips = buyer ? ['qc_price', 'qc_lead', 'qc_sample', 'qc_custom', 'qc_shipping'] : ['qc_thanks', 'qc_quote_soon', 'qc_details'];
+
   function Bubble({ m }: { m: any }) {
     const mine = m.sender_id === userId;
-    const fg = mine ? C.white : C.text;
     if (m.kind === 'system') {
       const [code, ...rest] = String(m.body ?? '').split('\n');
-      return <Text style={{ alignSelf: 'center', color: C.muted, fontSize: 13, marginVertical: 6, textAlign: 'center' }}>{t(`ev_${code}`)}{rest.length ? ` — « ${rest.join(' ')} »` : ''}</Text>;
+      return <Text style={{ alignSelf: 'center', color: C.muted, fontSize: 12.5, marginVertical: 8, textAlign: 'center', backgroundColor: '#ECE7EA', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' }}>{t(`ev_${code}`)}{rest.length ? ` — « ${rest.join(' ')} »` : ''}</Text>;
     }
-    const tr = m.translations?.[lang];
+    const fg = mine ? C.white : C.text;
     const source = m.body || m.translations?.transcript;
-    const canTranslate = source && m.lang !== lang && !tr;
+    const tr = m.translations?.[lang];
+    const foreign = !!source && !!m.lang && m.lang !== lang && ['text', 'voice', 'rfq'].includes(m.kind);
+    const showTr = foreign && tr && !showOriginal[m.id];
+    const bg = mine ? C.brand : C.white;
     return (
-      <Pressable onLongPress={() => actions(m)} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginVertical: 4 }}>
-        <View style={{ backgroundColor: mine ? C.brand : C.white, borderRadius: 14, padding: 10, gap: 6, borderWidth: mine ? 0 : 1, borderColor: C.line }}>
-          {m.kind === 'text' && <Text style={{ color: fg, fontSize: 15.5, lineHeight: 21 }}>{tr && !showOriginal[m.id] ? tr : m.body}</Text>}
-          {m.kind === 'voice' && <><Voice path={m.media_path} mine={mine} />{m.translations?.transcript ? <Text style={{ color: fg }}>{tr && !showOriginal[m.id] ? tr : m.translations.transcript}</Text> : null}</>}
-          {m.kind === 'image' && <Photo path={m.media_path} />}
+      <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', marginVertical: 3 }}>
+        {m.ai_generated && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 3 }}>
+            <Ionicons name="sparkles" size={13} color={C.ai} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: C.ai }}>{t('ai_assistant')}</Text>
+            <Text style={{ fontSize: 12, color: C.muted }}>· {t('auto_reply')}</Text>
+          </View>
+        )}
+        <Pressable onLongPress={() => setMenu(m)} delayLongPress={300}
+          style={{ backgroundColor: bg, borderRadius: 16, borderTopRightRadius: mine ? 4 : 16, borderTopLeftRadius: mine ? 16 : 4, padding: 10, gap: 6, borderWidth: m.ai_generated ? 1 : 0, borderColor: '#DCCFF7' }}>
+          {m.kind === 'text' && <Text style={{ color: fg, fontSize: 15.5, lineHeight: 21 }}>{m.body}</Text>}
+          {m.kind === 'voice' && <><Voice path={m.media_path} mine={mine} duration={m.media_duration} />{m.translations?.transcript ? <Text style={{ color: fg, fontSize: 14.5 }}>{m.translations.transcript}</Text> : null}</>}
+          {m.kind === 'image' && <Photo path={m.media_path} lazy={dataSaver} label={t('tap_to_load')} />}
+          {m.kind === 'product' && <ProductBubble p={products[m.product_id]} mine={mine} />}
           {m.kind === 'call' && <Text style={{ color: fg }}>📞 {t(m.body === 'video' ? 'call_video' : 'call_voice')}</Text>}
-          {m.kind === 'rfq' && <><Text style={{ color: fg, fontWeight: '700' }}>📝 {t('rfq')}</Text>{m.body ? <Text style={{ color: fg }}>{tr && !showOriginal[m.id] ? tr : m.body}</Text> : null}</>}
+          {m.kind === 'rfq' && (
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: fg, fontWeight: '800' }}>📝 {t('rfq')}</Text>
+              {m.body ? <Text style={{ color: fg }}>{m.body}</Text> : null}
+            </View>
+          )}
           {m.kind === 'quote' && (
             <Pressable onPress={() => router.push(`/quote/${m.quote_id}`)} style={{ gap: 4 }}>
               <Text style={{ color: fg, fontWeight: '800' }}>🧾 {t('quote')} {m.body}</Text>
               <Text style={{ color: mine ? C.white : C.deep, fontWeight: '700' }}>{t('view_quote')} ›</Text>
             </Pressable>
           )}
+          {showTr && (
+            <View style={{ borderTopWidth: 1, borderTopColor: mine ? 'rgba(255,255,255,0.3)' : C.line, paddingTop: 6, gap: 3 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="language" size={12} color={mine ? '#FFE3EA' : C.muted} />
+                <Text style={{ fontSize: 11.5, color: mine ? '#FFE3EA' : C.muted, fontWeight: '700' }}>{t('elengi_translation')}</Text>
+              </View>
+              <Text style={{ color: mine ? C.white : C.ink, fontSize: 15, lineHeight: 20 }}>{tr}</Text>
+            </View>
+          )}
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
             {m.kind === 'voice' && !m.translations?.transcript && <Pressable onPress={() => transcribe(m)}><Text style={{ color: mine ? C.white : C.deep, fontSize: 12.5, fontWeight: '700' }}>{t('transcribe')}</Text></Pressable>}
-            {canTranslate && <Pressable onPress={() => translateMsg(m)}><Text style={{ color: mine ? C.white : C.deep, fontSize: 12.5, fontWeight: '700' }}>{t('translate')}</Text></Pressable>}
-            {tr && <Pressable onPress={() => setShowOriginal((o) => ({ ...o, [m.id]: !o[m.id] }))}><Text style={{ color: mine ? '#FFE3EA' : C.muted, fontSize: 12 }}>{showOriginal[m.id] ? t('translate') : `${t('translated')} · ${langName(m.lang)} · ${t('original')}`}</Text></Pressable>}
+            {foreign && !tr && (!auto || ai?.translate === false) && <Pressable onPress={() => translateOne(m)}><Text style={{ color: mine ? C.white : C.deep, fontSize: 12.5, fontWeight: '700' }}>{t('translate')}</Text></Pressable>}
+            {foreign && !tr && auto && ai?.translate !== false && <Text style={{ fontSize: 11.5, color: mine ? '#FFE3EA' : C.muted }}>{t('translating')}</Text>}
+            {foreign && tr && <Pressable onPress={() => setShowOriginal((o) => ({ ...o, [m.id]: !o[m.id] }))}><Text style={{ color: mine ? '#FFE3EA' : C.muted, fontSize: 11.5 }}>{showOriginal[m.id] ? t('show_translation') : t('hide_translation')}</Text></Pressable>}
             <Text style={{ color: mine ? '#FFE3EA' : C.muted, fontSize: 11 }}>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
           </View>
-        </View>
+        </Pressable>
+        {mine && lastMine?.id === m.id && <Text style={{ fontSize: 11.5, color: readByOther ? C.blue : C.muted, textAlign: 'right', marginTop: 2 }}>{readByOther ? t('read') : t('sent')}</Text>}
         {mine && m.risk_flag && <Text style={{ fontSize: 11.5, color: C.muted, marginTop: 2, textAlign: 'right' }}>{t('masked')}</Text>}
-      </Pressable>
+      </View>
     );
   }
 
-  if (!msgs) return <Loading />;
-  const callsOn = conv?.stores?.calls_enabled !== false;
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={90}>
-      <Stack.Screen options={{ title, headerRight: () => callsOn ? (
-        <View style={{ flexDirection: 'row', gap: 18 }}>
-          <Pressable onPress={() => router.push(`/call/${id}?kind=voice`)} accessibilityLabel={t('call_voice')} hitSlop={8}><Ionicons name="call-outline" size={22} color="#fff" /></Pressable>
-          <Pressable onPress={() => router.push(`/call/${id}?kind=video`)} accessibilityLabel={t('call_video')} hitSlop={8}><Ionicons name="videocam-outline" size={24} color="#fff" /></Pressable>
-        </View>) : null }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, backgroundColor: C.white, borderBottomWidth: 1, borderBottomColor: C.line }}>
-        <Text style={{ color: C.text, fontWeight: '600' }}>{t('auto_translate')} · {langName(lang)}</Text>
-        <Switch value={auto} onValueChange={setAuto} trackColor={{ true: C.rose }} thumbColor={auto ? C.brand : undefined} />
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: '#F1EDEF' }}>
+      {/* En-tête */}
+      <View style={{ backgroundColor: C.white, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} hitSlop={10} style={{ padding: 4 }} accessibilityLabel="retour">
+          <Ionicons name="chevron-back" size={26} color={C.ink} />
+        </Pressable>
+        <Pressable onPress={() => buyer && router.push(`/store/${store.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Avatar uri={buyer ? publicUrl('store-assets', store.contact_avatar_path || store.logo_path) : undefined} name={title} size={40} online={buyer && !!store.active_recently} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16 }} numberOfLines={1}>{title}</Text>
+            <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>
+              {[sub, time ? t('local_time', time) : null, resp ? t('replies_in', resp) : null].filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+        </Pressable>
+        {buyer && <Pressable onPress={() => router.push(`/store/${store.id}`)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('store_btn')}><Ionicons name="storefront-outline" size={23} color={C.ink} /></Pressable>}
+        {callsOn && <Pressable onPress={() => call('voice')} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={t('call_voice')}><Ionicons name="call-outline" size={22} color={C.ink} /></Pressable>}
+        <Pressable onPress={() => setMore(true)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel="menu"><Ionicons name="ellipsis-horizontal" size={23} color={C.ink} /></Pressable>
       </View>
-      <FlatList inverted data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12 }} renderItem={({ item }) => <Bubble m={item} />}
-        ListFooterComponent={<Text style={{ color: C.muted, fontSize: 12.5, textAlign: 'center', padding: 12 }}>{t('safety')}</Text>} />
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, paddingBottom: 24, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Pressable onPress={sendPhoto} accessibilityLabel={t('photo')} style={{ padding: 6 }}><Ionicons name="image-outline" size={26} color={C.deep} /></Pressable>
+
+      <FlatList inverted data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12 }} keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={aiTyping ? (
+          <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4, borderWidth: 1, borderColor: '#DCCFF7' }}>
+            <Ionicons name="sparkles" size={14} color={C.ai} />
+            <TypingDots color={C.ai} />
+            <Text style={{ color: C.muted, fontSize: 12.5 }}>{t('ai_typing')}</Text>
+          </View>
+        ) : null}
+        ListFooterComponent={<WelcomeCard storeName={store.name} product={product} seller={!buyer} onSendProduct={sendProduct} onQuote={quote} />}
+        renderItem={({ item }) => <Bubble m={item} />} />
+
+      {/* Suggestions rapides */}
+      {!recording && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 10, paddingVertical: 6 }} style={{ flexGrow: 0 }}>
+          {buyer && (
+            <Pressable onPress={quote} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, backgroundColor: C.ink, paddingHorizontal: 12, paddingVertical: 7 }}>
+              <Ionicons name="document-text-outline" size={14} color={C.white} />
+              <Text style={{ color: C.white, fontWeight: '700', fontSize: 13 }}>{t('request_quote')}</Text>
+            </Pressable>
+          )}
+          {chips.map((k) => (
+            <Pressable key={k} onPress={() => sendText(t(k))} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
+              <Text style={{ color: C.text, fontSize: 13 }}>{t(k)}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Traduction en direct */}
+      <View style={{ backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 12, paddingTop: 6, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Ionicons name="language-outline" size={18} color={live ? C.brand : C.muted} />
+          <Text style={{ flex: 1, color: C.text, fontSize: 13 }}>{t('live_translate')}</Text>
+          <Pressable onPress={() => setLangSheet(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderColor: C.line, borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: C.ink }}>{lang.toUpperCase()} → {target.toUpperCase()}</Text>
+            <Ionicons name="chevron-down" size={13} color={C.muted} />
+          </Pressable>
+          <Switch value={live} onValueChange={(v) => { setLive(v); if (!v) setPreview(null); }} trackColor={{ true: C.rose }} thumbColor={live ? C.brand : undefined} style={{ transform: [{ scale: 0.85 }] }} />
+        </View>
+        {live && text.trim() ? (
+          <Text style={{ color: preview ? C.ink : C.muted, fontSize: 13.5, paddingBottom: 2 }} numberOfLines={3}>
+            {preview && preview.src === text.trim() ? `${LANG_NAMES[target] ?? target} : ${preview.text}` : t('translating')}
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Saisie */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8, backgroundColor: C.white }}>
+        <Pressable onPress={() => setPlus(true)} accessibilityLabel={t('more')} style={{ padding: 6 }}><Ionicons name="add-circle-outline" size={28} color={C.ink} /></Pressable>
         {recording ? (
           <Text style={{ flex: 1, color: C.brand, fontWeight: '700', paddingVertical: 12 }}>● {Math.round((rec.durationMillis ?? 0) / 1000)} s — {t('recording')}</Text>
         ) : (
-          <TextInput value={text} onChangeText={setText} placeholder={t('type_message')} placeholderTextColor={C.muted} multiline
-            style={{ flex: 1, maxHeight: 120, borderWidth: 1, borderColor: C.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, color: C.ink }} />
+          <TextInput value={text} onChangeText={setText} placeholder={t('type_message')} placeholderTextColor={C.muted} multiline maxLength={4000}
+            style={{ flex: 1, maxHeight: 120, minHeight: 42, borderRadius: 21, backgroundColor: C.paper, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16, color: C.ink }} />
         )}
         {text.trim() && !recording ? (
-          <Pressable onPress={sendText} disabled={sending} accessibilityLabel="envoyer" style={{ backgroundColor: C.brand, borderRadius: 22, padding: 10 }}><Ionicons name="send" size={20} color="#fff" /></Pressable>
+          <Pressable onPress={() => sendText()} disabled={sending} accessibilityLabel={t('send')} style={{ backgroundColor: C.brand, borderRadius: 22, padding: 11 }}>
+            <Ionicons name="send" size={19} color={C.white} />
+          </Pressable>
         ) : (
-          <Pressable onPress={toggleRecord} disabled={sending} accessibilityLabel={t('voice')} style={{ backgroundColor: recording ? C.deep : C.brand, borderRadius: 22, padding: 10 }}>
-            <Ionicons name={recording ? 'stop' : 'mic'} size={20} color="#fff" />
+          <Pressable onPress={toggleRecord} disabled={sending} accessibilityLabel={t('voice')} style={{ backgroundColor: recording ? C.deep : C.brand, borderRadius: 22, padding: 11 }}>
+            <Ionicons name={recording ? 'stop' : 'mic'} size={19} color={C.white} />
           </Pressable>
         )}
       </View>
+
+      {/* Feuilles */}
+      <Sheet visible={plus} onClose={() => setPlus(false)} title={t('send_more')}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {([
+            ['images-outline', t('photo'), () => sendImage(false)],
+            ['camera-outline', t('camera'), () => sendImage(true)],
+            ...(product && buyer ? [['cube-outline', t('send_product'), sendProduct]] : []),
+            ['document-text-outline', t('request_quote'), quote],
+            ...(callsOn ? [['call-outline', t('call_voice'), () => call('voice')], ['videocam-outline', t('call_video'), () => call('video')]] : []),
+          ] as [string, string, () => void][]).map(([icon, label, fn]) => (
+            <Pressable key={label} onPress={fn} style={{ width: '25%', alignItems: 'center', gap: 6, paddingVertical: 10 }}>
+              <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={icon as any} size={25} color={C.ink} />
+              </View>
+              <Text style={{ fontSize: 12, color: C.text, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>
+      <ActionSheet visible={more} onClose={() => setMore(false)} title={title} actions={[
+        ...(buyer ? [{ label: t('store_btn'), icon: 'storefront-outline', onPress: () => router.push(`/store/${store.id}`) }] : []),
+        ...(callsOn ? [{ label: t('call_video'), icon: 'videocam-outline', onPress: () => call('video') }] : []),
+        { label: auto ? t('auto_translate_off') : t('auto_translate_on'), icon: 'language-outline', onPress: () => setAuto(!auto) },
+        { label: t('archive'), icon: 'archive-outline', onPress: archive },
+        { label: t('block'), icon: 'ban-outline', danger: true, onPress: block },
+      ]} />
+      <ActionSheet visible={!!menu} onClose={() => setMenu(null)} title={t('message')} actions={menu ? [
+        ...(menu.body ? [{ label: t('copy'), icon: 'copy-outline', onPress: async () => { await Clipboard.setStringAsync(menu.translations?.[lang] && !showOriginal[menu.id] ? `${menu.body}\n${menu.translations[lang]}` : menu.body); toast(t('copied')); } }] : []),
+        ...(menu.sender_id !== userId && (menu.body || menu.translations?.transcript) && menu.lang !== lang ? [{ label: t('translate'), icon: 'language-outline', onPress: () => translateOne(menu) }] : []),
+        ...(menu.sender_id !== userId ? [{ label: t('report'), icon: 'flag-outline', onPress: () => report(menu) }, { label: t('block'), icon: 'ban-outline', danger: true, onPress: block }] : []),
+      ] : []} />
+      <Sheet visible={langSheet} onClose={() => setLangSheet(false)} title={t('translate_to')}>
+        {Object.keys(LANG_NAMES).filter((k) => k !== lang).map((k) => (
+          <Pressable key={k} onPress={() => { setTarget(k); setLangSheet(false); setLive(true); }} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 10 }}>
+            <Text style={{ flex: 1, fontSize: 16, color: C.ink }}>{LANG_NAMES[k]}</Text>
+            {target === k && <Ionicons name="checkmark" size={20} color={C.brand} />}
+          </Pressable>
+        ))}
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }

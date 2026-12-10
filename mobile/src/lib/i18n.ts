@@ -1,5 +1,7 @@
 // Textes de l'application en français, anglais, lingala et swahili.
 // Lingala et swahili : première version, à faire relire par des locuteurs natifs avant publication.
+import { S2 } from './strings';
+
 export type Lang = 'fr' | 'en' | 'ln' | 'sw';
 export const LANGS: { code: Lang; label: string }[] = [
   { code: 'fr', label: 'Français' }, { code: 'en', label: 'English' }, { code: 'ln', label: 'Lingála' }, { code: 'sw', label: 'Kiswahili' },
@@ -114,6 +116,7 @@ const S: Record<string, [string, string, string, string]> = {
   orders_status_cancelled: ['Annulée', 'Cancelled', 'Etikami', 'Imeghairiwa'],
   orders_status_refunded: ['Remboursée', 'Refunded', 'Mbongo ezongisami', 'Imerejeshewa'],
   orders_status_disputed: ['En litige', 'In dispute', 'Na ntembe', 'Ina mgogoro'],
+  quote_status_draft: ['Brouillon', 'Draft', 'Ebongisami naino', 'Rasimu'],
   quote_status_sent: ['En attente de votre réponse', 'Awaiting your answer', 'Ezali kozela eyano na yo', 'Inasubiri jibu lako'],
   quote_status_accepted: ['Accepté', 'Accepted', 'Endimami', 'Imekubaliwa'],
   quote_status_declined: ['Refusé', 'Declined', 'Eboyami', 'Imekataliwa'],
@@ -293,12 +296,14 @@ const S: Record<string, [string, string, string, string]> = {
   sort_price_asc: ['Prix croissant', 'Lowest price', 'Ntalo ya se liboso', 'Bei ya chini kwanza'],
   sort_new: ['Nouveautés', 'Newest', 'Biloko ya sika', 'Mpya zaidi'],
 };
+// Textes des écrans ajoutés avec la grande plateforme : les clés déjà définies ci-dessus gardent leur texte.
+for (const k of Object.keys(S2)) if (!S[k]) S[k] = S2[k];
 
 export function translate(lang: Lang, key: string, ...args: (string | number)[]) {
   const row = S[key];
   if (!row) return key;
   const i = ['fr', 'en', 'ln', 'sw'].indexOf(lang);
   let s = row[i] || row[0];
-  args.forEach((a, n) => { s = s.replace(`%${n + 1}`, String(a)); });
+  args.forEach((a, n) => { s = s.split(`%${n + 1}`).join(String(a)); });
   return s;
 }

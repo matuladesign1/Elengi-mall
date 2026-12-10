@@ -1,101 +1,99 @@
-// Mes commandes : suivi, réception, avis après livraison, signalement d'un problème (litige examiné par l'équipe)
-import { router, Stack, useFocusEffect } from 'expo-router';
+// Mes commandes par étape : à payer, à expédier, à recevoir, avis à laisser, remboursements et litiges, payées (factures)
+import { Image } from 'expo-image';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { useApp } from '@/lib/app';
-import { Button, Empty, Loading, Pill, s } from '@/ui';
-import { Sheet } from '@/shop';
-import { C } from '@/theme';
+import { publicUrl } from '@/lib/media';
+import { dateLabel, useApp } from '@/lib/app';
+import { SignedOut, Chips, EmptyState, ListSkeleton, PrimaryButton, sx } from '@/components';
+import { firstImage } from '@/shop';
+import { DisputeSheet, ORDER_SELECT, StatusPill } from '@/orders';
+import { C, R } from '@/theme';
 
-const REASONS = ['not_received', 'not_as_described', 'damaged', 'late', 'other'] as const;
+const TABS = ['all', 'pending_payment', 'to_ship', 'to_receive', 'to_review', 'refunds', 'paid'] as const;
 
-function DisputeSheet({ order, onClose, onDone }: { order: any; onClose: () => void; onDone: () => void }) {
-  const { t, userId } = useApp();
-  const [reason, setReason] = useState<(typeof REASONS)[number]>('not_received');
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function send() {
-    setBusy(true);
-    const { error } = await supabase.from('disputes').insert({ order_id: order.id, opened_by: userId, reason, description: text.trim() || null });
-    setBusy(false);
-    if (error) return Alert.alert('Elengi Mall', error.message);
-    Alert.alert('Elengi Mall', t('dispute_sent'));
-    onDone();
+function matches(o: any, tab: string) {
+  const openDispute = (o.disputes ?? []).some((d: any) => ['open', 'under_review'].includes(d.status));
+  switch (tab) {
+    case 'pending_payment': return o.status === 'pending_payment';
+    case 'to_ship': return ['paid', 'preparing'].includes(o.status);
+    case 'to_receive': return o.status === 'shipped';
+    case 'to_review': return ['delivered', 'completed'].includes(o.status) && !(o.reviews ?? []).length;
+    case 'refunds': return ['refunded', 'disputed'].includes(o.status) || openDispute;
+    case 'paid': return !!o.paid_at;
+    default: return true;
   }
-  return (
-    <Sheet visible onClose={onClose} title={t('report_problem')} footer={<Button title={t('send')} busy={busy} onPress={send} />}>
-      <Text style={s.small}>{order.number} · {order.stores?.name}</Text>
-      {REASONS.map((r) => (
-        <Pressable key={r} onPress={() => setReason(r)} accessibilityRole="radio" accessibilityState={{ selected: reason === r }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
-          <Ionicons name={reason === r ? 'radio-button-on' : 'radio-button-off'} size={22} color={reason === r ? C.brand : C.muted} />
-          <Text style={{ fontSize: 15.5, color: C.text }}>{t(`dr_${r}`)}</Text>
-        </Pressable>
-      ))}
-      <TextInput value={text} onChangeText={setText} multiline maxLength={2000} placeholder={t('dispute_details')} placeholderTextColor={C.muted}
-        style={{ minHeight: 90, textAlignVertical: 'top', borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, fontSize: 15, color: C.ink }} />
-    </Sheet>
-  );
 }
 
 export default function Orders() {
-  const { t, price, userId } = useApp();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const { t, lang, money, userId, refreshCounts } = useApp();
+  const [tab, setTab] = useState<string>(params.tab && (TABS as readonly string[]).includes(params.tab) ? params.tab : 'all');
   const [rows, setRows] = useState<any[] | null>(null);
   const [dispute, setDispute] = useState<any>(null);
-  const load = useCallback(() => {
-    supabase.from('orders').select('*, order_items(description, quantity), stores(name), disputes(id, status), reviews(id)')
-      .eq('buyer_id', userId).order('created_at', { ascending: false })
-      .then(({ data }) => setRows(data ?? []));
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('orders').select(ORDER_SELECT).eq('buyer_id', userId).order('created_at', { ascending: false }).limit(200);
+    setRows(data ?? []);
   }, [userId]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function setStatus(id: string, status: string) {
     const { error } = await supabase.rpc('update_order_status', { p_order: id, p_status: status, p_note: null });
-    if (error) Alert.alert('Elengi Mall', error.message); else load();
+    if (error) Alert.alert('Elengi Mall', error.message); else { load(); refreshCounts(); }
   }
-  if (!rows) return <Loading />;
+  const confirmCancel = (o: any) => Alert.alert(t('cancel_order'), t('cancel_order_q', o.number), [{ text: t('back'), style: 'cancel' }, { text: t('cancel_order'), style: 'destructive', onPress: () => setStatus(o.id, 'cancelled') }]);
+  const confirmReceived = (o: any) => Alert.alert(t('received'), t('received_q'), [{ text: t('back'), style: 'cancel' }, { text: t('received'), onPress: () => setStatus(o.id, 'delivered') }]);
+  const list = (rows ?? []).filter((o) => matches(o, tab));
+
+  if (!userId) return <SignedOut icon="receipt-outline" />;
   return (
-    <>
-      <FlatList data={rows} keyExtractor={(o) => o.id} contentContainerStyle={{ padding: 16, gap: 12 }}
-        ListHeaderComponent={<Stack.Screen options={{ title: t('my_orders') }} />}
-        ListEmptyComponent={<Empty text={t('no_orders')} />}
+    <View style={{ flex: 1 }}>
+      <View style={{ backgroundColor: C.white }}>
+        <Chips value={tab} onChange={setTab} items={TABS.map((k) => ({ key: k, label: t(k === 'all' ? 'all' : k === 'pending_payment' ? 'to_pay' : k === 'paid' ? 'invoices' : k) }))} />
+      </View>
+      <FlatList data={list} keyExtractor={(o) => o.id} contentContainerStyle={{ padding: 8, gap: 8 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} colors={[C.brand]} />}
+        ListEmptyComponent={rows === null ? <ListSkeleton n={4} /> : <EmptyState icon="receipt-outline" title={t('no_orders')} action={t('explore_products')} onAction={() => router.push('/')} />}
         renderItem={({ item: o }) => {
           const openDispute = (o.disputes ?? []).some((x: any) => ['open', 'under_review'].includes(x.status));
           const delivered = ['delivered', 'completed'].includes(o.status);
+          const items: any[] = o.order_items ?? [];
           return (
-            <View style={s.section}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800' }}>{o.number}</Text>
-                <Pill text={t(`orders_status_${o.status}`)} tone={['delivered', 'completed', 'paid'].includes(o.status) ? 'good' : ['cancelled', 'refunded', 'disputed'].includes(o.status) ? 'neutral' : 'wait'} />
+            <Pressable onPress={() => router.push(`/order/${o.id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 12, gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ flex: 1, fontWeight: '800', color: C.ink }} numberOfLines={1}>{o.stores?.name}</Text>
+                <StatusPill s={o.status} />
               </View>
-              <Text style={{ fontWeight: '600' }}>{o.stores?.name}</Text>
-              <Text style={s.small}>{(o.order_items ?? []).map((i: any) => `${i.quantity} × ${i.description}`).join(' · ')}</Text>
-              <Text style={{ fontWeight: '800', fontSize: 16 }}>{t('total')} : {price(o.total, o.currency)}</Text>
-              {o.status === 'pending_payment' && (
-                <>
-                  <Text style={s.small}>{t('pay_notice')}</Text>
-                  <Button kind="ghost" title={t('cancel')} onPress={() => setStatus(o.id, 'cancelled')} />
-                </>
-              )}
-              {o.status === 'shipped' && <Button title={t('received')} onPress={() => setStatus(o.id, 'delivered')} />}
-              {delivered && (o.reviews ?? []).length === 0 && <Button icon="star-outline" title={t('write_review')} onPress={() => router.push(`/review/${o.id}`)} />}
-              {delivered && (o.reviews ?? []).length > 0 && (
-                <Pressable onPress={() => router.push(`/review/${o.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="checkmark-circle" size={18} color={C.good} />
-                  <Text style={{ color: C.good, fontWeight: '700' }}>{t('review_done')}</Text>
-                </Pressable>
-              )}
-              {openDispute ? (
-                <Text style={{ color: C.wait, fontWeight: '600' }}>{t('dispute_open')}</Text>
-              ) : ['paid', 'preparing', 'shipped', 'delivered', 'completed'].includes(o.status) && (
-                <Button kind="ghost" icon="alert-circle-outline" title={t('report_problem')} onPress={() => setDispute(o)} />
-              )}
-            </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {items.slice(0, 6).map((i) => (
+                  <View key={i.id} style={{ width: 68, gap: 2 }}>
+                    <Image source={publicUrl('product-media', firstImage(i.products))} style={{ width: 68, height: 68, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
+                    <Text style={sx.small}>× {i.quantity}</Text>
+                  </View>
+                ))}
+                {items.length === 1 && <Text style={{ flex: 1, color: C.text, maxWidth: 220 }} numberOfLines={3}>{items[0].description}</Text>}
+              </ScrollView>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[sx.small, { flex: 1 }]}>{o.number} · {dateLabel(o.created_at, lang)}</Text>
+                <Text style={{ fontWeight: '800', fontSize: 16, color: C.ink }}>{money(o.total, o.currency)}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                {o.status === 'pending_payment' && <>
+                  <PrimaryButton title={t('cancel')} tone="outline" style={{ height: 38 }} onPress={() => confirmCancel(o)} />
+                  <PrimaryButton title={t('pay_now')} style={{ height: 38 }} onPress={() => router.push({ pathname: '/pay', params: { ids: o.id } })} />
+                </>}
+                {o.status === 'shipped' && <PrimaryButton title={t('received')} style={{ height: 38 }} onPress={() => confirmReceived(o)} />}
+                {delivered && !(o.reviews ?? []).length && <PrimaryButton title={t('write_review')} icon="star-outline" style={{ height: 38 }} onPress={() => router.push(`/review/${o.id}`)} />}
+                {!openDispute && ['paid', 'preparing', 'shipped', 'delivered', 'completed'].includes(o.status) &&
+                  <PrimaryButton title={t('report_problem')} tone="outline" style={{ height: 38 }} onPress={() => setDispute(o)} />}
+              </View>
+              {openDispute && <Text style={{ color: C.wait, fontWeight: '600' }}>{t('dispute_open')}</Text>}
+            </Pressable>
           );
         }} />
       {dispute && <DisputeSheet order={dispute} onClose={() => setDispute(null)} onDone={() => { setDispute(null); load(); }} />}
-    </>
+    </View>
   );
 }

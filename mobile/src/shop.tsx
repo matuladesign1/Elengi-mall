@@ -1,8 +1,8 @@
 // Éléments communs de la vitrine : cartes produit, étoiles, badge « Vérifié », feuilles du bas, avis, indicateurs fournisseur.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
@@ -15,7 +15,7 @@ export const BLUE_BG = '#EAF1FF';
 export const STAR = '#F08C1A';
 
 // Colonnes demandées pour chaque carte produit (photos, boutique, certification vérifiée)
-export const CARD_SELECT = '*, product_media(path, sort, kind), stores(id, name, status, city, country_code), certifications(id)';
+export const CARD_SELECT = '*, product_media(path, sort, kind), stores(id, name, status, city, country_code, created_at, seller_type, buyers_count, repeat_buyers), certifications(id)';
 
 export const flag = (cc?: string | null) =>
   cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '';
@@ -77,26 +77,94 @@ export function SectionHead({ title, onPress, right }: { title: string; onPress?
   );
 }
 
-// Carte de la grille (accueil, recherche, boutique)
-export function ProductCard({ p, width }: { p: any; width: number }) {
-  const { t, lang, range } = useApp();
+// Années de présence sur Elengi Mall : « Nouveau », « 1 an », « 3 ans »
+export function yearsShort(joined: string | null | undefined, t: (k: string, ...a: (string | number)[]) => string) {
+  if (!joined) return '';
+  const y = Math.floor((Date.now() - new Date(joined).getTime()) / (365.25 * 86400000));
+  return y < 1 ? t('new_short') : t('yrs_n', y);
+}
+export const repeatRate = (s: any) => (s && Number(s.buyers_count) >= 5 ? Number(s.repeat_buyers) / Number(s.buyers_count) : null);
+export const pctLabel = (v: number, lang: string) => `${new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: 0 }).format(v * 100)} %`;
+
+export function similarSearch(p: any, label: string) {
+  router.push({ pathname: '/search', params: { q: String(p.title ?? '').split(/\s+/).slice(0, 3).join(' '), category: p.category_id ?? undefined, similar: p.id, label } });
+}
+
+// Carte de la grille (accueil, recherche, boutique) : photo, titre, prix, minimum de commande, ventes, fournisseur
+export function ProductCard({ p, width, onLongPress }: { p: any; width: number; onLongPress?: () => void }) {
+  const { t, lang, range, dataSaver } = useApp();
   const certified = (p.certifications ?? []).length > 0;
+  const s = p.stores;
+  const rr = repeatRate(s);
   return (
-    <Pressable onPress={() => router.push(`/product/${p.id}`)} style={[st.card, { width }]} accessibilityRole="button" accessibilityLabel={p.title}>
-      <Image source={publicUrl('product-media', firstImage(p))} style={{ width: '100%', aspectRatio: 1, backgroundColor: C.paper }} contentFit="cover" transition={150} />
-      <View style={{ padding: 9, gap: 3 }}>
-        {certified && <View style={{ alignSelf: 'flex-start' }}><Tag text={t('certified')} tone="green" icon="ribbon-outline" /></View>}
+    <Pressable onPress={() => router.push(`/product/${p.id}`)} onLongPress={onLongPress} delayLongPress={350} style={({ pressed }) => [st.card, { width, opacity: pressed ? 0.92 : 1 }]} accessibilityRole="button" accessibilityLabel={p.title}>
+      <View>
+        <Image source={publicUrl('product-media', firstImage(p))} style={{ width: '100%', aspectRatio: 1, backgroundColor: C.paper }} contentFit="cover"
+          transition={dataSaver ? 0 : 160} priority={dataSaver ? 'low' : 'normal'} recyclingKey={p.id} />
+        <Pressable onPress={() => similarSearch(p, t('visual_search'))} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('visual_search')}
+          style={{ position: 'absolute', right: 6, bottom: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="scan-outline" size={17} color={C.ink} />
+        </Pressable>
+        {p.is_sponsored ? <Text style={st.sponsored}>{t('sponsored')}</Text> : null}
+      </View>
+      <View style={{ padding: 8, gap: 3 }}>
         <Text numberOfLines={2} style={st.cardTitle}>{p.title}</Text>
         <Text style={st.cardPrice} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
         <Text style={st.small} numberOfLines={1}>{t('min_order', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
-        {p.sold_count > 0 && <Text style={st.small}>{t('sold_n', compactCount(p.sold_count, lang))}</Text>}
-        {p.stores?.name && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            {p.stores.status === 'verified' && <Ionicons name="shield-checkmark" size={13} color={BLUE} />}
-            <Text style={[st.small, { flexShrink: 1 }]} numberOfLines={1}>{p.stores.name}</Text>
+        {p.sold_count > 0 && <Text style={st.small} numberOfLines={1}>{t('sold_n', compactCount(p.sold_count, lang))}</Text>}
+        {s?.name ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+            {s.status === 'verified' && <Ionicons name="shield-checkmark" size={12} color={BLUE} />}
+            {s.status === 'verified' && <Text style={st.verified}>{t('verified_short')}</Text>}
+            <Text style={[st.small, { flexShrink: 1 }]} numberOfLines={1}>
+              {[yearsShort(s.created_at, t), s.country_code].filter(Boolean).join(' · ')} {flag(s.country_code)}
+            </Text>
           </View>
+        ) : null}
+        {rr != null && <Text style={st.small} numberOfLines={1}>{t('repeat_rate', pctLabel(rr, lang))}</Text>}
+        {certified && <View style={{ alignSelf: 'flex-start', marginTop: 2 }}><Tag text={t('certified')} tone="green" icon="ribbon-outline" /></View>}
+      </View>
+    </Pressable>
+  );
+}
+
+// Carte fournisseur de l'onglet « Fabricants » : identité, indicateurs réels et trois produits phares
+export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {
+  const { t, lang, range, countryName } = useApp();
+  const products: any[] = s.products ?? [];
+  return (
+    <Pressable onPress={() => router.push(`/store/${s.id}`)} style={({ pressed }) => [{ backgroundColor: C.white, borderRadius: 12, padding: 12, gap: 10, marginHorizontal: 8, marginTop: 8, opacity: pressed ? 0.94 : 1 }]}
+      accessibilityRole="button" accessibilityLabel={s.name}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        <Image source={publicUrl('store-assets', s.logo_path) ?? require('../assets/icon.png')} style={{ width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }} contentFit="contain" />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontSize: 15.5, fontWeight: '800', color: C.ink }} numberOfLines={1}>{s.name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            {s.verified && <><Ionicons name="shield-checkmark" size={12} color={BLUE} /><Text style={st.verified}>{t('verified_short')}</Text></>}
+            <Text style={st.small} numberOfLines={1}>{[t(`st_${s.seller_type}`), yearsShort(s.joined_at, t), countryName(s.country_code)].filter(Boolean).join(' · ')} {flag(s.country_code)}</Text>
+          </View>
+          <Text style={st.small} numberOfLines={1}>
+            {[s.rating_count > 0 ? `★ ${Number(s.rating).toFixed(1)} (${s.rating_count})` : null, t('products_n', s.product_count ?? 0),
+              s.repeat_rate != null ? t('repeat_rate', pctLabel(Number(s.repeat_rate), lang)) : null].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        {onChat && (
+          <Pressable onPress={onChat} hitSlop={6} accessibilityRole="button" style={{ borderWidth: 1.2, borderColor: C.ink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <Text style={{ fontWeight: '700', color: C.ink, fontSize: 13.5 }}>{t('chat_short')}</Text>
+          </Pressable>
         )}
       </View>
+      {products.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {products.slice(0, 3).map((p) => (
+            <Pressable key={p.id} onPress={() => router.push(`/product/${p.id}`)} style={{ flex: 1, gap: 4 }}>
+              <Image source={publicUrl('product-media', p.image)} style={{ width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" transition={140} />
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: C.ink }} numberOfLines={1}>{range(p.price_min, p.price_max, p.currency)}</Text>
+              <Text style={st.small} numberOfLines={1}>{t('min_short', `${p.moq} ${unitLabel(p.unit, lang, p.moq)}`)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -125,22 +193,50 @@ export function Strip({ title, items, onMore, sub }: { title: string; items: any
   );
 }
 
-export function Sheet({ visible, onClose, title, children, footer }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ visible, onClose, title, children, footer, scroll = true }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const insets = useSafeAreaInsets();
+  const y = useRef(new Animated.Value(500)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!visible) return;
+    y.setValue(500); fade.setValue(0);
+    Animated.parallel([
+      Animated.spring(y, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 4 }),
+      Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }),
+    ]).start();
+  }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,0,8,0.45)' }}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="fermer" />
-        <View style={{ backgroundColor: C.white, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '88%', paddingBottom: insets.bottom + 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line }}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,0,8,0.45)', opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="fermer" />
+        </Animated.View>
+        <Animated.View style={{ backgroundColor: C.white, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%', paddingBottom: insets.bottom + 8, transform: [{ translateY: y }] }}>
+          <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} /></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: C.ink }}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="fermer"><Ionicons name="close" size={24} color={C.text} /></Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          {scroll ? <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+            : <View style={{ padding: 16, gap: 12, flexShrink: 1 }}>{children}</View>}
           {footer && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>{footer}</View>}
-        </View>
-      </View>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+// Menu d'actions (appui long sur une conversation, une adresse…)
+export function ActionSheet({ visible, title, actions, onClose }: { visible: boolean; title: string; actions: { label: string; icon?: any; danger?: boolean; onPress: () => void }[]; onClose: () => void }) {
+  return (
+    <Sheet visible={visible} onClose={onClose} title={title}>
+      {actions.map((a) => (
+        <Pressable key={a.label} onPress={() => { onClose(); setTimeout(a.onPress, 220); }} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1 }]} accessibilityRole="button">
+          {a.icon && <Ionicons name={a.icon} size={22} color={a.danger ? '#A3101C' : C.ink} />}
+          <Text style={{ fontSize: 16, color: a.danger ? '#A3101C' : C.ink }}>{a.label}</Text>
+        </Pressable>
+      ))}
+    </Sheet>
   );
 }
 
@@ -236,9 +332,11 @@ export function MoreFooter({ loading, end, text }: { loading: boolean; end: bool
 export const st = StyleSheet.create({
   head: { fontSize: 18, fontWeight: '800', color: C.ink, flexShrink: 1 },
   block: { backgroundColor: C.white, paddingHorizontal: 16, paddingVertical: 16, gap: 12, marginTop: 8 },
-  card: { backgroundColor: C.white, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  cardTitle: { fontSize: 14, color: C.ink, lineHeight: 18 },
-  cardPrice: { fontSize: 16, color: C.ink, fontWeight: '800' },
+  card: { backgroundColor: C.white, borderRadius: 10, overflow: 'hidden' },
+  cardTitle: { fontSize: 13.5, color: C.ink, lineHeight: 18, minHeight: 36 },
+  cardPrice: { fontSize: 16.5, color: C.ink, fontWeight: '800' },
+  verified: { color: BLUE, fontWeight: '800', fontSize: 12, fontStyle: 'italic' },
+  sponsored: { position: 'absolute', left: 6, top: 6, fontSize: 10.5, color: C.white, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   small: { fontSize: 12.5, color: C.muted },
   repeat: { fontSize: 11.5, color: '#9A4B00', backgroundColor: '#FFF4E5', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   highPill: { fontSize: 11, color: C.white, backgroundColor: C.good, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', fontWeight: '700' },

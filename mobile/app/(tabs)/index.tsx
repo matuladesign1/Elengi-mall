@@ -1,95 +1,198 @@
-// Accueil : recherche, catégories et tous les produits en défilement sans fin
+// Accueil : onglets Mode IA, Produits, Fabricants et Mondial ; recherche (texte, photo, voix), raccourcis réels de
+// l'acheteur, filtres et produits en défilement sans fin. Tout vient de la base : rien n'est inventé.
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router, useFocusEffect } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, FlatList, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { publicUrl } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
-import { Empty, Loading, ProductCard, s } from '@/ui';
-import { CARD_SELECT, MoreFooter, dedupe } from '@/shop';
-import { C } from '@/theme';
+import { usePaged } from '@/lib/hooks';
+import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
+import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
+import { AiSourcing } from '@/ai-sourcing';
+import { RfqSheet } from '@/rfq';
+import { C, R } from '@/theme';
 
-const PAGE = 20;
+type Top = 'ai' | 'products' | 'makers' | 'global';
+const GAP = 8;
+
+function QuickActions({ onRfq, onCustom }: { onRfq: () => void; onCustom: () => void }) {
+  const { t } = useApp();
+  const items: [string, string, string, () => void][] = [
+    ['grid-outline', 'qa_categories', '#FFF0E6', () => router.push('/categories')],
+    ['document-text-outline', 'qa_rfq', '#EEF3FF', onRfq],
+    ['color-palette-outline', 'qa_custom', '#F2ECFF', onCustom],
+    ['pricetags-outline', 'qa_coupons', '#FFEDF2', () => router.push('/coupons')],
+  ];
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: C.white, marginHorizontal: GAP, marginTop: GAP, borderRadius: R.md, paddingVertical: 12 }}>
+      {items.map(([icon, key, bg, fn]) => (
+        <PressScale key={key} onPress={fn} haptic style={{ flex: 1, alignItems: 'center', gap: 6 }} label={t(key)}>
+          <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={icon as any} size={23} color={C.ink} />
+          </View>
+          <Text style={{ fontSize: 12.5, color: C.text, textAlign: 'center', fontWeight: '600' }} numberOfLines={2}>{t(key)}</Text>
+        </PressScale>
+      ))}
+    </View>
+  );
+}
+
+// Raccourcis calculés par la base : dernier produit vu, dernier produit commandé, une catégorie à explorer
+function Shortcuts({ data }: { data: any }) {
+  const { t, lang, range } = useApp();
+  const items: { key: string; label: string; p: any; onPress: () => void }[] = [];
+  if (data?.history) items.push({ key: 'h', label: t('recently_viewed'), p: data.history, onPress: () => router.push('/history') });
+  if (data?.reorder) items.push({ key: 'r', label: t('order_again'), p: data.reorder, onPress: () => router.push(`/product/${data.reorder.id}`) });
+  if (data?.explore?.product) items.push({
+    key: 'e', label: t('explore_cat', pick(data.explore.category?.name, lang)), p: data.explore.product,
+    onPress: () => router.push({ pathname: '/search', params: { category: data.explore.category.id, label: pick(data.explore.category.name, lang) } }),
+  });
+  if (!items.length) return null;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: GAP, paddingHorizontal: GAP, paddingTop: GAP }}>
+      {items.map((x) => (
+        <PressScale key={x.key} onPress={x.onPress} style={{ width: 168, backgroundColor: C.white, borderRadius: R.md, padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <Image source={publicUrl('product-media', x.p.image)} style={{ width: 54, height: 54, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: C.ink }} numberOfLines={2}>{x.label}</Text>
+            <Text style={{ fontSize: 12.5, color: C.muted }} numberOfLines={1}>{range(x.p.price_min, x.p.price_max, x.p.currency)}</Text>
+          </View>
+        </PressScale>
+      ))}
+    </ScrollView>
+  );
+}
 
 export default function Home() {
-  const { t, lang } = useApp();
+  const { t, userId, country, countryName, requireAuth, dataSaver } = useApp();
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const [cats, setCats] = useState<any[]>([]);
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [end, setEnd] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const feed = useRef({ offset: 0, loading: false, end: false });
+  const [top, setTop] = useState<Top>('products');
+  const [chip, setChip] = useState('all');
+  const [makerZone, setMakerZone] = useState('all');
+  const [allSellers, setAllSellers] = useState(false);
+  const [hints, setHints] = useState<string[]>([]);
+  const [shortcuts, setShortcuts] = useState<any>(null);
+  const [rfq, setRfq] = useState(false);
+  const cardW = (width - GAP * 3) / 2;
+  const pageSize = dataSaver ? 10 : 20;
 
-  const page = useCallback(async (reset = false) => {
-    const f = feed.current;
-    if (f.loading || (!reset && f.end)) return;
-    f.loading = true; setBusy(true);
-    const offset = reset ? 0 : f.offset;
-    const { data, error } = await supabase.rpc('browse_products', { p_limit: PAGE, p_offset: offset }).select(CARD_SELECT);
-    const got = data ?? [];
-    f.offset = offset + got.length;
-    f.end = !error && got.length < PAGE;
-    setEnd(f.end);
-    setRows((r) => dedupe([...(reset || !r ? [] : r), ...got]));
-    f.loading = false; setBusy(false);
+  useFocusEffect(useCallback(() => {
+    setStatusBarStyle('light');
+    return () => setStatusBarStyle('dark');
+  }, []));
+  useEffect(() => {
+    supabase.rpc('trending_searches', { p_limit: 8 }).then(({ data }) => setHints(Array.isArray(data) && data.length ? data.map((q: string) => `${q}`) : []));
   }, []);
+  useEffect(() => {
+    if (!userId) { setShortcuts(null); return; }
+    supabase.rpc('home_shortcuts').then(({ data }) => setShortcuts(data ?? null));
+  }, [userId]);
 
-  const load = useCallback(async () => {
-    const c = await supabase.from('categories').select('id, name').is('parent_id', null).eq('is_active', true).order('sort');
-    setCats(c.data ?? []);
-    await page(true);
-  }, [page]);
-  useEffect(() => { load(); }, [load]);
+  const products = usePaged<any>(async (offset, limit) => {
+    const tab = top === 'global' ? 'global' : chip === 'local' ? 'local' : 'products';
+    const filter = top === 'global' ? 'all' : ['deals', 'custom', 'new'].includes(chip) ? chip : 'all';
+    const sort = top === 'products' && chip === 'all' && userId ? 'for_you' : 'popular';
+    const { data } = await supabase.rpc('feed_products', { p_tab: tab, p_filter: filter, p_country: country, p_sort: sort, p_limit: limit, p_offset: offset }).select(CARD_SELECT);
+    return data;
+  }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
 
-  const cardW = (width - 12 * 2 - 10) / 2;
+  const makers = usePaged<any>(async (offset, limit) => {
+    const { data } = await supabase.rpc('feed_stores', { p_type: allSellers ? null : 'manufacturer', p_tab: makerZone, p_country: country, p_limit: limit, p_offset: offset });
+    return Array.isArray(data) ? data : [];
+  }, [makerZone, allSellers, country], 12, top === 'makers');
+
+  async function chatWith(storeId: string) {
+    if (!requireAuth()) return;
+    const { data, error } = await supabase.rpc('start_conversation', { p_store: storeId, p_product: null });
+    if (error) return Alert.alert('Elengi Mall', error.message);
+    router.push(`/chat/${data}`);
+  }
+
+  const tabs = [
+    { key: 'ai', label: t('ai_mode'), icon: 'sparkles' },
+    { key: 'products', label: t('products') },
+    { key: 'makers', label: t('makers') },
+    { key: 'global', label: t('worldwide') },
+  ];
+  const chips = [
+    { key: 'all', label: t('all') }, { key: 'deals', label: t('deals'), icon: 'pricetag-outline' }, { key: 'popular', label: t('sort_popular') },
+    { key: 'custom', label: t('customization') }, { key: 'new', label: t('sort_new') }, { key: 'local', label: t('local_stock'), icon: 'location-outline' },
+  ];
+
+  const header = (
+    <GradientHeader style={{ paddingBottom: 12, paddingHorizontal: 12, gap: 8 }}>
+      <TopTabs items={tabs} value={top} onChange={(k) => setTop(k as Top)} tone="light" size={15.5} />
+      {top !== 'ai' && (
+        <SearchBar placeholder={t('search_ph')} hints={hints.length ? hints : undefined} onPress={() => router.push('/search')}
+          onCamera={() => router.push('/photo-search')} onMic={() => router.push({ pathname: '/search', params: { voice: '1' } })}
+          button buttonLabel={t('search')} />
+      )}
+    </GradientHeader>
+  );
+
+  if (top === 'ai') {
+    return <View style={{ flex: 1, backgroundColor: C.paper }}>{header}<AiSourcing /></View>;
+  }
+
+  if (top === 'makers') {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.paper }}>
+        {header}
+        <FlatList data={makers.rows ?? []} keyExtractor={(s) => s.id} onEndReached={makers.more} onEndReachedThreshold={0.6}
+          refreshControl={<RefreshControl refreshing={makers.refreshing} onRefresh={makers.refresh} colors={[C.brand]} />}
+          ListHeaderComponent={<Chips value={makerZone} onChange={setMakerZone} items={[
+            { key: 'all', label: allSellers ? t('all_suppliers') : t('all_makers') },
+            { key: 'local', label: t('near_you', countryName(country)), icon: 'location-outline' },
+            { key: 'global', label: t('international'), icon: 'earth-outline' },
+          ]} />}
+          ListEmptyComponent={makers.rows === null ? <ListSkeleton n={5} /> : (
+            <EmptyState icon="business-outline" title={allSellers ? t('no_suppliers') : t('no_makers')} text={allSellers ? undefined : t('no_makers_sub')}
+              action={allSellers ? undefined : t('see_all_suppliers')} onAction={() => setAllSellers(true)} />
+          )}
+          ListFooterComponent={makers.rows?.length ? <MoreFooter loading={makers.loading} end={makers.end} text={t('end_list')} /> : null}
+          renderItem={({ item }) => <StoreCard s={item} onChat={() => chatWith(item.id)} />} />
+      </View>
+    );
+  }
+
+  const isGlobal = top === 'global';
   return (
-    <FlatList
-      data={rows ?? []}
-      keyExtractor={(p) => p.id}
-      numColumns={2}
-      columnWrapperStyle={{ gap: 10, paddingHorizontal: 12 }}
-      contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
-      onEndReached={() => page()}
-      onEndReachedThreshold={0.8}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
-      ListHeaderComponent={
-        <View>
-          <View style={{ backgroundColor: C.brand, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 18, gap: 14 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Image source={require('../../assets/icon.png')} style={{ width: 34, height: 34, borderRadius: 8 }} />
-              <Text style={{ color: C.white, fontSize: 21, fontWeight: '800', letterSpacing: 0.3 }}>Elengi Mall</Text>
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      {header}
+      <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+        columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 16 }}
+        onEndReached={products.more} onEndReachedThreshold={0.7}
+        refreshControl={<RefreshControl refreshing={products.refreshing} onRefresh={async () => {
+          if (userId) supabase.rpc('home_shortcuts').then(({ data }) => setShortcuts(data ?? null));
+          await products.refresh();
+        }} colors={[C.brand]} />}
+        ListHeaderComponent={isGlobal ? (
+          <View style={{ margin: GAP, marginBottom: 0, backgroundColor: C.white, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.blueBg, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="earth" size={24} color={C.blue} />
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 999, paddingLeft: 16, paddingRight: 8 }}>
-              <Pressable onPress={() => router.push('/search')} accessibilityRole="search" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }}>
-                <Ionicons name="search" size={20} color={C.muted} />
-                <Text style={{ color: C.muted, flex: 1, fontSize: 15 }} numberOfLines={1}>{t('search_ph')}</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push({ pathname: '/search', params: { voice: '1' } })} accessibilityLabel={t('voice_search')} hitSlop={6} style={{ padding: 4 }}>
-                <Ionicons name="mic-outline" size={21} color={C.deep} />
-              </Pressable>
-              <Pressable onPress={() => router.push({ pathname: '/search', params: { photo: '1' } })} accessibilityLabel={t('photo_search')} hitSlop={6} style={{ padding: 4 }}>
-                <Ionicons name="camera-outline" size={21} color={C.deep} />
-              </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: C.ink }}>{t('global_title')}</Text>
+              <Text style={{ fontSize: 13, color: C.muted }}>{t('global_sub', countryName(country))}</Text>
             </View>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 12 }}>
-            {cats.map((c) => (
-              <Pressable key={c.id} onPress={() => router.push({ pathname: '/search', params: { category: c.id, label: pick(c.name, lang) } })}
-                style={{ backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
-                <Text style={{ color: C.text, fontWeight: '600' }}>{pick(c.name, lang)}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Text style={[s.h2, { paddingHorizontal: 12 }]}>{t('for_you')}</Text>
-        </View>
-      }
-      ListEmptyComponent={rows === null ? <Loading /> : <Empty text={t('no_results')} />}
-      ListFooterComponent={rows?.length ? <MoreFooter loading={busy} end={end} text={t('end_list')} /> : null}
-      renderItem={({ item }) => <ProductCard p={item} width={cardW} />}
-    />
+        ) : (
+          <View>
+            <QuickActions onRfq={() => (requireAuth() ? setRfq(true) : undefined)} onCustom={() => setChip('custom')} />
+            {userId ? <Shortcuts data={shortcuts} /> : null}
+            <Chips items={chips} value={chip} onChange={setChip} />
+          </View>
+        )}
+        ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (
+          <EmptyState icon={isGlobal ? 'earth-outline' : 'cube-outline'} title={t('no_results')} text={isGlobal ? t('global_empty') : t('feed_empty')} />
+        )}
+        ListFooterComponent={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
+        renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
+      <RfqSheet visible={rfq} onClose={() => setRfq(false)} />
+    </View>
   );
 }

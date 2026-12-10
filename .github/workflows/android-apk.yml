@@ -42,6 +42,9 @@ jobs:
       EXPO_PUBLIC_SUPABASE_KEY: sb_publishable_s20kpivHWotgMlLreZ13KA_ATsU6835
       EXPO_PUBLIC_WEB_URL: https://elengi-mall-admin.vercel.app
       EXPO_NO_TELEMETRY: 1
+      # Numéro de compilation : version Android de l'APK et numéro affiché dans Réglages
+      # (même numéro que la publication android-<version>-<numéro>).
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

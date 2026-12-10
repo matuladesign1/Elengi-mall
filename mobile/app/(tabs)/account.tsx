@@ -1,73 +1,180 @@
-import { router } from 'expo-router';
+// Mon Elengi : profil, favoris, historique, coupons, commandes par étape, suivi du dernier colis, paiements,
+// services du compte et produits inspirés des visites. Chaque chiffre vient de la base (account_summary).
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useFocusEffect } from 'expo-router';
 import * as Linking from 'expo-linking';
-import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { callFunction, supabase, WEB_URL } from '@/lib/supabase';
-import { useApp } from '@/lib/app';
-import { LANGS } from '@/lib/i18n';
-import { Button, s } from '@/ui';
-import { C } from '@/theme';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { supabase, WEB_URL } from '@/lib/supabase';
+import { publicUrl } from '@/lib/media';
+import { chatTime, useApp } from '@/lib/app';
+import { usePaged } from '@/lib/hooks';
+import { Avatar, Badge, Card, GridSkeleton, PressScale, TopTabs } from '@/components';
+import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
+import { C, R } from '@/theme';
 
-function Choice({ items, value, onPick }: { items: { code: string; label: string }[]; value: string; onPick: (v: string) => void }) {
+const GAP = 8;
+
+function Stat({ n, label, onPress, image }: { n: number | string; label: string; onPress: () => void; image?: string | null }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {items.map((i) => (
-        <Pressable key={i.code} onPress={() => onPick(i.code)} accessibilityState={{ selected: value === i.code }}
-          style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: value === i.code ? C.ink : C.line, backgroundColor: value === i.code ? C.ink : C.white }}>
-          <Text style={{ color: value === i.code ? C.white : C.text, fontWeight: '600' }}>{i.label}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <PressScale onPress={onPress} haptic style={{ flex: 1, alignItems: 'center', gap: 3 }} label={label}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        {image ? <Image source={publicUrl('product-media', image)} style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: C.paper }} /> : null}
+        <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{n}</Text>
+      </View>
+      <Text style={{ fontSize: 12.5, color: C.text }} numberOfLines={1}>{label}</Text>
+    </PressScale>
+  );
+}
+
+function Tile({ icon, label, onPress, n = 0, color = C.ink }: { icon: any; label: string; onPress: () => void; n?: number; color?: string }) {
+  return (
+    <PressScale onPress={onPress} haptic style={{ width: '25%', alignItems: 'center', gap: 6, paddingVertical: 8 }} label={label}>
+      <View>
+        <Ionicons name={icon} size={26} color={color} />
+        <Badge n={n} />
+      </View>
+      <Text style={{ fontSize: 12, color: C.text, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+    </PressScale>
   );
 }
 
 export default function Account() {
-  const { t, lang, setLang, currency, setCurrency, session, profile } = useApp();
-  const [currencies, setCurrencies] = useState<{ code: string; label: string }[]>([]);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { supabase.from('currencies').select('code').eq('enabled', true).order('code').then(({ data }) => setCurrencies((data ?? []).map((c) => ({ code: c.code, label: c.code })))); }, []);
+  const { t, lang, userId, profile, session, requireAuth, counts, refreshCounts } = useApp();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [sum, setSum] = useState<any>(null);
+  const [source, setSource] = useState('history');
+  const cardW = (width - GAP * 3) / 2;
 
-  function deleteAccount() {
-    Alert.alert(t('delete_account'), t('delete_confirm'), [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('delete_account'), style: 'destructive', onPress: async () => {
-        setBusy(true);
-        const { error } = await callFunction('delete-account', { confirm: 'DELETE' });
-        setBusy(false);
-        if (error) { Alert.alert('Elengi Mall', t('error')); return; }
-        await supabase.auth.signOut();
-      } },
-    ]);
-  }
+  const loadSummary = useCallback(() => {
+    if (!userId) { setSum(null); return; }
+    supabase.rpc('account_summary').then(({ data }) => setSum(data ?? null));
+    refreshCounts();
+  }, [userId]);
+  useFocusEffect(useCallback(() => { setStatusBarStyle('dark'); loadSummary(); }, [loadSummary]));
+
+  const feed = usePaged<any>(async (offset, limit) => {
+    if (userId) {
+      const { data } = await supabase.rpc('inspired_products', { p_source: source, p_limit: limit, p_offset: offset }).select(CARD_SELECT);
+      if (data?.length || offset > 0) return data;
+    }
+    const { data } = await supabase.rpc('feed_products', { p_sort: 'popular', p_limit: limit, p_offset: offset }).select(CARD_SELECT);
+    return data;
+  }, [source, userId], 20);
+
+  const go = (path: any) => { if (requireAuth()) router.push(path); };
+  const o = sum?.orders ?? {};
+  const name = profile?.full_name || session?.user.email?.split('@')[0];
+  const tr = sum?.tracking;
+
+  const header = (
+    <View>
+      <LinearGradient colors={['#FFE3EB', '#F6F4F5'] as any} style={{ paddingTop: insets.top + 6, paddingBottom: 14, paddingHorizontal: 16, gap: 14 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 20 }}>
+          <Pressable onPress={() => go('/support')} hitSlop={8} accessibilityLabel={t('support')}>
+            <Ionicons name="headset-outline" size={24} color={C.ink} /><Badge n={counts.support} />
+          </Pressable>
+          <Pressable onPress={() => router.push('/scan')} hitSlop={8} accessibilityLabel={t('scan')}><Ionicons name="scan-outline" size={24} color={C.ink} /></Pressable>
+          <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityLabel={t('settings')}><Ionicons name="settings-outline" size={24} color={C.ink} /></Pressable>
+        </View>
+        {userId ? (
+          <Pressable onPress={() => router.push('/profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessibilityRole="button">
+            <Avatar uri={publicUrl('avatars', profile?.avatar_path)} name={name} size={62} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }} numberOfLines={1}>{name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text style={{ color: C.text, fontSize: 13.5 }}>{profile?.account_type === 'business' ? (profile?.company_name || t('business_account')) : t('edit_profile')}</Text>
+                <Ionicons name="chevron-forward" size={15} color={C.text} />
+              </View>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Avatar name="E" size={62} />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{t('welcome_elengi')}</Text>
+              <PressScale onPress={() => router.push('/login')} style={{ alignSelf: 'flex-start', backgroundColor: C.brand, borderRadius: R.pill, paddingHorizontal: 18, paddingVertical: 9 }}>
+                <Text style={{ color: C.white, fontWeight: '800' }}>{t('sign_in_up')}</Text>
+              </PressScale>
+            </View>
+          </View>
+        )}
+        <View style={{ flexDirection: 'row' }}>
+          <Stat n={sum?.favorites?.count ?? 0} image={sum?.favorites?.image} label={t('favorites')} onPress={() => go('/favorites')} />
+          <Stat n={sum?.history?.count ?? 0} image={sum?.history?.image} label={t('history')} onPress={() => go('/history')} />
+          <Stat n={sum?.coupons ?? 0} label={t('coupons')} onPress={() => go('/coupons')} />
+          <Stat n={sum?.following ?? 0} label={t('following')} onPress={() => go('/following')} />
+        </View>
+      </LinearGradient>
+
+      <Card title={t('my_orders')} action={t('see_all')} onAction={() => go('/orders')} style={{ marginTop: 0 }}>
+        <View style={{ flexDirection: 'row' }}>
+          {([['card-outline', 'to_pay', o.pending_payment, 'pending_payment'], ['cube-outline', 'to_ship', o.to_ship, 'to_ship'],
+            ['car-outline', 'to_receive', o.to_receive, 'to_receive'], ['star-outline', 'to_review', o.to_review, 'to_review'],
+            ['refresh-circle-outline', 'refunds', o.refunds, 'refunds']] as const).map(([icon, key, n, tab]) => (
+            <PressScale key={key} onPress={() => go({ pathname: '/orders', params: { tab } })} haptic style={{ flex: 1, alignItems: 'center', gap: 6 }} label={t(key)}>
+              <View><Ionicons name={icon} size={25} color={C.ink} /><Badge n={Number(n ?? 0)} /></View>
+              <Text style={{ fontSize: 11.5, color: C.text, textAlign: 'center' }} numberOfLines={2}>{t(key)}</Text>
+            </PressScale>
+          ))}
+        </View>
+        {tr && (
+          <Pressable onPress={() => router.push(`/order/${tr.order_id}`)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: C.paper, borderRadius: R.md, padding: 10 }}>
+            <Image source={publicUrl('product-media', tr.image)} style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: C.white }} contentFit="cover" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontWeight: '800', color: C.good, fontSize: 14 }} numberOfLines={1}>{t(`ship_${tr.status}`)}</Text>
+              <Text style={{ color: C.text, fontSize: 13 }} numberOfLines={1}>{[tr.location, tr.note].filter(Boolean).join(' · ') || tr.number}</Text>
+            </View>
+            <Text style={{ fontSize: 12, color: C.muted }}>{chatTime(tr.at, lang, t('yesterday'))}</Text>
+          </Pressable>
+        )}
+      </Card>
+
+      <Card title={t('payment_finance')}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Tile icon="wallet-outline" label={t('payments')} onPress={() => go('/payments')} />
+          <Tile icon="document-text-outline" label={t('invoices')} onPress={() => go({ pathname: '/orders', params: { tab: 'paid' } })} />
+          <Tile icon="shield-checkmark-outline" label={t('protection_short')} onPress={() => router.push('/protection')} color={C.good} />
+          <Tile icon="pricetags-outline" label={t('coupons')} onPress={() => go('/coupons')} />
+        </View>
+      </Card>
+
+      <Card title={t('more_services')}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Tile icon="document-text-outline" label={t('my_rfqs')} onPress={() => go('/rfqs')} n={sum?.rfqs ?? 0} />
+          <Tile icon="location-outline" label={t('addresses')} onPress={() => go('/addresses')} />
+          <Tile icon="storefront-outline" label={t('followed_stores')} onPress={() => go('/following')} />
+          <Tile icon="notifications-outline" label={t('notifications')} onPress={() => go('/notifications')} n={counts.notifications} />
+          <Tile icon="headset-outline" label={t('support')} onPress={() => go('/support')} />
+          <Tile icon="briefcase-outline" label={t('become_seller')} onPress={() => Linking.openURL(`${WEB_URL}/vendeur`)} />
+          <Tile icon="chatbox-ellipses-outline" label={t('app_feedback')} onPress={() => go('/feedback')} />
+          <Tile icon="settings-outline" label={t('settings')} onPress={() => router.push('/settings')} />
+        </View>
+      </Card>
+
+      <View style={{ backgroundColor: C.paper, paddingTop: 14 }}>
+        <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, paddingHorizontal: 14 }}>{t('inspired_title')}</Text>
+        {userId ? (
+          <TopTabs items={[{ key: 'history', label: t('history') }, { key: 'favorites', label: t('favorites') }, { key: 'orders', label: t('orders_short') }]}
+            value={source} onChange={setSource} scroll size={15} style={{ marginTop: 4, marginBottom: 6 }} />
+        ) : <View style={{ height: 8 }} />}
+      </View>
+    </View>
+  );
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-      {session ? (
-        <View style={s.section}>
-          <Text style={s.h1}>{profile?.full_name || session.user.email}</Text>
-          <Text style={{ color: C.muted }}>{session.user.email}</Text>
-          <Button kind="ghost" icon="receipt-outline" title={t('my_orders')} onPress={() => router.push('/orders')} />
-        </View>
-      ) : (
-        <View style={s.section}>
-          <Text style={s.h2}>{t('guest_title')}</Text>
-          <Text style={{ color: C.muted }}>{t('guest_sub')}</Text>
-          <Button title={t('sign_in')} onPress={() => router.push('/login')} />
-        </View>
-      )}
-      <View style={s.section}><Text style={s.h2}>{t('language')}</Text><Choice items={LANGS} value={lang} onPick={(v) => setLang(v as any)} /></View>
-      {currencies.length > 0 && <View style={s.section}><Text style={s.h2}>{t('currency')}</Text><Choice items={currencies} value={currency} onPick={setCurrency} /></View>}
-      <View style={s.section}>
-        <Text style={s.h2}>{t('become_seller')}</Text>
-        <Text style={{ color: C.muted }}>{t('become_seller_sub')}</Text>
-        <Button kind="ghost" icon="storefront-outline" title={t('become_seller')} onPress={() => Linking.openURL(`${WEB_URL}/vendeur`)} />
-      </View>
-      {session && (
-        <View style={{ gap: 10 }}>
-          <Button kind="ghost" title={t('sign_out')} onPress={() => supabase.auth.signOut()} />
-          <Button kind="danger" title={t('delete_account')} busy={busy} onPress={deleteAccount} />
-        </View>
-      )}
-    </ScrollView>
+    <FlatList style={{ flex: 1, backgroundColor: C.paper }} data={feed.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+      columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 18 }}
+      onEndReached={feed.more} onEndReachedThreshold={0.7}
+      refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={() => { loadSummary(); feed.refresh(); }} colors={[C.brand]} />}
+      ListHeaderComponent={header}
+      ListEmptyComponent={feed.rows === null ? <GridSkeleton width={cardW} n={4} /> : <Text style={{ color: C.muted, textAlign: 'center', padding: 24 }}>{t('inspired_empty')}</Text>}
+      ListFooterComponent={feed.rows?.length ? <MoreFooter loading={feed.loading} end={feed.end} text={t('end_list')} /> : null}
+      renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
   );
 }
