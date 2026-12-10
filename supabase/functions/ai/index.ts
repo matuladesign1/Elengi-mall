@@ -7,8 +7,11 @@
 //   sourcing        Mode IA : besoin de l'acheteur → recherches dans le vrai catalogue → réponse qui ne cite que ces produits
 //   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
 //   status          prestataires configurés, pour l'affichage dans l'application
-// Prestataires (secrets Supabase) : ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GOOGLE_TRANSLATE_API_KEY (facultatif),
-// TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper).
+// Prestataires (secrets Supabase), essayés dans cet ordre, le suivant prenant le relais si l'un ne répond pas :
+//   OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL), GEMINI_API_KEY (+ GEMINI_MODEL).
+//   AI_PROVIDER_ORDER (facultatif, ex. « anthropic,openai,gemini ») change l'ordre.
+// Traduction : GOOGLE_TRANSLATE_API_KEY (facultatif), sinon le premier prestataire ci-dessus.
+// Messages vocaux : TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper), sinon OPENAI_API_KEY.
 // Sans prestataire, l'action répond 503 « *_not_configured » : l'application l'indique, rien n'est simulé.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
@@ -74,11 +77,12 @@ Deno.serve(async (req) => {
 });
 
 function status() {
-  const claudeOn = !!env('ANTHROPIC_API_KEY');
+  const on = providers().length > 0;
   return {
-    translate: claudeOn || !!env('GOOGLE_TRANSLATE_API_KEY'),
-    transcribe: !!env('TRANSCRIBE_API_KEY'),
-    vision: claudeOn, sourcing: claudeOn, assistant: claudeOn,
+    translate: on || !!env('GOOGLE_TRANSLATE_API_KEY'),
+    transcribe: !!(env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY')),
+    vision: on, sourcing: on, assistant: on,
+    providers: providers(),
   };
 }
 
@@ -143,7 +147,7 @@ async function translateText(ctx: Ctx, text: string, source: string | null, targ
     if (!r.ok) throw new Error(d?.error?.message ?? 'translation_failed');
     return String(d.data.translations[0].translatedText);
   }
-  if (env('ANTHROPIC_API_KEY')) {
+  if (providers().length) {
     return await claude(ctx, [{ type: 'text', text }],
       `Translate the user's marketplace chat message ${source ? `from ${LANGS[source]} ` : ''}into ${LANGS[target]}. ` +
       'Keep numbers, prices, units, codes, product names and any [numéro masqué] or [e-mail masqué] markers unchanged. ' +
@@ -154,7 +158,7 @@ async function translateText(ctx: Ctx, text: string, source: string | null, targ
 
 // ---------------------------------------------------------------- Transcription
 async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
-  const key = env('TRANSCRIBE_API_KEY');
+  const key = env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY');
   if (!key) throw new Error('transcription_not_configured');
   let file: Blob;
   let msg: { id: string; translations: Record<string, string> | null } | null = null;
@@ -205,7 +209,7 @@ function imageBlock(b: Record<string, unknown>) {
 }
 
 async function imageSearch(ctx: Ctx, b: Record<string, unknown>) {
-  if (!env('ANTHROPIC_API_KEY')) throw new Error('image_search_not_configured');
+  if (!providers().length) throw new Error('image_search_not_configured');
   const img = imageBlock(b);
   const lang = langOf(b.lang);
   const cats = await categories();
@@ -225,7 +229,7 @@ async function imageSearch(ctx: Ctx, b: Record<string, unknown>) {
 }
 
 async function imageAsk(ctx: Ctx, b: Record<string, unknown>) {
-  if (!env('ANTHROPIC_API_KEY')) throw new Error('image_ask_not_configured');
+  if (!providers().length) throw new Error('image_ask_not_configured');
   const img = imageBlock(b);
   const lang = langOf(b.lang);
   const question = String(b.question ?? '').trim().slice(0, 500);
@@ -248,7 +252,7 @@ type Product = {
 };
 
 async function sourcing(ctx: Ctx, b: Record<string, unknown>) {
-  if (!env('ANTHROPIC_API_KEY')) throw new Error('sourcing_not_configured');
+  if (!providers().length) throw new Error('sourcing_not_configured');
   const need = String(b.query ?? '').trim().slice(0, 600);
   if (need.length < 2) throw new Fail(400, 'empty_query');
   const lang = langOf(b.lang);
@@ -322,7 +326,7 @@ async function productFacts(sb: SupabaseClient, id: string, storeId: string) {
 }
 
 async function assistant(ctx: Ctx, convId: string) {
-  if (!env('ANTHROPIC_API_KEY')) throw new Error('assistant_not_configured');
+  if (!providers().length) throw new Error('assistant_not_configured');
   const { data: conv } = await ctx.db.from('conversations').select('id, buyer_id, store_id, product_id').eq('id', convId).maybeSingle();
   if (!conv) throw new Fail(404, 'not_found');
   if (conv.buyer_id !== ctx.uid) return { skipped: 'not_buyer' };
@@ -389,20 +393,80 @@ async function assistant(ctx: Ctx, convId: string) {
   return id ? { message_id: id } : { skipped: 'superseded' };
 }
 
-// ---------------------------------------------------------------- Prestataire
-async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
-  ctx.units++;
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model: env('ANTHROPIC_MODEL') || 'claude-haiku-5-5', max_tokens: maxTokens, system,
-      messages: [{ role: 'user', content }],
-    }),
+// ---------------------------------------------------------------- Prestataires
+// Le contenu est écrit une seule fois (texte et photos au format Anthropic) puis adapté à chaque prestataire.
+type Provider = 'openai' | 'anthropic' | 'gemini';
+const KEYS: Record<Provider, string> = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY' };
+type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
+
+function providers(): Provider[] {
+  const wanted = (env('AI_PROVIDER_ORDER') || 'openai,anthropic,gemini').split(',').map((x) => x.trim().toLowerCase());
+  const order = [...wanted, 'openai', 'anthropic', 'gemini'].filter((x, i, a) => x in KEYS && a.indexOf(x) === i) as Provider[];
+  return order.filter((p) => !!env(KEYS[p]));
+}
+
+// Délai maximal par appel, pour passer au prestataire suivant au lieu de bloquer l'application
+async function post(url: string, headers: Record<string, string>, body: unknown) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 45_000);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctl.signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
+    return d;
+  } finally { clearTimeout(timer); }
+}
+
+async function callOpenAI(content: Part[], system: string, maxTokens: number) {
+  const parts = content.map((c) => c.type === 'image' && c.source
+    ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
+    : { type: 'text', text: c.text ?? '' });
+  const d = await post('https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, {
+    model: env('OPENAI_MODEL') || 'gpt-4o-mini', max_completion_tokens: maxTokens,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: parts }],
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d?.error?.message ?? 'ai_failed');
+  return String(d.choices?.[0]?.message?.content ?? '').trim();
+}
+
+async function callAnthropic(content: Part[], system: string, maxTokens: number) {
+  const d = await post('https://api.anthropic.com/v1/messages', { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, {
+    model: env('ANTHROPIC_MODEL') || 'claude-haiku-5-5', max_tokens: maxTokens, system, messages: [{ role: 'user', content }],
+  });
   return (d.content ?? []).filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('').trim();
+}
+
+async function callGemini(content: Part[], system: string, maxTokens: number) {
+  const model = env('GEMINI_MODEL') || 'gemini-2.5-flash';
+  const parts = content.map((c) => c.type === 'image' && c.source
+    ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text ?? '' });
+  const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': env('GEMINI_API_KEY') }, {
+    system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
+    generationConfig: { maxOutputTokens: Math.max(maxTokens, 1024) },
+  });
+  return (d.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim();
+}
+
+const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string>> = {
+  openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini,
+};
+
+// Premier prestataire configuré ; en cas d'erreur ou de délai dépassé, le suivant prend le relais
+async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
+  const list = providers();
+  if (!list.length) throw new Error('ai_not_configured');
+  let last = 'ai_failed';
+  for (const p of list) {
+    ctx.units++;
+    try {
+      const out = await CALL[p](content as Part[], system, maxTokens);
+      if (out) return out;
+      last = `${p}: empty`;
+    } catch (e) {
+      last = `${p}: ${e instanceof Error ? e.message : String(e)}`;
+      console.error('[ai:provider]', last);
+    }
+  }
+  throw new Error(last);
 }
 
 // deno-lint-ignore no-explicit-any
