@@ -422,7 +422,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
 
 // Modèle choisi automatiquement quand celui par défaut n'est plus proposé par le prestataire (gardé en mémoire)
 const picked: Partial<Record<Provider, string>> = {};
-const modelGone = (m: string) => /no longer available|not found|does not exist|deprecated|not supported|model_not_found|http_404/i.test(m);
+const modelGone = (m: string) => /invalid argument|no longer available|not found|does not exist|deprecated|not supported|model_not_found|http_404/i.test(m);
 const version = (n: string) => Number((n.match(/(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
 
 async function listModels(p: Provider): Promise<string[]> {
