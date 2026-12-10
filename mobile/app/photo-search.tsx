@@ -333,11 +333,11 @@ export default function PhotoSearch() {
             <PrimaryButton title={t('rfq_multi_short')} icon="document-text-outline" tone="dark" onPress={() => setRfq(true)} />
           </View>
         ) : tab === 'stores' ? (
-          <FlatList data={stores ?? []} keyExtractor={(s) => s.id}
+          <FlatList key="stores" data={stores ?? []} keyExtractor={(s) => s.id}
             ListEmptyComponent={stores === null ? <ListSkeleton /> : <EmptyState icon="business-outline" title={t('no_suppliers')} />}
             renderItem={({ item }) => <StoreCard s={item} />} contentContainerStyle={{ paddingBottom: insets.bottom + 16 }} />
         ) : (
-          <FlatList data={list ?? []} keyExtractor={(p) => p.id} numColumns={2} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
+          <FlatList key="products-2" data={list ?? []} keyExtractor={(p) => p.id} numColumns={2} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
             contentContainerStyle={{ gap: 8, paddingVertical: 8, paddingBottom: insets.bottom + 16 }}
             ListEmptyComponent={list === null ? <GridSkeleton width={cardW} n={4} /> : (
               <EmptyState icon="search-outline" title={t('no_results')} text={t('no_results_rfq')} action={t('rfq_multi_short')} onAction={() => setRfq(true)} />

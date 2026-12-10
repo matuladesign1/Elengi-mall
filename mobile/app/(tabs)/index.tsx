@@ -142,7 +142,7 @@ export default function Home() {
     return (
       <View style={{ flex: 1, backgroundColor: C.paper }}>
         {header}
-        <FlatList data={makers.rows ?? []} keyExtractor={(s) => s.id} onEndReached={makers.more} onEndReachedThreshold={0.6}
+        <FlatList key="makers" data={makers.rows ?? []} keyExtractor={(s) => s.id} onEndReached={makers.more} onEndReachedThreshold={0.6}
           refreshControl={<RefreshControl refreshing={makers.refreshing} onRefresh={makers.refresh} colors={[C.brand]} />}
           ListHeaderComponent={<Chips value={makerZone} onChange={setMakerZone} items={[
             { key: 'all', label: allSellers ? t('all_suppliers') : t('all_makers') },
@@ -163,7 +163,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {header}
-      <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+      <FlatList key="products-2" data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
         columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 16 }}
         onEndReached={products.more} onEndReachedThreshold={0.7}
         refreshControl={<RefreshControl refreshing={products.refreshing} onRefresh={async () => {

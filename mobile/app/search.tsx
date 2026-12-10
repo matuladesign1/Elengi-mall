@@ -185,7 +185,7 @@ export default function Search() {
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {head}
       {mode === 'products' ? (
-        <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+        <FlatList key="products-2" data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
           columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingVertical: GAP }}
           onEndReached={products.more} onEndReachedThreshold={0.7} keyboardShouldPersistTaps="handled"
           ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (
@@ -194,7 +194,7 @@ export default function Search() {
           ListFooterComponent={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
           renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
       ) : (
-        <FlatList data={stores.rows ?? []} keyExtractor={(s) => s.id} onEndReached={stores.more} onEndReachedThreshold={0.6}
+        <FlatList key="stores" data={stores.rows ?? []} keyExtractor={(s) => s.id} onEndReached={stores.more} onEndReachedThreshold={0.6}
           ListEmptyComponent={stores.rows === null ? <ListSkeleton /> : <EmptyState icon="business-outline" title={t('no_suppliers')} />}
           ListFooterComponent={stores.rows?.length ? <MoreFooter loading={stores.loading} end={stores.end} text={t('end_list')} /> : null}
           renderItem={({ item }) => <StoreCard s={item} />} />
