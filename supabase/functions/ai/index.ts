@@ -134,7 +134,19 @@ async function translateDraft(ctx: Ctx, b: Record<string, unknown>) {
   return { text: await translateText(ctx, text, source, target) };
 }
 
+// Traductions récentes gardées en mémoire : le même texte n'est pas retraduit
+const tCache = new Map<string, string>();
 async function translateText(ctx: Ctx, text: string, source: string | null, target: string) {
+  const key = `${source ?? ''}>${target}:${text}`;
+  const hit = tCache.get(key);
+  if (hit) return hit;
+  const out = await translateFresh(ctx, text, source, target);
+  if (tCache.size > 500) tCache.delete(tCache.keys().next().value as string);
+  tCache.set(key, out);
+  return out;
+}
+
+async function translateFresh(ctx: Ctx, text: string, source: string | null, target: string) {
   const google = env('GOOGLE_TRANSLATE_API_KEY');
   if (google) {
     ctx.units++;
@@ -523,6 +535,12 @@ const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string
 const down: Partial<Record<Provider, number>> = {};
 const isDown = (p: Provider) => (down[p] ?? 0) > Date.now();
 const lasting = (m: string) => /credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
+// Limite par minute (offre gratuite de Gemini) : mis de côté seulement le temps indiqué, pas 10 minutes
+const retryIn = (m: string) => {
+  if (!/per minute|rate.?limit|retry in|http_429/i.test(m)) return 0;
+  const s = Number((m.match(/retry in ([\d.]+)\s*s/i) ?? [])[1] ?? 15);
+  return Math.min(Math.max(s, 2), 60) * 1000;
+};
 
 // Premier prestataire disponible ; s'il ne répond pas en 5 secondes, le suivant est lancé en parallèle
 // et la première bonne réponse est retenue. En cas d'erreur, le suivant prend le relais aussitôt.
@@ -549,7 +567,9 @@ async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 
         running--;
         last = `${p}: ${e instanceof Error ? e.message : String(e)}`;
         console.error('[ai:provider]', last);
-        if (lasting(last)) down[p] = Date.now() + 600_000;
+        const wait = retryIn(last);
+        if (wait) down[p] = Date.now() + wait;
+        else if (lasting(last)) down[p] = Date.now() + 600_000;
         if (!done) launch();
       });
     };

@@ -99,12 +99,15 @@ export default function Chat() {
   useEffect(() => {
     if (!live || !draft.trim() || target === lang) { setPreview(null); return; }
     let alive = true;
-    callFunction<{ text: string }>('ai', { action: 'translate_text', text: draft.trim(), source: lang, target }).then(({ data, error }) => {
-      if (!alive) return;
-      if (error) { setPreview(null); if (error === 'not_configured') { setLive(false); toast(t('translation_unavailable'), 'info'); } return; }
-      setPreview({ src: draft.trim(), text: data?.text ?? '' });
-    });
-    return () => { alive = false; };
+    // Attendre une courte pause dans la saisie : une seule traduction par phrase, pas une par lettre
+    const timer = setTimeout(() => {
+      callFunction<{ text: string }>('ai', { action: 'translate_text', text: draft.trim(), source: lang, target }).then(({ data, error }) => {
+        if (!alive) return;
+        if (error) { setPreview(null); if (error === 'not_configured') { setLive(false); toast(t('translation_unavailable'), 'info'); } return; }
+        setPreview({ src: draft.trim(), text: data?.text ?? '' });
+      });
+    }, 700);
+    return () => { alive = false; clearTimeout(timer); };
   }, [draft, live, target]);
 
   const buyer = info?.role === 'buyer';
