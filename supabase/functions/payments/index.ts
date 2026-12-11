@@ -12,6 +12,32 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const env = (k: string) => Deno.env.get(k) ?? '';
+
+// Clés Stripe : lues sous leur nom attendu, ou sous un autre nom contenant « STRIPE » si la valeur a la bonne forme
+// (sk_/rk_ pour la clé secrète, whsec_ pour le webhook). Espaces et retours à la ligne collés par erreur sont retirés.
+// Les journaux ne montrent jamais une valeur : seulement le nom de la variable et son type (test ou live), y compris pour
+// une clé Stripe rangée sous un autre nom, qui n'est pas utilisée mais signalée pour être renommée.
+const allEnv = (): Record<string, string> => { try { return Deno.env.toObject(); } catch { return {}; } };
+function findSecret(preferred: string[], prefixes: string[]) {
+  for (const n of preferred) { const v = env(n).trim(); if (v && prefixes.some((p) => v.startsWith(p))) return { name: n, value: v }; }
+  const all = Object.entries(allEnv());
+  for (const [n, raw] of all) {
+    const v = String(raw ?? '').trim();
+    if (/STRIPE/i.test(n) && prefixes.some((p) => v.startsWith(p))) return { name: n, value: v };
+  }
+  return null;
+}
+const stripeSecret = () => findSecret(['STRIPE_SECRET_KEY', 'STRIPE_SECRET', 'STRIPE_SK', 'STRIPE_API_KEY', 'STRIPE_KEY'], ['sk_', 'rk_']);
+const webhookSecret = () => findSecret(['STRIPE_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SIGNING_SECRET', 'STRIPE_SIGNING_SECRET', 'STRIPE_WEBHOOK_KEY'], ['whsec_']);
+const secretKind = (raw: string) => {
+  const v = raw.trim(); const m = v.match(/^(sk|rk|pk)_(test|live)_/);
+  return m ? `${m[1]}_${m[2]}` : v.startsWith('whsec_') ? 'whsec' : v ? 'autre' : 'vide';
+};
+try {
+  const seen = Object.entries(allEnv()).filter(([n, v]) => /STRIPE/i.test(n) || /^(sk|rk|pk)_(test|live)_|^whsec_/.test(String(v ?? '').trim()))
+    .map(([n, v]) => `${n}=${secretKind(String(v ?? ''))}${String(v ?? '') !== String(v ?? '').trim() ? '+espaces' : ''}`);
+  console.log(`[stripe] variables vues : ${seen.length ? seen.join(', ') : 'aucune'} ; clé secrète utilisée : ${stripeSecret()?.name ?? 'aucune'} ; secret webhook : ${webhookSecret()?.name ?? 'aucun'}`);
+} catch { /* diagnostic seulement */ }
 const firstKey = (raw: string) => {
   try { const o = JSON.parse(raw); return String(o.default ?? Object.values(o)[0] ?? ''); } catch { return ''; }
 };
@@ -37,7 +63,7 @@ function encode(obj: Record<string, unknown>, prefix = '', out: string[] = []): 
   return out.join('&');
 }
 async function stripe(path: string, params?: Record<string, unknown>, opts: { method?: string; idem?: string } = {}) {
-  const key = env('STRIPE_SECRET_KEY');
+  const key = (stripeSecret()?.value ?? '');
   if (!key) throw new PayError('Le paiement par carte n’est pas encore configuré par Elengi Mall', 'not_configured', 503);
   const method = opts.method ?? (params ? 'POST' : 'GET');
   const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_VERSION };
@@ -175,9 +201,9 @@ async function providerConfig(admin: SupabaseClient) {
   const { data } = await admin.rpc('public_settings');
   const accepted: string[] = Array.isArray(data?.accepted_payment_methods) ? data.accepted_payment_methods : [];
   return {
-    card: !!env('STRIPE_SECRET_KEY') && accepted.includes('card'),
+    card: !!(stripeSecret()?.value ?? '') && accepted.includes('card'),
     mobile: !!(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')) && accepted.some((m) => MOBILE.includes(m)),
-    stripe_ready: !!env('STRIPE_SECRET_KEY') && !!env('STRIPE_WEBHOOK_SECRET'),
+    stripe_ready: !!(stripeSecret()?.value ?? '') && !!(webhookSecret()?.value ?? ''),
     cinetpay_ready: !!(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')),
     accepted, return_url: RETURN,
   };
@@ -316,7 +342,7 @@ Deno.serve(async (req) => {
         const roles: string[] = acc?.roles ?? [], perms: string[] = acc?.perms ?? [];
         if (!(roles.includes('owner') || roles.includes('super_admin') || perms.includes('payments.read'))) throw new PayError('Permission refusée', 'forbidden', 403);
         const out: Record<string, unknown> = { ...(await providerConfig(admin)), stripe: null };
-        if (env('STRIPE_SECRET_KEY')) {
+        if ((stripeSecret()?.value ?? '')) {
           const b = await stripe('balance');
           out.stripe = {
             available: (b.available ?? []).map((x: any) => ({ amount: major(x.amount, x.currency.toUpperCase()), currency: x.currency.toUpperCase() })),

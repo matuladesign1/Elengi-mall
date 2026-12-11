@@ -3,6 +3,32 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
+
+// Clés Stripe : lues sous leur nom attendu, ou sous un autre nom contenant « STRIPE » si la valeur a la bonne forme
+// (sk_/rk_ pour la clé secrète, whsec_ pour le webhook). Espaces et retours à la ligne collés par erreur sont retirés.
+// Les journaux ne montrent jamais une valeur : seulement le nom de la variable et son type (test ou live), y compris pour
+// une clé Stripe rangée sous un autre nom, qui n'est pas utilisée mais signalée pour être renommée.
+const allEnv = (): Record<string, string> => { try { return Deno.env.toObject(); } catch { return {}; } };
+function findSecret(preferred: string[], prefixes: string[]) {
+  for (const n of preferred) { const v = env(n).trim(); if (v && prefixes.some((p) => v.startsWith(p))) return { name: n, value: v }; }
+  const all = Object.entries(allEnv());
+  for (const [n, raw] of all) {
+    const v = String(raw ?? '').trim();
+    if (/STRIPE/i.test(n) && prefixes.some((p) => v.startsWith(p))) return { name: n, value: v };
+  }
+  return null;
+}
+const stripeSecret = () => findSecret(['STRIPE_SECRET_KEY', 'STRIPE_SECRET', 'STRIPE_SK', 'STRIPE_API_KEY', 'STRIPE_KEY'], ['sk_', 'rk_']);
+const webhookSecret = () => findSecret(['STRIPE_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SIGNING_SECRET', 'STRIPE_SIGNING_SECRET', 'STRIPE_WEBHOOK_KEY'], ['whsec_']);
+const secretKind = (raw: string) => {
+  const v = raw.trim(); const m = v.match(/^(sk|rk|pk)_(test|live)_/);
+  return m ? `${m[1]}_${m[2]}` : v.startsWith('whsec_') ? 'whsec' : v ? 'autre' : 'vide';
+};
+try {
+  const seen = Object.entries(allEnv()).filter(([n, v]) => /STRIPE/i.test(n) || /^(sk|rk|pk)_(test|live)_|^whsec_/.test(String(v ?? '').trim()))
+    .map(([n, v]) => `${n}=${secretKind(String(v ?? ''))}${String(v ?? '') !== String(v ?? '').trim() ? '+espaces' : ''}`);
+  console.log(`[stripe] variables vues : ${seen.length ? seen.join(', ') : 'aucune'} ; clé secrète utilisée : ${stripeSecret()?.name ?? 'aucune'} ; secret webhook : ${webhookSecret()?.name ?? 'aucun'}`);
+} catch { /* diagnostic seulement */ }
 const firstKey = (raw: string) => {
   try { const o = JSON.parse(raw); return String(o.default ?? Object.values(o)[0] ?? ''); } catch { return ''; }
 };
@@ -14,7 +40,7 @@ const major = (v: number, cur: string) => (ZERO.has(cur.toUpperCase()) ? v : v /
 async function stripe(path: string, method = 'GET', body = '') {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method, body: method === 'POST' ? body : undefined,
-    headers: { Authorization: `Bearer ${env('STRIPE_SECRET_KEY')}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${(stripeSecret()?.value ?? '')}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   const data = await r.json();
   if (!r.ok) throw new Error(data?.error?.message ?? 'Stripe');
@@ -77,7 +103,7 @@ async function settle(admin: SupabaseClient, attemptId: string | undefined, pi: 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
   const payload = await req.text();
-  if (!(await verify(payload, req.headers.get('stripe-signature'), env('STRIPE_WEBHOOK_SECRET')))) {
+  if (!(await verify(payload, req.headers.get('stripe-signature'), (webhookSecret()?.value ?? '')))) {
     return new Response('signature invalide', { status: 400 });
   }
   const ev = JSON.parse(payload);
