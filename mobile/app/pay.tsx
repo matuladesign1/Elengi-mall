@@ -14,6 +14,7 @@ import { brandLabel, cardExpired, cardExpiry, MethodRow, mobileOk, payAmount, Se
 import { openSecurePage } from '@/securepay';
 import { C, R, fs, sz } from '@/theme';
 import { Text } from '@/text';
+import { PayLogo, PayLogos } from '@/paylogo';
 
 const BANK_FIELDS = ['beneficiary', 'bank', 'account', 'iban', 'swift', 'branch', 'currency'];
 type Notice = { tone: 'wait' | 'bad'; text: string; recheck?: boolean } | null;
@@ -109,16 +110,16 @@ export default function Pay() {
   const methodRows = (
     <View style={{ gap: 10 }}>
       {cfg?.card && (cards ?? []).map((c) => (
-        <MethodRow key={c.id} icon="card" title={`${brandLabel(c.brand)} ${t('card_ending', c.last4)}`} selected={method === `card:${c.id}`}
+        <MethodRow key={c.id} logo={<PayLogo id={c.brand} h={26} />} title={t('card_ending', c.last4)} label={`${brandLabel(c.brand)} ${t('card_ending', c.last4)}`} selected={method === `card:${c.id}`}
           sub={cardExpired(c) ? t('card_expired') : t('card_expires', cardExpiry(c))} disabled={cardExpired(c)} badge={c.is_default ? t('card_default') : undefined}
           onPress={() => setMethod(`card:${c.id}`)} />
       ))}
       {cfg?.card && (
-        <MethodRow icon="add-circle-outline" title={t('new_card')} sub={t('add_card_sub')} selected={method === 'new'} onPress={() => setMethod('new')} />
+        <MethodRow icon="add-circle-outline" title={t('new_card')} subNode={<PayLogos ids={['visa', 'mastercard', 'amex']} h={16} />} label={`${t('new_card')}, ${t('add_card_sub')}`} selected={method === 'new'} onPress={() => setMethod('new')} />
       )}
       {method === 'new' && <Checkbox value={save} onChange={setSave} label={t('save_card')} />}
       {cfg?.mobile && (
-        <MethodRow icon="phone-portrait-outline" title={t('pm_mobile_money')} sub={t('mobile_money_sub')} selected={method === 'mobile'} onPress={() => setMethod('mobile')} />
+        <MethodRow icon="phone-portrait-outline" title={t('pm_mobile_money')} subNode={<PayLogos ids={['mobile_money']} h={16} />} label={`${t('pm_mobile_money')}, ${t('mobile_money_sub')}`} selected={method === 'mobile'} onPress={() => setMethod('mobile')} />
       )}
       {method === 'mobile' && !mobileAll && <Text style={[sx.small, { color: C.wait }]}>{t('mobile_limits')}</Text>}
       <MethodRow icon="business-outline" title={t('pm_bank_transfer')} sub={t('bank_transfer_sub')} selected={method === 'bank'} onPress={() => setMethod('bank')} />

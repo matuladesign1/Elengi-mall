@@ -13,6 +13,7 @@ import { firstImage } from '@/shop';
 import { DisputeSheet, ORDER_SELECT, StatusPill, shareInvoice } from '@/orders';
 import { C, fs } from '@/theme';
 import { Text } from '@/text';
+import { PayLogo, hasPayLogo } from '@/paylogo';
 
 const STEPS = ['pending_payment', 'paid', 'shipped', 'delivered'] as const;
 
@@ -156,7 +157,10 @@ export default function OrderDetail() {
         <Card title={t('payments')}>
           {payments.map((p) => (
             <View key={p.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ color: C.text }}>{t(`pm_${p.method}`)} · {dateLabel(p.confirmed_at ?? p.created_at, lang)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+                {hasPayLogo(p.method) ? <PayLogo id={p.method} h={15} /> : <Text style={{ color: C.text }}>{t(`pm_${p.method}`)}</Text>}
+                <Text style={{ color: C.text }}>{dateLabel(p.confirmed_at ?? p.created_at, lang)}</Text>
+              </View>
               <Text style={{ fontWeight: '700', color: p.status === 'confirmed' ? C.good : C.wait }}>{money(p.amount, p.currency)} · {t(`pay_${p.status}`)}</Text>
             </View>
           ))}

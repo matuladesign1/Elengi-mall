@@ -13,6 +13,7 @@ import { brandLabel, cardExpired, cardExpiry, SecureNote, usePayConfig, useSaved
 import { openSecurePage } from '@/securepay';
 import { C, R, fs, sz } from '@/theme';
 import { Text } from '@/text';
+import { PayLogo, PayLogos } from '@/paylogo';
 
 export default function PaymentMethods() {
   const { t, lang, userId } = useApp();
@@ -77,9 +78,7 @@ export default function PaymentMethods() {
               const expired = cardExpired(c);
               return (
                 <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: R.md, borderWidth: 1, borderColor: c.is_default ? C.brand : C.line, backgroundColor: C.white }}>
-                  <View style={{ width: 52, height: 36, borderRadius: 7, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(11) }} numberOfLines={1}>{brandLabel(c.brand).slice(0, 10)}</Text>
-                  </View>
+                  <PayLogo id={c.brand} h={30} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('card_ending', c.last4)}</Text>
@@ -99,7 +98,9 @@ export default function PaymentMethods() {
           <PrimaryButton title={t('add_card')} icon="add" onPress={add} busy={busy} />
         ) : null}
         {busy ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><ActivityIndicator color={C.brand} /><Text style={sx.small}>{t('card_adding')}</Text></View> : null}
-        <Text style={[sx.small, { textAlign: 'center' }]}>{t('add_card_sub')}</Text>
+        <View style={{ alignItems: 'center' }} accessible accessibilityLabel={t('add_card_sub')}>
+          <PayLogos ids={['visa', 'mastercard', 'amex', 'discover', 'unionpay']} h={18} />
+        </View>
       </Card>
       <View style={{ marginHorizontal: 12, marginTop: 10 }}>
         <SecureNote text={t('cards_security')} />

@@ -13,6 +13,7 @@ import { Sheet, flag } from '@/shop';
 import { brandLabel, useSavedCards } from '@/payments';
 import { C, R, fs, sz } from '@/theme';
 import { Text, TextInput } from '@/text';
+import { PayLogo, PayLogos } from '@/paylogo';
 
 const ROLES = ['buyer', 'reseller', 'retailer', 'manufacturer', 'individual', 'other'];
 const FREQ = ['weekly', 'monthly', 'quarterly', 'yearly', 'occasional'];
@@ -135,10 +136,13 @@ export default function Profile() {
             <Ionicons name="card" size={sz(20)} color={C.brand} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>
-              {cards?.length ? `${brandLabel(cards[0].brand)} ${t('card_ending', cards[0].last4)}` : t('add_card')}
-            </Text>
-            <Text style={sx.small}>{cards?.length ? `${t('saved_cards')} : ${cards.length}` : t('add_card_sub')}</Text>
+            {cards?.length ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${brandLabel(cards[0].brand)} ${t('card_ending', cards[0].last4)}`}>
+                <PayLogo id={cards[0].brand} h={18} />
+                <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('card_ending', cards[0].last4)}</Text>
+              </View>
+            ) : <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('add_card')}</Text>}
+            {cards?.length ? <Text style={sx.small}>{`${t('saved_cards')} : ${cards.length}`}</Text> : <PayLogos ids={['visa', 'mastercard', 'amex']} h={15} />}
           </View>
           <Ionicons name="chevron-forward" size={sz(18)} color={C.faint} />
         </Pressable>

@@ -9,6 +9,7 @@ import { Checkbox, PrimaryButton, sx, toast } from './components';
 import { Sheet } from './shop';
 import { C, R, fs } from './theme';
 import { Text, TextInput } from './text';
+import { PayLogos } from './paylogo';
 
 export const tierPrice = (tiers: any[], qty: number) =>
   [...(tiers ?? [])].sort((a, b) => b.min_qty - a.min_qty).find((x) => x.min_qty <= qty)?.unit_price ?? null;
@@ -165,12 +166,7 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
       })}
       <View style={{ borderRadius: R.md, borderWidth: 1, borderColor: C.line, padding: 12, gap: 6 }}>
         <Text style={{ fontWeight: '800', color: C.ink }}>{t('payment')}</Text>
-        {methods.length ? methods.map((m) => (
-          <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Ionicons name="business-outline" size={18} color={C.good} />
-            <Text style={{ color: C.text, flex: 1 }}>{t(`pm_${m}`)}</Text>
-          </View>
-        )) : null}
+        {methods.length ? <PayLogos ids={methods} h={20} bankLabel={t('pm_bank_transfer')} /> : null}
         <Text style={sx.small}>{t('pay_after_order')}</Text>
       </View>
       <Text style={sx.small}>{t('price_check')}</Text>

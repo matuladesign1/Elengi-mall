@@ -20,6 +20,7 @@ import {
 import { C, fs, lh, sz } from '@/theme';
 import { Text, TextInput } from '@/text';
 import { gridW } from '@/lib/hooks';
+import { PayLogos } from '@/paylogo';
 
 type Viewer = { bucket: string; paths: string[]; index: number } | null;
 type SheetName = null | 'options' | 'specs' | 'report' | 'country' | 'menu' | 'protection';
@@ -524,7 +525,7 @@ export default function ProductScreen() {
           {methods.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               <Text style={{ color: C.muted, fontSize: fs(14) }}>{t('payments_accepted')}</Text>
-              {methods.map((m) => <Text key={m} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, fontSize: fs(12.5), fontWeight: '700', color: C.text }}>{t(`pm_${m}`)}</Text>)}
+              <PayLogos ids={methods} h={17} bankLabel={t('pm_bank_transfer')} />
             </View>
           )}
         </Block>

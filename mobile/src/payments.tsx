@@ -81,24 +81,27 @@ export async function verifyAttempt(attemptId: string, tries = 12, every = 2500)
 }
 
 // Ligne de choix (carte, nouvelle carte, mobile money, virement)
-export function MethodRow({ icon, title, sub, selected, onPress, disabled, right, badge }: {
-  icon: any; title: string; sub?: string; selected: boolean; onPress: () => void; disabled?: boolean; right?: ReactNode; badge?: string;
+export function MethodRow({ icon, logo, title, sub, subNode, selected, onPress, disabled, right, badge, label }: {
+  icon?: any; logo?: ReactNode; title: string; sub?: string; subNode?: ReactNode; selected: boolean; onPress: () => void; disabled?: boolean; right?: ReactNode; badge?: string; label?: string;
 }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ selected, disabled }}
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ selected, disabled }} accessibilityLabel={label}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: R.md, borderWidth: selected ? 2 : 1,
         borderColor: selected ? C.brand : C.line, backgroundColor: selected ? C.mist : C.white, opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
       })}>
-      <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: selected ? C.blush : C.paper, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={sz(21)} color={selected ? C.brand : C.text} />
-      </View>
+      {logo ?? (
+        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: selected ? C.blush : C.paper, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={icon} size={sz(21)} color={selected ? C.brand : C.text} />
+        </View>
+      )}
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15) }}>{title}</Text>
           {badge ? <Text style={{ fontSize: fs(11.5), fontWeight: '800', color: C.good, backgroundColor: C.goodBg, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' }}>{badge}</Text> : null}
         </View>
         {sub ? <Text style={{ color: C.muted, fontSize: fs(13) }}>{sub}</Text> : null}
+        {subNode ?? null}
       </View>
       {right ?? <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={sz(22)} color={selected ? C.brand : C.faint} />}
     </Pressable>

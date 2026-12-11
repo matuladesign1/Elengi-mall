@@ -8,6 +8,7 @@ import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, sx } from '@/components';
 import { C, R, fs, sz } from '@/theme';
 import { Text } from '@/text';
+import { PayLogo, PayLogos, hasPayLogo } from '@/paylogo';
 
 const TONE: Record<string, string> = { confirmed: C.good, pending: C.wait, failed: C.danger, cancelled: C.muted, refunded: C.blue, disputed: C.danger };
 
@@ -26,12 +27,7 @@ export default function Payments() {
       ListHeaderComponent={
         <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
           <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('payments_accepted')}</Text>
-          {methods.map((m) => (
-            <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name={m === 'card' ? 'card-outline' : m === 'bank_transfer' ? 'business-outline' : 'phone-portrait-outline'} size={18} color={C.good} />
-              <Text style={{ color: C.text }}>{t(`pm_${m}`)}</Text>
-            </View>
-          ))}
+          <PayLogos ids={methods} h={20} bankLabel={t('pm_bank_transfer')} />
           <Text style={sx.small}>{t('payments_note')}</Text>
           <Pressable onPress={() => router.push('/payment-methods')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 }}>
             <Ionicons name="card-outline" size={sz(18)} color={C.brand} />
@@ -48,7 +44,10 @@ export default function Payments() {
             <Text style={{ fontWeight: '800', color: TONE[p.status] ?? C.muted }}>{t(`pay_${p.status}`)}</Text>
           </View>
           <Text style={{ color: C.text }}>{p.orders?.number} · {p.orders?.stores?.name}</Text>
-          <Text style={sx.small}>{t(`pm_${p.method}`)} · {dateLabel(p.confirmed_at ?? p.created_at, lang, true)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {hasPayLogo(p.method) ? <PayLogo id={p.method} h={15} /> : <Text style={sx.small}>{t(`pm_${p.method}`)}</Text>}
+            <Text style={sx.small}>{dateLabel(p.confirmed_at ?? p.created_at, lang, true)}</Text>
+          </View>
         </Pressable>
       )} />
   );

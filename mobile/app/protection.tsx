@@ -5,6 +5,7 @@ import { pick, useApp } from '@/lib/app';
 import { sx } from '@/components';
 import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
+import { PayLogos } from '@/paylogo';
 
 const ITEMS = [['secure_payment', 'shield-checkmark-outline'], ['refund_policy', 'cash-outline'], ['support', 'headset-outline'], ['data_privacy', 'lock-closed-outline']] as const;
 
@@ -32,7 +33,7 @@ export default function Protection() {
       {methods.length > 0 && (
         <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 8 }}>
           <Text style={{ fontWeight: '800', color: C.ink }}>{t('payments_accepted')}</Text>
-          {methods.map((m) => <Text key={m} style={{ color: C.text }}>• {t(`pm_${m}`)}</Text>)}
+          <PayLogos ids={methods} h={20} bankLabel={t('pm_bank_transfer')} />
         </View>
       )}
       {email ? <Text style={sx.small}>{t('support_contact', email)}</Text> : null}
