@@ -12,14 +12,44 @@ const env = (k: string) => Deno.env.get(k) ?? '';
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 
-function serviceAccount(): ServiceAccount | null {
-  const raw = (env('FCM_SERVICE_ACCOUNT') || env('FIREBASE_SERVICE_ACCOUNT')).trim();
-  if (!raw) return null;
-  for (const text of [raw, (() => { try { return atob(raw); } catch { return ''; } })()]) {
+// Lit le compte de service sous FCM_SERVICE_ACCOUNT (ou un autre nom proche), collé tel quel,
+// entre guillemets ou en base64. Le diagnostic ne donne que des noms de secrets, jamais leur contenu.
+function parseAccount(raw: string): ServiceAccount | null | 'invalid' {
+  const t = raw.trim().replace(/^['"`]+|['"`]+$/g, '').trim();
+  if (!t) return null;
+  const tries = [t];
+  try { tries.push(atob(t)); } catch { /* pas du base64 */ }
+  for (const text of tries) {
     try {
-      const sa = JSON.parse(text);
+      let sa = JSON.parse(text);
+      if (typeof sa === 'string') sa = JSON.parse(sa);
       if (sa?.project_id && sa?.client_email && sa?.private_key) return sa;
     } catch { /* essai suivant */ }
+  }
+  return 'invalid';
+}
+let diag: { reason: string; names: string[]; shape?: unknown } = { reason: 'missing', names: [] };
+// Forme du contenu (noms des champs et longueur seulement), pour aider à corriger un secret mal collé
+function shapeOf(raw: string) {
+  const t = raw.trim();
+  let keys: string[] | null = null;
+  for (const text of [t, (() => { try { return atob(t); } catch { return ''; } })()]) {
+    try { const j = JSON.parse(text); if (j && typeof j === 'object') { keys = Object.keys(j).slice(0, 12); break; } } catch { /* suivant */ }
+  }
+  return { length: t.length, starts_with_brace: t.startsWith('{'), json_keys: keys };
+}
+function serviceAccount(): ServiceAccount | null {
+  const all = Deno.env.toObject();
+  const names = Object.keys(all);
+  const preferred = ['FCM_SERVICE_ACCOUNT', 'FIREBASE_SERVICE_ACCOUNT'];
+  const near = names.filter((n) => /FCM|FIREBASE|SERVICE_ACCOUNT|GOOGLE_SERVICE/i.test(n) && !preferred.includes(n));
+  diag = { reason: 'missing', names: [...preferred.filter((n) => n in all), ...near] };
+  for (const n of [...preferred, ...near, ...names]) {
+    const v = all[n];
+    if (!v || (!preferred.includes(n) && !near.includes(n) && !v.includes('service_account'))) continue;
+    const sa = parseAccount(v);
+    if (sa && sa !== 'invalid') { diag = { reason: 'ok', names: [n] }; return sa; }
+    if (sa === 'invalid' && (preferred.includes(n) || near.includes(n))) { diag.reason = 'invalid'; diag.shape ??= shapeOf(v); }
   }
   return null;
 }
@@ -68,7 +98,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const input = await req.json().catch(() => ({}));
   const sa = serviceAccount();
-  if (input?.action === 'status') return json({ configured: !!sa });
+  if (input?.action === 'status') return json({ configured: !!sa, reason: diag.reason, names: diag.names, shape: diag.shape ?? null });
   const id = typeof input?.id === 'string' && /^[0-9a-f-]{36}$/i.test(input.id) ? input.id : null;
   if (!id) return json({ error: 'id' }, 400);
 
