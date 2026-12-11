@@ -10,8 +10,8 @@ import { SignedOut, EmptyState, ListSkeleton, TopTabs, sx } from '@/components';
 import { C, fs } from '@/theme';
 import { Text } from '@/text';
 
-const group = (k: string) => (/^(order|shipment|dispute|refund)/.test(k) ? 'orders' : /^(quote|rfq)/.test(k) ? 'quotes' : /^review/.test(k) ? 'reviews' : /^support/.test(k) ? 'support' : /^payment/.test(k) ? 'orders' : 'other');
-const ICON: Record<string, any> = { orders: 'receipt-outline', quotes: 'document-text-outline', reviews: 'star-outline', support: 'headset-outline', other: 'notifications-outline' };
+const group = (k: string) => (/^(order|shipment|dispute|refund)/.test(k) ? 'orders' : /^(quote|rfq)/.test(k) ? 'quotes' : /^review/.test(k) ? 'reviews' : /^support/.test(k) ? 'support' : /^payment/.test(k) ? 'orders' : /^search/.test(k) ? 'search' : /^security/.test(k) ? 'security' : 'other');
+const ICON: Record<string, any> = { orders: 'receipt-outline', quotes: 'document-text-outline', reviews: 'star-outline', support: 'headset-outline', search: 'search-outline', security: 'shield-checkmark-outline', other: 'notifications-outline' };
 
 export default function Notifications() {
   const params = useLocalSearchParams<{ group?: string }>();
@@ -37,6 +37,7 @@ export default function Notifications() {
     else if (d.conversation_id) router.push(`/chat/${d.conversation_id}`);
     else if (d.ticket_id) router.push(`/support/${d.ticket_id}`);
     else if (d.product_id) router.push(`/product/${d.product_id}`);
+    else if (typeof d.url === 'string' && d.url.startsWith('/')) router.push(d.url as any);
     else load();
   }
   if (!userId) return <SignedOut icon="notifications-outline" />;

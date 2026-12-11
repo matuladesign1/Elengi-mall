@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
+import { PushNotifications, setPushPath } from '@/lib/push';
 import { ToastHost, toast } from '@/components';
 import { C, fs, lh } from '@/theme';
 import { Text } from '@/text';
@@ -50,7 +51,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 // Écran courant, joint aux erreurs enregistrées
 function ScreenTracker() {
   const path = usePathname();
-  useEffect(() => { setCurrentScreen(path ?? ''); }, [path]);
+  useEffect(() => { setCurrentScreen(path ?? ''); setPushPath(path ?? ''); }, [path]);
   return null;
 }
 
@@ -117,6 +118,7 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <ScreenTracker />
       <IncomingCalls />
+      <PushNotifications />
       <RootStack />
       <ToastHost />
     </AppProvider>

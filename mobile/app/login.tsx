@@ -6,6 +6,7 @@ import { useApp } from '@/lib/app';
 import { Button, Field, s } from '@/ui';
 import { C } from '@/theme';
 import { Text } from '@/text';
+import { deviceName } from '@/lib/push';
 
 export default function Login() {
   const { t, lang } = useApp();
@@ -22,6 +23,8 @@ export default function Login() {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       setBusy(false);
       if (error) return setMsg({ err: error.message === 'Invalid login credentials' ? t('bad_login') : error.message });
+      // Notification « nouvelle connexion » sur tous les téléphones du compte
+      supabase.rpc('record_sign_in', { p_device: deviceName() }).then(() => undefined);
       router.back();
     } else {
       const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: name.trim(), lang } } });

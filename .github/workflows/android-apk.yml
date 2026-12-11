@@ -72,6 +72,24 @@ jobs:
       - name: Vérifier le code de l'application
         run: npx expo export --platform android --output-dir /tmp/verification-js
 
+      # Projet Firebase : notifications même application fermée. Sans ce secret, l'APK est construit
+      # quand même et les notifications s'affichent tant que l'application tourne.
+      - name: Brancher Firebase (notifications push)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            if ! node -e "const j=require('./google-services.json'); if(!(j.client||[]).some(c=>c.client_info?.android_client_info?.package_name==='com.elengimall.app')) process.exit(1)"; then
+              echo "::warning::GOOGLE_SERVICES_JSON ne contient pas l'application com.elengimall.app : notifications à distance désactivées"
+              rm -f google-services.json
+            else
+              echo "Firebase branché : notifications même application fermée"
+            fi
+          else
+            echo "::notice::Secret GOOGLE_SERVICES_JSON absent : notifications seulement quand l'application tourne"
+          fi
+
       - name: Générer le projet Android
         run: npx expo prebuild --platform android --no-install
 

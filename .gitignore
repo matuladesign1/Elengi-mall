@@ -16,3 +16,5 @@ mobile/android/
 *.p12
 *.key
 *.mobileprovision
+mobile/google-services.json
+mobile/GoogleService-Info.plist

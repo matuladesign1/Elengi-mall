@@ -14,6 +14,7 @@ import { Group, PrimaryButton, Row, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
 import { C, fs } from '@/theme';
 import { Text } from '@/text';
+import { unregisterPushDevice } from '@/lib/push';
 
 const APK_URL = 'https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk';
 const RELEASES = 'https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest';
@@ -80,6 +81,7 @@ export default function Settings() {
     ]);
   }
   async function signOut(switchAccount = false) {
+    await unregisterPushDevice();
     await supabase.auth.signOut();
     router.replace('/');
     if (switchAccount) setTimeout(() => router.push('/login'), 250);

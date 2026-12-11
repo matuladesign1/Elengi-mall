@@ -26,7 +26,8 @@
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",
-        "MODIFY_AUDIO_SETTINGS"
+        "MODIFY_AUDIO_SETTINGS",
+        "POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -58,6 +59,14 @@
         {
           "cameraPermission": "Elengi Mall utilise l’appareil photo pour la recherche par photo, le scan des codes QR, les appels vidéo et l’envoi de photos aux vendeurs.",
           "microphonePermission": "Elengi Mall utilise le micro pour les messages vocaux, la recherche vocale et les appels."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#D5053F",
+          "defaultChannel": "general"
         }
       ]
     ]

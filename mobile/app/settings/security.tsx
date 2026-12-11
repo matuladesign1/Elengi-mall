@@ -9,6 +9,7 @@ import { useApp } from '@/lib/app';
 import { SignedOut, Card, PrimaryButton, sx, toast } from '@/components';
 import { C, fs } from '@/theme';
 import { Text, TextInput } from '@/text';
+import { unregisterPushDevice } from '@/lib/push';
 
 export default function Security() {
   const { t, userId, session } = useApp();
@@ -41,7 +42,7 @@ export default function Security() {
   async function signOutEverywhere() {
     Alert.alert(t('sign_out_all'), t('sign_out_all_sub'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('sign_out_all'), style: 'destructive', onPress: async () => { await supabase.auth.signOut({ scope: 'global' }); router.replace('/'); } },
+      { text: t('sign_out_all'), style: 'destructive', onPress: async () => { await unregisterPushDevice(); await supabase.auth.signOut({ scope: 'global' }); router.replace('/'); } },
     ]);
   }
 
