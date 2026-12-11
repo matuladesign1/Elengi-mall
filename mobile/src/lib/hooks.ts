@@ -47,3 +47,10 @@ export function useDebounced<T>(value: T, ms = 400) {
   useEffect(() => { const h = setTimeout(() => setV(value), ms); return () => clearTimeout(h); }, [value, ms]);
   return v;
 }
+
+// Grille de produits : 2 colonnes sur téléphone, 3 sur petite tablette ou téléphone en paysage, 4 sur grande tablette
+export const gridCols = (width: number) => (width >= 1000 ? 4 : width >= 680 ? 3 : 2);
+// Largeur d'une carte : pad = marges gauche et droite cumulées, gap = espace entre deux cartes
+export const gridW = (width: number, pad: number, gap: number) => { const c = gridCols(width); return Math.floor((width - pad - gap * (c - 1)) / c); };
+// Listes longues : moins de cartes préparées hors écran, défilement plus fluide sur les téléphones modestes
+export const LIST_PERF = { initialNumToRender: 8, maxToRenderPerBatch: 8, windowSize: 9 } as const;

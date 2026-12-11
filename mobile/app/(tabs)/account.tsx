@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase, WEB_URL } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { chatTime, useApp } from '@/lib/app';
-import { usePaged } from '@/lib/hooks';
+import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Avatar, Badge, Card, GridSkeleton, PressScale, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
 import { C, R, fs } from '@/theme';
@@ -50,7 +50,8 @@ export default function Account() {
   const { width } = useWindowDimensions();
   const [sum, setSum] = useState<any>(null);
   const [source, setSource] = useState('history');
-  const cardW = (width - GAP * 3) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, GAP * 2, GAP);
 
   const loadSummary = useCallback(() => {
     if (!userId) { setSum(null); return; }
@@ -139,6 +140,7 @@ export default function Account() {
       <Card title={t('payment_finance')}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           <Tile icon="wallet-outline" label={t('payments')} onPress={() => go('/payments')} />
+          <Tile icon="card-outline" label={t('my_cards')} onPress={() => go('/payment-methods')} />
           <Tile icon="document-text-outline" label={t('invoices')} onPress={() => go({ pathname: '/orders', params: { tab: 'paid' } })} />
           <Tile icon="shield-checkmark-outline" label={t('protection_short')} onPress={() => router.push('/protection')} color={C.good} />
           <Tile icon="pricetags-outline" label={t('coupons')} onPress={() => go('/coupons')} />
@@ -169,7 +171,7 @@ export default function Account() {
   );
 
   return (
-    <FlatList style={{ flex: 1, backgroundColor: C.paper }} data={feed.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+    <FlatList style={{ flex: 1, backgroundColor: C.paper }} data={feed.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
       columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 18 }}
       onEndReached={feed.more} onEndReachedThreshold={0.7}
       refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={() => { loadSummary(); feed.refresh(); }} colors={[C.brand]} />}

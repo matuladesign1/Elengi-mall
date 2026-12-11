@@ -48,6 +48,8 @@ const P = {
   star: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6l-5.4 2.9 1.2-6-4.5-4.2 6.1-.7L12 3z',
   tag: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8h.01',
   quote: 'M6 3h9l4 4v14H6zM15 3v4h4M9 11h7M9 15h7M9 19h4',
+  bank: 'M3 9l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 21h18',
+  phone: 'M8 2h8a2 2 0 012 2v16a2 2 0 01-2 2H8a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2',
 };
 
 export default function Icon({ name, size = 18, className, style }) {

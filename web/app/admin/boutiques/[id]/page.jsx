@@ -4,6 +4,7 @@ import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { date, DOC_TYPES, SELLER_TYPES } from '@/lib/format';
 import { publicUrl } from '@/lib/media';
 import { setStoreStatus, reviewKyc, setTrademark } from '@/app/actions';
+import { accountName, accountNumber, accountReady } from '@/lib/payout-accounts';
 
 export default async function StoreDetail({ params, searchParams }) {
   const s = await staffPage('sellers.read');
@@ -11,12 +12,15 @@ export default async function StoreDetail({ params, searchParams }) {
   const here = `/admin/boutiques/${id}`;
   const { data: b } = await s.supabase.from('stores').select('*').eq('id', id).maybeSingle();
   if (!b) notFound();
-  const [{ data: priv }, { data: docs }, { data: owner }, { data: contact }, { count: products }] = await Promise.all([
+  const [{ data: priv }, { data: docs }, { data: owner }, { data: contact }, { count: products }, { data: accounts }] = await Promise.all([
     s.supabase.from('store_private').select('*').eq('store_id', id).maybeSingle(),
     s.supabase.from('kyc_documents').select('*').eq('store_id', id).order('created_at'),
     s.supabase.from('profiles').select('full_name, status, created_at').eq('id', b.owner_id).maybeSingle(),
     s.supabase.from('user_private').select('email, phone').eq('user_id', b.owner_id).maybeSingle(),
     s.supabase.from('products').select('id', { count: 'exact', head: true }).eq('store_id', id),
+    s.can('payments.read')
+      ? s.supabase.from('payout_accounts').select('id, kind, holder, bank_name, account_number, operator, phone, currency, status, active_from').eq('store_id', id).eq('status', 'active').order('created_at')
+      : Promise.resolve({ data: null }),
   ]);
   const links = {};
   for (const d of docs ?? []) {
@@ -42,7 +46,16 @@ export default async function StoreDetail({ params, searchParams }) {
             <dt>N° impôt</dt><dd>{priv?.tax_id || '—'}</dd>
             <dt>Adresse</dt><dd>{priv?.address || '—'}</dd>
             <dt>Contact boutique</dt><dd>{[priv?.phone, priv?.email].filter(Boolean).join(' · ') || '—'}</dd>
-            <dt>Reversements</dt><dd>{priv?.payout_method?.details || '—'}</dd>
+            <dt>Comptes de reversement</dt>
+            <dd>
+              {accounts == null ? <span className="muted">Visible par l’équipe finance</span>
+                : accounts.length ? accounts.map((a) => (
+                  <span key={a.id} style={{ display: 'block' }}>
+                    {accountName(a)} {accountNumber(a)} · {a.holder}{a.currency ? ` · ${a.currency}` : ''}{accountReady(a) ? '' : ' · en délai de sécurité'}
+                  </span>
+                )) : '—'}
+              {priv?.payout_method?.details ? <span className="muted" style={{ display: 'block' }}>Ancienne saisie libre (non utilisée pour les retraits) : {priv.payout_method.details}</span> : null}
+            </dd>
             <dt>Description</dt><dd>{b.description || '—'}</dd>
           </dl>
         </section>

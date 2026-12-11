@@ -16,6 +16,7 @@ import {
 import { C, fs, lh, sz } from '@/theme';
 import { toast } from '@/components';
 import { Text, TextInput } from '@/text';
+import { gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 
 type TabKey = 'home' | 'products' | 'profile';
 const PAGE = 20;
@@ -139,7 +140,8 @@ export default function Store() {
   const certs: any[] = sp.certifications ?? [];
   const certImgs = certs.filter((c) => c.image_path);
   const cats: any[] = sp.categories ?? [];
-  const cardW = (width - 12 * 2 - 10) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, 24, 10);
   const showViewer = (bucket: string, paths: string[], index: number) => paths.length && setViewer({ bucket, paths, index });
   const stats = sp.stats ?? {};
   const rank = stats.top_category?.rank;
@@ -406,7 +408,7 @@ export default function Store() {
       <FlatList
         data={tab === 'products' ? rows ?? [] : []}
         keyExtractor={(p) => p.id}
-        numColumns={2}
+        key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
         columnWrapperStyle={{ gap: 10, paddingHorizontal: 12 }}
         contentContainerStyle={{ paddingTop: headerH, gap: 10, paddingBottom: 96 + insets.bottom }}
         onEndReached={() => tab === 'products' && page()}

@@ -19,6 +19,7 @@ import {
 } from '@/shop';
 import { C, fs, lh, sz } from '@/theme';
 import { Text, TextInput } from '@/text';
+import { gridW } from '@/lib/hooks';
 
 type Viewer = { bucket: string; paths: string[]; index: number } | null;
 type SheetName = null | 'options' | 'specs' | 'report' | 'country' | 'menu' | 'protection';
@@ -743,7 +744,7 @@ export default function ProductScreen() {
             <Block>
               <Text style={[st.head, { fontSize: fs(19) }]}>{t('recommended_supplier')}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                {strips.recommended.map((x) => <ProductCard key={x.id} p={x} width={(width - 32 - 10) / 2} />)}
+                {strips.recommended.map((x) => <ProductCard key={x.id} p={x} width={gridW(width, 32, 10)} />)}
               </View>
             </Block>
           )}
@@ -753,7 +754,7 @@ export default function ProductScreen() {
         <View onLayout={(e) => (anchors.current.more = e.nativeEvent.layout.y)} style={[st.block, { gap: 10 }]}>
           <Text style={[st.head, { fontSize: fs(19) }]}>{t('tab_more')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {more.map((x) => <ProductCard key={x.id} p={x} width={(width - 32 - 10) / 2} />)}
+            {more.map((x) => <ProductCard key={x.id} p={x} width={gridW(width, 32, 10)} />)}
           </View>
           <MoreFooter loading={moreBusy} end={moreEnd} text={t('end_list')} />
         </View>

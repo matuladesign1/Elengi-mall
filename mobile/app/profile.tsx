@@ -10,7 +10,8 @@ import { publicUrl, uid as newId, uploadFile } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
 import { Avatar, Card, PrimaryButton, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
-import { C, R, fs } from '@/theme';
+import { brandLabel, useSavedCards } from '@/payments';
+import { C, R, fs, sz } from '@/theme';
 import { Text, TextInput } from '@/text';
 
 const ROLES = ['buyer', 'reseller', 'retailer', 'manufacturer', 'individual', 'other'];
@@ -46,6 +47,7 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [photo, setPhoto] = useState(false);
   const [countrySheet, setCountrySheet] = useState(false);
+  const { cards } = useSavedCards(userId);
 
   useEffect(() => {
     if (!userId) { router.replace('/login'); return; }
@@ -124,6 +126,25 @@ export default function Profile() {
             </Pressable>
           </View>
           <View style={{ flex: 1 }}><Field label={t('city')} value={p.city} onChange={(v) => set('city', v)} /></View>
+        </View>
+      </Card>
+
+      <Card title={t('payment_methods')}>
+        <Pressable onPress={() => router.push('/payment-methods')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: sz(40), height: sz(40), borderRadius: 11, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="card" size={sz(20)} color={C.brand} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>
+              {cards?.length ? `${brandLabel(cards[0].brand)} ${t('card_ending', cards[0].last4)}` : t('add_card')}
+            </Text>
+            <Text style={sx.small}>{cards?.length ? `${t('saved_cards')} : ${cards.length}` : t('add_card_sub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={sz(18)} color={C.faint} />
+        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          <Ionicons name="lock-closed" size={sz(13)} color={C.good} />
+          <Text style={[sx.small, { flex: 1 }]}>{t('pay_secure_note')}</Text>
         </View>
       </Card>
 

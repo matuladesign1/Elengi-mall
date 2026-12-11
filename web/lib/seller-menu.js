@@ -2,6 +2,9 @@
 const head = { count: 'exact', head: true };
 
 export async function sellerCounts(db, storeId) {
+  // Un seul appel (fonction seller_badges, migration 0019) ; à défaut, sept lectures en parallèle
+  const { data: badges, error } = await db.rpc('seller_badges', { p_store: storeId });
+  if (!error && badges) return Object.fromEntries(Object.entries(badges).map(([k, v]) => [k, Number(v) || 0]));
   const [conv, rfqs, prepare, ship, quoteChanges, productsRejected, docsRejected] = await Promise.all([
     db.from('conversations').select('store_unread').eq('store_id', storeId).gt('store_unread', 0),
     db.from('rfqs').select('id', head).eq('store_id', storeId).eq('status', 'open'),
@@ -48,7 +51,7 @@ export function sellerMenu(store, c = {}) {
       { fr: 'Assistant des acheteurs', en: 'Buyer assistant', href: '/vendeur/assistant' },
     ] },
     { key: 'finance', icon: 'wallet', fr: 'Finances', en: 'Finance', items: [
-      { fr: 'Reversements', en: 'Payouts', href: '/vendeur/reversements' },
+      { fr: 'Reversements', en: 'Payouts', href: '/vendeur/reversements', n: c.available },
     ] },
   ];
 }
@@ -63,5 +66,6 @@ export function sellerNotifications(c = {}) {
     { n: c.ship ?? 0, href: '/vendeur/commandes', label: 'commandes à expédier' },
     { n: c.productsRejected ?? 0, href: '/vendeur/produits', label: 'produits refusés à corriger', tone: 'bad' },
     { n: c.docsRejected ?? 0, href: '/vendeur/boutique', label: 'documents refusés à renvoyer', tone: 'bad' },
+    { n: c.available ?? 0, href: '/vendeur/reversements', label: 'commandes livrées dont l’argent est disponible au retrait' },
   ];
 }

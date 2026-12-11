@@ -87,6 +87,7 @@ export function Bars({ items = [], color = 'var(--c-primary)', locale = 'fr-FR',
   const max = niceMax(Math.max(...vals, 0));
   const slot = (W - L - R) / n;
   const bw = Math.min(26, slot * 0.62);
+  const step = Math.max(1, Math.ceil(50 / slot)); // une étiquette sur « step » : jamais de chevauchement
   const y = (v) => T + (1 - v / max) * (H - T - B);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="g-chart" role="img">
@@ -106,7 +107,7 @@ export function Bars({ items = [], color = 'var(--c-primary)', locale = 'fr-FR',
               style={{ fill: color, opacity: v > 0 ? 1 : 0.35 }}>
               <title>{it.title ?? `${it.label} : ${format(v)}`}</title>
             </rect>
-            {(n <= 12 || i % 2 === 0) && <text x={cx} y={H - 8} textAnchor="middle">{it.label}</text>}
+            {i % step === 0 && <text x={cx} y={H - 8} textAnchor="middle">{it.label}</text>}
           </g>
         );
       })}

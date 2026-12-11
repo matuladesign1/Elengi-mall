@@ -202,11 +202,11 @@ export async function updateStore(fd) {
 }
 export async function savePrivate(fd) {
   return run(fd, async (db) => {
-    const payout = s(fd, 'payout');
+    // Les comptes de reversement ne se saisissent plus ici : ils ont leurs propres règles (Finances → Reversements)
     changed(await db.from('store_private').update({
       legal_name: s(fd, 'legal_name'), rccm: s(fd, 'rccm'), id_nat: s(fd, 'id_nat'), tax_id: s(fd, 'tax_id'),
       phone: s(fd, 'phone'), email: s(fd, 'email'), address: s(fd, 'address'), return_address: s(fd, 'return_address'),
-      payout_method: payout ? { details: payout } : null, updated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     }).eq('store_id', s(fd, 'store_id')).select('store_id'));
   }, 'Informations légales enregistrées.');
 }
@@ -576,4 +576,73 @@ export async function setTicketStatus(fd) {
     if (!['open', 'pending', 'closed'].includes(status)) throw new Error('Statut inconnu.');
     changed(await db.from('support_tickets').update({ status, updated_at: new Date().toISOString() }).eq('id', s(fd, 'id')).select('id'));
   }, 'Ticket mis à jour.');
+}
+
+// ===================== Retraits des vendeurs (0019) =====================
+// Toutes les règles d'argent sont tenues par la base : propriétaire seul, délai de 72 heures sur un nouveau compte,
+// une demande ouverte par devise, référence du virement obligatoire et seconde validation au-delà du seuil.
+const money = (v, cur) => {
+  try { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(Number(v)); }
+  catch { return `${v} ${cur}`; }
+};
+export async function addPayoutAccount(fd) {
+  return run(fd, async (db) => {
+    const kind = s(fd, 'kind');
+    const holder = s(fd, 'holder');
+    if (!holder || holder.length < 2) throw new Error('Indiquez le titulaire du compte, au nom de l’entreprise ou du gérant.');
+    let swift = null;
+    if (kind === 'bank') {
+      if (!s(fd, 'bank_name')) throw new Error('Indiquez le nom de la banque.');
+      if (!s(fd, 'account_number')) throw new Error('Indiquez le numéro de compte ou l’IBAN.');
+      swift = s(fd, 'swift')?.toUpperCase().replace(/\s/g, '') || null;
+      if (swift && !/^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(swift)) throw new Error('Code SWIFT/BIC : 8 ou 11 lettres et chiffres.');
+    } else if (kind === 'mobile_money') {
+      if (!['mpesa', 'airtel_money', 'orange_money', 'afrimoney'].includes(s(fd, 'operator'))) throw new Error('Choisissez l’opérateur Mobile Money.');
+      if (!s(fd, 'phone')) throw new Error('Indiquez le numéro Mobile Money.');
+    } else {
+      throw new Error('Choisissez un compte bancaire ou un compte Mobile Money.');
+    }
+    must(await db.rpc('add_payout_account', {
+      p_store: s(fd, 'store_id'), p_kind: kind, p_holder: holder,
+      p_bank_name: kind === 'bank' ? s(fd, 'bank_name') : null, p_account_number: kind === 'bank' ? s(fd, 'account_number') : null, p_swift: swift,
+      p_operator: kind === 'mobile_money' ? s(fd, 'operator') : null, p_phone: kind === 'mobile_money' ? s(fd, 'phone') : null,
+      p_currency: s(fd, 'currency'),
+    }));
+  }, 'Compte ajouté. Par sécurité, il devient utilisable dans 72 heures ; toute l’équipe de la boutique a reçu une notification.');
+}
+export async function removePayoutAccount(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('remove_payout_account', { p_account: s(fd, 'id') }));
+  }, 'Compte supprimé : il ne peut plus recevoir de retrait.');
+}
+export async function requestWithdrawal(fd) {
+  return run(fd, async (db) => {
+    const account = s(fd, 'account_id');
+    if (!account) throw new Error('Choisissez le compte qui reçoit l’argent.');
+    const r = must(await db.rpc('request_withdrawal', { p_account: account, p_currency: s(fd, 'currency') }));
+    return { ok: `Demande de retrait envoyée : ${money(r.amount, r.currency)}. Vous recevez une notification avec la référence du virement dès qu’il est fait.` };
+  });
+}
+export async function cancelWithdrawal(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('cancel_withdrawal', { p_request: s(fd, 'id') }));
+  }, 'Demande annulée : le montant redevient disponible.');
+}
+export async function payWithdrawal(fd) {
+  return run(fd, async (db) => {
+    const r = must(await db.rpc('withdrawal_pay', { p_request: s(fd, 'id'), p_reference: s(fd, 'reference') }));
+    return { ok: r?.paid ? 'Retrait payé : le vendeur reçoit une notification avec la référence du virement.' : 'Référence enregistrée : une seconde personne doit valider avant que le retrait soit marqué payé.' };
+  });
+}
+export async function decideWithdrawal(fd) {
+  return run(fd, async (db) => {
+    const approve = s(fd, 'decision') === 'approve';
+    must(await db.rpc('withdrawal_decide', { p_request: s(fd, 'id'), p_approve: approve, p_note: s(fd, 'note') }));
+    return { ok: approve ? 'Retrait validé et marqué payé.' : 'Paiement refusé : la demande revient dans « À payer » avec votre motif.' };
+  });
+}
+export async function resolvePaymentAttention(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('resolve_payment_attention', { p_attempt: s(fd, 'id'), p_note: s(fd, 'note') }));
+  }, 'Vérification notée : elle reste visible dans le journal d’audit.');
 }

@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
 import { fileBase64 } from '@/lib/media';
 import { useApp } from '@/lib/app';
-import { usePaged } from '@/lib/hooks';
+import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Chips, EmptyState, GridSkeleton, ListSkeleton, PrimaryButton, SearchBar, TopTabs, sx } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, Sheet, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
@@ -38,7 +38,8 @@ export default function Search() {
   const [working, setWorking] = useState(false);
   const [rfq, setRfq] = useState(false);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const cardW = (width - GAP * 3) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, GAP * 2, GAP);
 
   useEffect(() => {
     if (params.photo === '1') { router.replace('/photo-search'); return; }
@@ -186,7 +187,7 @@ export default function Search() {
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {head}
       {mode === 'products' ? (
-        <FlatList key="products-2" data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+        <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
           columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingVertical: GAP }}
           onEndReached={products.more} onEndReachedThreshold={0.7} keyboardShouldPersistTaps="handled"
           ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (

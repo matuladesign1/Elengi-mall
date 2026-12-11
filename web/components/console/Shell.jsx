@@ -143,7 +143,7 @@ function UserMenu({ user, t, lang, switchTo }) {
 }
 
 // Rafraîchit les compteurs quand une donnée surveillée change (temps réel Supabase, avec les droits de la personne)
-const ADMIN_LIVE = ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds'];
+const ADMIN_LIVE = ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds', 'withdrawal_requests', 'payment_attempts'];
 function LiveCounts({ tables, channel }) {
   const router = useRouter();
   const key = tables.join(',');

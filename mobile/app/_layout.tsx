@@ -105,6 +105,9 @@ function RootStack() {
       <Stack.Screen name="order/[id]" options={title('order_details')} />
       <Stack.Screen name="pay" options={title('payment')} />
       <Stack.Screen name="payments" options={title('payments')} />
+      <Stack.Screen name="payment-methods" options={title('payment_methods')} />
+      <Stack.Screen name="secure-pay" options={{ ...bare, presentation: 'fullScreenModal', gestureEnabled: false }} />
+      <Stack.Screen name="paiement" options={{ ...bare, animation: 'fade' }} />
       <Stack.Screen name="rfqs" options={title('my_rfqs')} />
       <Stack.Screen name="feedback" options={title('app_feedback')} />
       <Stack.Screen name="protection" options={title('protection_title')} />

@@ -50,7 +50,7 @@ export const REPORT_REASONS = {
 };
 export const PAYMENT_METHODS = {
   bank_transfer: 'Virement bancaire', mpesa: 'M-Pesa', airtel_money: 'Airtel Money', orange_money: 'Orange Money', afrimoney: 'Afrimoney',
-  mtn_momo: 'MTN MoMo', moov_money: 'Moov Money', wave: 'Wave', multicaixa: 'Multicaixa', card: 'Carte bancaire',
+  mtn_momo: 'MTN MoMo', moov_money: 'Moov Money', wave: 'Wave', multicaixa: 'Multicaixa', card: 'Carte bancaire', mobile_money: 'Mobile money',
 };
 export const PROTECTION_ITEMS = {
   secure_payment: 'Paiements sécurisés', refund_policy: 'Politique de remboursement', support: 'Service client', data_privacy: 'Confidentialité des données',

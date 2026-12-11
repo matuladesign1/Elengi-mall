@@ -36,7 +36,7 @@ textes 1-accueil
 
 # Écrans ouverts par lien direct (elengimall://...)
 n=2
-for route in categories messages cart account search settings orders notifications coupons favorites photo-search scan; do
+for route in categories messages cart account search settings orders notifications coupons favorites photo-search scan payment-methods secure-pay paiement; do
   adb shell am start -a android.intent.action.VIEW -d "elengimall://$route" "$PKG" > /dev/null 2>&1
   sleep 10
   adb exec-out screencap -p > "$OUT/$n-$route.png"

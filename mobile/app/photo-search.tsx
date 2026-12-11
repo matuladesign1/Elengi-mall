@@ -18,6 +18,7 @@ import { CARD_SELECT, ProductCard, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
 import { C, G, R, fs, lh } from '@/theme';
 import { Text, TextInput } from '@/text';
+import { gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 
 type Shot = { uri: string; base64: string; type: string };
 type Found = { label: string | null; query: string | null; keywords: string[]; category: any } | null;
@@ -77,7 +78,8 @@ export default function PhotoSearch() {
   const [manual, setManual] = useState('');
   const [rfq, setRfq] = useState(false);
   const [camError, setCamError] = useState(false);
-  const cardW = (width - 8 * 3) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, 16, 8);
 
   useEffect(() => { setStatusBarStyle('light'); return () => setStatusBarStyle('dark'); }, []);
 
@@ -338,7 +340,7 @@ export default function PhotoSearch() {
             ListEmptyComponent={stores === null ? <ListSkeleton /> : <EmptyState icon="business-outline" title={t('no_suppliers')} />}
             renderItem={({ item }) => <StoreCard s={item} />} contentContainerStyle={{ paddingBottom: insets.bottom + 16 }} />
         ) : (
-          <FlatList key="products-2" data={list ?? []} keyExtractor={(p) => p.id} numColumns={2} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
+          <FlatList data={list ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
             contentContainerStyle={{ gap: 8, paddingVertical: 8, paddingBottom: insets.bottom + 16 }}
             ListEmptyComponent={list === null ? <GridSkeleton width={cardW} n={4} /> : (
               <EmptyState icon="search-outline" title={t('no_results')} text={t('no_results_rfq')} action={t('rfq_multi_short')} onAction={() => setRfq(true)} />

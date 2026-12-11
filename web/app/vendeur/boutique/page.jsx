@@ -66,7 +66,7 @@ export default async function StoreProfile({ searchParams }) {
           </form>
         </section>
         <section className="card">
-          <h2>Informations légales et reversements</h2>
+          <h2>Informations légales</h2>
           <p className="muted">Visibles uniquement par vous et l’équipe Elengi Mall.</p>
           <form action={savePrivate} className="stack">
             <input type="hidden" name="store_id" value={b.id} /><Back to={here} />
@@ -82,7 +82,7 @@ export default async function StoreProfile({ searchParams }) {
             </div>
             <label>Adresse<input name="address" defaultValue={priv?.address ?? ''} /></label>
             <label>Adresse de retour des colis<input name="return_address" defaultValue={priv?.return_address ?? ''} /></label>
-            <label>Compte de reversement<input name="payout" defaultValue={priv?.payout_method?.details ?? ''} placeholder="Banque et n° de compte, ou numéro Mobile Money au nom de l’entreprise" /></label>
+            <p className="muted">Les comptes qui reçoivent vos ventes (banque ou Mobile Money) se gèrent dans <a href="/vendeur/reversements#comptes">Finances → Reversements</a>, avec un délai de sécurité de 72 heures à chaque ajout.</p>
             <div><button className="btn" disabled={!owner}>Enregistrer</button></div>
           </form>
         </section>

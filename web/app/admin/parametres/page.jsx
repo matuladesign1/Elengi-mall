@@ -18,12 +18,13 @@ export default async function Settings({ searchParams }) {
   const s = await staffPage('settings.manage');
   const day1 = new Date(Date.now() - 86_400_000).toISOString(), day30 = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const actions = Object.keys(AI_ACTIONS);
-  const [{ data: rates }, { data: settings }, { data: currencies }, { data: countries }, ai, ...usage] = await Promise.all([
+  const [{ data: rates }, { data: settings }, { data: currencies }, { data: countries }, ai, prov, ...usage] = await Promise.all([
     s.supabase.from('latest_exchange_rates').select('*').order('base'),
     s.supabase.from('platform_settings').select('*'),
     s.supabase.from('currencies').select('code, name').eq('enabled', true).order('code'),
     s.supabase.from('countries').select('code, name, currency, enabled').order('code'),
     aiStatus(s.supabase),
+    s.supabase.functions.invoke('payments', { body: { action: 'config' } }).catch(() => ({ data: null })),
     ...actions.flatMap((a) => [day1, day30].map((since) => s.supabase.from('ai_usage').select('id', { count: 'exact', head: true }).eq('action', a).gte('created_at', since))),
   ]);
   const setting = Object.fromEntries((settings ?? []).map((x) => [x.key, x.value]));
@@ -69,6 +70,7 @@ export default async function Settings({ searchParams }) {
         <section className="card">
           <h2>Moyens de paiement affichés</h2>
           <p className="note">Cochez un moyen de paiement seulement quand il fonctionne réellement dans Elengi Mall (contrat signé et paiement confirmé automatiquement). La fiche produit l’annonce aux acheteurs.</p>
+          <ProviderStatus p={prov?.data && !prov.data.error ? prov.data : null} />
           <form action={savePaymentMethods} className="stack">
             <Back to={here} />
             <fieldset className="checks">
@@ -148,5 +150,19 @@ export default async function Settings({ searchParams }) {
         </table></div>
       </section>
     </>
+  );
+}
+
+// État réel des prestataires de paiement en ligne (clés présentes dans les secrets de la fonction « payments »)
+function ProviderStatus({ p }) {
+  if (!p) return <p className="muted">État des paiements en ligne indisponible : la fonction « payments » n’est pas encore déployée ou ne répond pas.</p>;
+  const line = (ok, name, okText, koText) => (
+    <li key={name}><span className={`pill ${ok ? 'good' : 'wait'}`}>{ok ? 'Prêt' : 'À configurer'}</span> <b>{name}</b> — {ok ? okText : koText}</li>
+  );
+  return (
+    <ul className="plain" style={{ margin: '0 0 12px', paddingLeft: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+      {line(p.stripe_ready, 'Cartes bancaires (Stripe)', 'cochez « Carte bancaire » pour proposer le paiement par carte et l’enregistrement des cartes.', 'ajoutez STRIPE_SECRET_KEY et STRIPE_WEBHOOK_SECRET dans les secrets Supabase avant de cocher « Carte bancaire ».')}
+      {line(p.cinetpay_ready, 'Mobile money (CinetPay)', 'cochez « Mobile money » (ou un opérateur) pour proposer M-Pesa, Airtel Money et Orange Money.', 'ajoutez CINETPAY_API_KEY et CINETPAY_SITE_ID dans les secrets Supabase avant de cocher le mobile money.')}
+    </ul>
   );
 }

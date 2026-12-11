@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { dateLabel, useApp } from '@/lib/app';
 import { SignedOut, EmptyState, ListSkeleton, sx } from '@/components';
-import { C, R, fs } from '@/theme';
+import { C, R, fs, sz } from '@/theme';
 import { Text } from '@/text';
 
 const TONE: Record<string, string> = { confirmed: C.good, pending: C.wait, failed: C.danger, cancelled: C.muted, refunded: C.blue, disputed: C.danger };
@@ -28,11 +28,16 @@ export default function Payments() {
           <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('payments_accepted')}</Text>
           {methods.map((m) => (
             <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="business-outline" size={18} color={C.good} />
+              <Ionicons name={m === 'card' ? 'card-outline' : m === 'bank_transfer' ? 'business-outline' : 'phone-portrait-outline'} size={18} color={C.good} />
               <Text style={{ color: C.text }}>{t(`pm_${m}`)}</Text>
             </View>
           ))}
           <Text style={sx.small}>{t('payments_note')}</Text>
+          <Pressable onPress={() => router.push('/payment-methods')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 }}>
+            <Ionicons name="card-outline" size={sz(18)} color={C.brand} />
+            <Text style={{ flex: 1, color: C.brand, fontWeight: '800' }}>{t('my_cards')}</Text>
+            <Ionicons name="chevron-forward" size={sz(16)} color={C.brand} />
+          </Pressable>
         </View>
       }
       ListEmptyComponent={rows === null ? <ListSkeleton n={3} /> : <EmptyState icon="wallet-outline" title={t('no_payments')} text={t('no_payments_sub')} />}

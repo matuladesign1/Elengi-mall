@@ -24,8 +24,17 @@ export const PAYMENT_STATUS = {
 export const PAYMENT_METHOD = {
   mpesa: 'M-Pesa', airtel_money: 'Airtel Money', orange_money: 'Orange Money', afrimoney: 'Afrimoney', mtn_momo: 'MTN MoMo',
   moov_money: 'Moov Money', wave: 'Wave', multicaixa: 'Multicaixa', card: { fr: 'Carte bancaire', en: 'Card' },
-  bank_transfer: { fr: 'Virement bancaire', en: 'Bank transfer' },
+  bank_transfer: { fr: 'Virement bancaire', en: 'Bank transfer' }, mobile_money: { fr: 'Mobile money', en: 'Mobile money' },
 };
+
+export const WITHDRAWAL_STATUS = {
+  requested: { fr: 'À payer', en: 'To pay', tone: 'wait' },
+  awaiting_approval: { fr: 'À valider', en: 'To approve', tone: 'wait' },
+  paid: { fr: 'Payé', en: 'Paid', tone: 'good' },
+  cancelled: { fr: 'Annulé', en: 'Cancelled', tone: 'neutral' },
+};
+
+export const OPERATOR = { mpesa: 'M-Pesa', airtel_money: 'Airtel Money', orange_money: 'Orange Money', afrimoney: 'Afrimoney' };
 
 export const PAYOUT_STATUS = {
   held: { fr: 'Bloqué (séquestre)', en: 'Held (escrow)', tone: 'wait' },

@@ -7,7 +7,8 @@ import { ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD, PRODUCT_STATUS, SHIPMENT_
 import { BADGES } from '@/lib/console-badges';
 import { MODULES, MODULE_META } from '@/lib/console-modules';
 import { aiStatus } from '@/lib/ai';
-import { toggleCountry, requestPayoutRelease, decidePayoutRelease, saveDualThreshold } from '@/app/actions';
+import { toggleCountry, requestPayoutRelease, decidePayoutRelease, saveDualThreshold, payWithdrawal, decideWithdrawal, resolvePaymentAttention } from '@/app/actions';
+import { accountName, accountNumber } from '@/lib/payout-accounts';
 import { Flash } from '@/components/ui';
 
 const L = (lang, fr, en) => (lang === 'en' ? en : fr);
@@ -818,7 +819,7 @@ async function Database({ s, lang }) {
   );
 }
 
-// ---------- Finances : validation des retraits (double validation, migrations 0016 et 0017) ----------
+// ---------- Finances : retraits des vendeurs et versements (double validation, migrations 0016, 0017 et 0019) ----------
 // Équivalent USD calculé comme private.to_usd : taux direct, sinon taux inverse, sinon inconnu (null)
 function toUsd(amount, cur, rates) {
   const a = Number(amount);
@@ -837,77 +838,182 @@ const RELEASE_DECISION = {
   single: { fr: 'Versé sous le seuil', en: 'Released under the threshold', tone: 'neutral' },
   rejected: { fr: 'Refusé', en: 'Rejected', tone: 'bad' },
 };
+// Coordonnées complètes du compte à créditer : l'équipe finance en a besoin pour faire le virement
+function accountFields(a) {
+  if (!a) return { account: null, holder: null };
+  const parts = [accountName(a), accountNumber(a, true), a.kind === 'bank' && a.swift ? `SWIFT ${a.swift}` : null].filter(Boolean);
+  return { account: parts.join(' · '), holder: a.holder };
+}
+
+// En-tête d'une demande : boutique, montant et règle de validation
+function WHead({ r, lang, sub }) {
+  return (
+    <div className="w-item-head">
+      <div><b><a href={`/admin/boutiques/${r.store_id}`}>{r.store}</a></b><small>{sub}</small></div>
+      <div className="w-item-amt">
+        <b>{money(r.amount, r.currency, lang)}</b>
+        <small>{r.currency !== 'USD' ? (r.usd != null ? `≈ ${usd(r.usd, lang)} · ` : L(lang, 'Taux inconnu · ', 'Unknown rate · ')) : ''}<span className={`pill ${RELEASE_RULE[r.rule].tone}`}>{RELEASE_RULE[r.rule][lang]}</span></small>
+      </div>
+    </div>
+  );
+}
+// Coordonnées complètes du compte à créditer, pour faire le virement sans recopier ailleurs
+function Dest({ a, lang, reference }) {
+  if (!a) return <p className="w-warn">{L(lang, 'Compte introuvable : contactez le vendeur.', 'Account not found: contact the seller.')}</p>;
+  const bank = a.kind === 'bank';
+  return (
+    <dl className="w-dest">
+      <dt>{bank ? L(lang, 'Banque', 'Bank') : L(lang, 'Opérateur', 'Operator')}</dt><dd>{accountName(a)}{bank && a.swift ? <> · SWIFT <code>{a.swift}</code></> : null}</dd>
+      <dt>{bank ? L(lang, 'Compte', 'Account') : L(lang, 'Numéro', 'Number')}</dt><dd><code className="w-code">{accountNumber(a, true)}</code></dd>
+      <dt>{L(lang, 'Titulaire', 'Holder')}</dt><dd>{a.holder}</dd>
+      {reference ? <><dt>{L(lang, 'Référence', 'Reference')}</dt><dd><code className="w-code">{reference}</code></dd></> : null}
+    </dl>
+  );
+}
 
 async function Withdrawals({ s, lang, mod }) {
   const back = `/admin/m/${mod.key}`;
-  const PO = 'amount, currency, stores(name), orders(number)';
-  const [setting, ready, pending, history, rates] = await Promise.all([
+  const PO = 'amount, currency, store_id, stores(name), orders(number)';
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const [setting, ready, pending, history, rates, reqs, day] = await Promise.all([
     s.supabase.from('platform_settings').select('value').eq('key', 'payout_dual_approval_usd').maybeSingle(),
     s.supabase.from('payouts').select(`id, created_at, ${PO}`).eq('status', 'releasable').order('created_at').limit(200),
     s.supabase.from('payout_releases').select(`id, payout_id, reference, requested_by, requested_at, payouts(${PO})`).eq('status', 'pending').order('requested_at').limit(200),
     s.supabase.from('payout_releases').select(`id, reference, requested_by, decided_by, decided_at, status, note, payouts(${PO})`).neq('status', 'pending').order('decided_at', { ascending: false }).limit(50),
     s.supabase.from('latest_exchange_rates').select('base, quote, rate'),
+    s.supabase.from('withdrawal_requests').select('id, store_id, amount, currency, status, requested_at, requested_by, paid_reference, paid_by, paid_at, note, payout_ids, stores(name), payout_accounts(kind, holder, bank_name, account_number, swift, operator, phone)')
+      .in('status', ['requested', 'awaiting_approval']).order('requested_at').limit(200),
+    s.supabase.from('payout_releases').select('requested_by, decided_by, payouts(amount, currency, store_id)').eq('status', 'approved').gte('decided_at', since).limit(2000),
   ]);
-  if (ready.error || pending.error) return <Empty lang={lang} error />;
+  if (ready.error || pending.error || reqs.error) return <Empty lang={lang} error />;
   const limit = typeof setting.data?.value === 'number' ? setting.data.value : 1000;
   const fx = rates.data ?? [];
   const pend = pending.data ?? [];
   const hist = history.data ?? [];
-  const ids = [...new Set([...pend, ...hist].flatMap((r) => [r.requested_by, r.decided_by]).filter(Boolean))];
+  const open = reqs.data ?? [];
+  // Cumul libéré par une seule personne sur 24 heures, par boutique (même règle que private.single_released_usd)
+  const single = {};
+  for (const r of day.data ?? []) {
+    if (r.decided_by !== r.requested_by || !r.payouts) continue;
+    const v = toUsd(r.payouts.amount, r.payouts.currency, fx);
+    single[r.payouts.store_id] = (single[r.payouts.store_id] ?? 0) + (v ?? 0);
+  }
+  const ruleFor = (usdValue, storeId) => (usdValue == null || usdValue + (single[storeId] ?? 0) >= limit ? 'dual' : 'single');
+  const ids = [...new Set([...pend, ...hist, ...open].flatMap((r) => [r.requested_by, r.decided_by, r.paid_by]).filter(Boolean))];
   const { data: people } = ids.length ? await s.supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
   const names = Object.fromEntries((people ?? []).map((p) => [p.id, p.full_name]));
   const who = (id) => (!id ? '' : id === s.user.id ? L(lang, 'Vous', 'You') : names[id] || L(lang, 'Membre de l’équipe', 'Team member'));
   const flat = (r, po) => ({ order: po?.orders?.number, store: po?.stores?.name, amount: po?.amount, currency: po?.currency, usd: po ? toUsd(po.amount, po.currency, fx) : null });
+  const reserved = new Set(open.flatMap((w) => w.payout_ids ?? []));
   const waiting = new Set(pend.map((r) => r.payout_id));
   const toApprove = pend.map((r) => ({ ...r, ...flat(r, r.payouts), requester: who(r.requested_by) }));
-  const toRelease = (ready.data ?? []).filter((p) => !waiting.has(p.id)).map((p) => {
+  const toRelease = (ready.data ?? []).filter((p) => !waiting.has(p.id) && !reserved.has(p.id)).map((p) => {
     const row = { ...p, ...flat(p, p) };
-    return { ...row, rule: row.usd == null || row.usd >= limit ? 'dual' : 'single' };
+    return { ...row, rule: ruleFor(row.usd, p.store_id) };
   });
   const done = hist.map((r) => ({
     ...r, ...flat(r, r.payouts), requester: who(r.requested_by), decider: who(r.decided_by),
     decision: r.status === 'approved' && r.decided_by === r.requested_by ? 'single' : r.status,
   }));
+  const wRow = (w) => {
+    const usdValue = toUsd(w.amount, w.currency, fx);
+    return { ...w, store: w.stores?.name, orders: (w.payout_ids ?? []).length, usd: usdValue, rule: ruleFor(usdValue, w.store_id), payer: who(w.paid_by), ...accountFields(w.payout_accounts) };
+  };
+  const wToPay = open.filter((w) => w.status === 'requested').map(wRow);
+  const wToApprove = open.filter((w) => w.status === 'awaiting_approval').map(wRow);
   const fmtLimit = new Intl.NumberFormat(LOCALE[lang], { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(limit);
   const ORDER = ['order', 'Commande', 'Order', 'text', { sub: 'store' }];
+  const STORE = ['store', 'Boutique', 'Store', 'link', { href: (r) => `/admin/boutiques/${r.store_id}` }];
   const AMOUNT = ['amount', 'Montant', 'Amount', 'money', { cur: 'currency' }];
   const USD = ['usd', 'Équivalent USD', 'USD equivalent', 'usd', { empty: { fr: 'Taux inconnu', en: 'Unknown rate' } }];
-  const refField = (label) => (
-    <input type="text" name="reference" className="m-ref" required minLength={4} maxLength={120} placeholder={label} aria-label={label} />
+  const ACCOUNT = ['account', 'Compte à créditer', 'Account to credit', 'text', { sub: 'holder' }];
+  const refField = (lbl) => (
+    <input type="text" name="reference" className="m-ref" required minLength={4} maxLength={120} placeholder={lbl} aria-label={lbl} />
   );
 
   return (
     <>
       <Stats items={[
-        { label: L(lang, 'Seuil de double validation', 'Dual approval threshold'), value: fmtLimit, sub: L(lang, 'Équivalent USD du versement', 'USD equivalent of the payout') },
-        { label: L(lang, 'En attente d’une seconde personne', 'Waiting for a second person'), value: num(toApprove.length, lang) },
-        { label: L(lang, 'Prêts à être versés', 'Ready to release'), value: num(toRelease.length, lang) },
+        { label: L(lang, 'Retraits demandés à payer', 'Requested withdrawals to pay'), value: num(wToPay.length, lang), sub: L(lang, 'Demandés par les vendeurs', 'Requested by sellers') },
+        { label: L(lang, 'En attente d’une seconde personne', 'Waiting for a second person'), value: num(wToApprove.length + toApprove.length, lang) },
+        { label: L(lang, 'Versements individuels prêts', 'Individual payouts ready'), value: num(toRelease.length, lang) },
+        { label: L(lang, 'Seuil de double validation', 'Dual approval threshold'), value: fmtLimit, sub: L(lang, 'Cumulé sur 24 h pour chaque boutique', 'Added up over 24 h for each store') },
       ]} />
       <div className="g-grid">
-        <Card title={L(lang, 'En attente d’une seconde validation', 'Waiting for a second approval')}
-          sub={L(lang, 'Vérifiez la référence sur le relevé bancaire avant de valider. La personne qui a demandé le versement ne peut pas le valider.', 'Check the reference on the bank statement before approving. The person who requested the payout cannot approve it.')}>
-          {toApprove.length ? (
-            <DataTable lang={lang} rows={toApprove}
-              cols={[ORDER, AMOUNT, USD, ['reference', 'Référence du virement', 'Transfer reference', 'mono'], ['requester', 'Demandé par', 'Requested by', 'text'], ['requested_at', 'Demandé', 'Requested', 'ago']]}
-              rowAction={(r) => (r.requested_by === s.user.id ? (
-                <span className="sub">{L(lang, 'Une autre personne doit valider', 'Another person must approve')}</span>
-              ) : (
-                <div className="m-actions">
-                  <form action={decidePayoutRelease} className="m-inline">
-                    <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="approve" />
-                    <button className="m-btn primary" type="submit">{L(lang, 'Valider le versement', 'Approve payout')}</button>
+        <Card title={L(lang, 'Retraits demandés par les vendeurs', 'Withdrawals requested by sellers')}
+          sub={L(lang, 'Faites le virement vers le compte indiqué, puis saisissez sa référence. Sous le seuil, le retrait est marqué payé et le vendeur prévenu ; au-delà, une seconde personne valide.', 'Make the transfer to the account shown, then enter its reference. Under the threshold the withdrawal is marked paid and the seller notified; above it, a second person approves.')}>
+          {wToPay.length ? (
+            <ul className="w-list">
+              {wToPay.map((r) => (
+                <li key={r.id} className="w-item">
+                  <WHead r={r} lang={lang} sub={L(lang, `${num(r.orders, lang)} commande${r.orders > 1 ? 's' : ''} · demandé ${ago(r.requested_at, lang)}`, `${num(r.orders, lang)} order${r.orders > 1 ? 's' : ''} · requested ${ago(r.requested_at, lang)}`)} />
+                  <Dest a={r.payout_accounts} lang={lang} />
+                  {r.note && <p className="w-warn"><Icon name="alert" size={14} /> {L(lang, 'Dernier paiement refusé', 'Last payment rejected')} : {r.note}</p>}
+                  <form action={payWithdrawal} className="w-pay">
+                    <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} />
+                    {refField(L(lang, 'Référence du virement effectué', 'Reference of the transfer made'))}
+                    <button className={`m-btn${r.rule === 'single' ? ' primary' : ''}`} type="submit">{r.rule === 'dual' ? L(lang, 'Enregistrer et demander la validation', 'Save and request approval') : L(lang, 'Marquer payé', 'Mark paid')}</button>
                   </form>
-                  <form action={decidePayoutRelease} className="m-inline">
-                    <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="reject" />
-                    <input type="text" name="note" required maxLength={500} placeholder={L(lang, 'Raison du refus', 'Reason for rejection')} aria-label={L(lang, 'Raison du refus', 'Reason for rejection')} />
-                    <button className="m-btn" type="submit">{L(lang, 'Refuser', 'Reject')}</button>
-                  </form>
-                </div>
-              ))} />
-          ) : <p className="g-note">{L(lang, 'Aucune demande n’attend de validation.', 'No request is waiting for approval.')}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="g-note">{L(lang, 'Aucune demande de retrait à payer. Les vendeurs demandent leurs retraits depuis Finances → Reversements de leur espace.', 'No withdrawal request to pay. Sellers request withdrawals from Finance → Payouts in their space.')}</p>}
         </Card>
-        <Card title={L(lang, 'Prêts à être versés', 'Ready to release')}
-          sub={L(lang, 'Faites le virement au vendeur, puis saisissez sa référence. Sous le seuil, le versement est marqué versé ; au-delà, une seconde personne doit le valider.', 'Make the transfer to the seller, then enter its reference. Under the threshold the payout is marked released; above it, a second person must approve it.')}>
+        <Card title={L(lang, 'En attente d’une seconde validation', 'Waiting for a second approval')}
+          sub={L(lang, 'Vérifiez la référence sur le relevé bancaire ou Mobile Money avant de valider. La personne qui a fait le virement ne peut pas le valider.', 'Check the reference on the bank or mobile money statement before approving. The person who made the transfer cannot approve it.')}>
+          {wToApprove.length || toApprove.length ? (
+            <>
+              {wToApprove.length > 0 && (
+                <ul className="w-list">
+                  {wToApprove.map((r) => (
+                    <li key={r.id} className="w-item">
+                      <WHead r={r} lang={lang} sub={L(lang, `Viré par ${r.payer} ${ago(r.paid_at, lang)}`, `Transferred by ${r.payer} ${ago(r.paid_at, lang)}`)} />
+                      <Dest a={r.payout_accounts} lang={lang} reference={r.paid_reference} />
+                      {r.paid_by === s.user.id ? (
+                        <p className="g-note" style={{ margin: 0 }}>{L(lang, 'Vous avez fait ce virement : une autre personne doit le valider.', 'You made this transfer: another person must approve it.')}</p>
+                      ) : (
+                        <div className="w-pay">
+                          <form action={decideWithdrawal} className="m-inline">
+                            <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="approve" />
+                            <button className="m-btn primary" type="submit">{L(lang, 'Valider le retrait', 'Approve withdrawal')}</button>
+                          </form>
+                          <form action={decideWithdrawal} className="w-pay w-grow">
+                            <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="reject" />
+                            <input type="text" name="note" required maxLength={500} placeholder={L(lang, 'Raison du refus (référence introuvable…)', 'Reason for rejection (reference not found…)')} aria-label={L(lang, 'Raison du refus', 'Reason for rejection')} />
+                            <button className="m-btn" type="submit">{L(lang, 'Refuser', 'Reject')}</button>
+                          </form>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {toApprove.length > 0 && (
+                <div style={{ marginTop: wToApprove.length ? 12 : 0 }}>
+                  <DataTable lang={lang} rows={toApprove}
+                    cols={[ORDER, AMOUNT, USD, ['reference', 'Référence du virement', 'Transfer reference', 'mono'], ['requester', 'Demandé par', 'Requested by', 'text'], ['requested_at', 'Demandé', 'Requested', 'ago']]}
+                    rowAction={(r) => (r.requested_by === s.user.id ? (
+                      <span className="sub">{L(lang, 'Une autre personne doit valider', 'Another person must approve')}</span>
+                    ) : (
+                      <div className="m-actions">
+                        <form action={decidePayoutRelease} className="m-inline">
+                          <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="approve" />
+                          <button className="m-btn primary" type="submit">{L(lang, 'Valider le versement', 'Approve payout')}</button>
+                        </form>
+                        <form action={decidePayoutRelease} className="m-inline">
+                          <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="reject" />
+                          <input type="text" name="note" required maxLength={500} placeholder={L(lang, 'Raison du refus', 'Reason for rejection')} aria-label={L(lang, 'Raison du refus', 'Reason for rejection')} />
+                          <button className="m-btn" type="submit">{L(lang, 'Refuser', 'Reject')}</button>
+                        </form>
+                      </div>
+                    ))} />
+                </div>
+              )}
+            </>
+          ) : <p className="g-note">{L(lang, 'Rien n’attend de validation.', 'Nothing is waiting for approval.')}</p>}
+        </Card>
+        <Card title={L(lang, 'Versements individuels prêts', 'Individual payouts ready')}
+          sub={L(lang, 'Montants libérables que le vendeur n’a pas encore demandés. Faites le virement, puis saisissez sa référence.', 'Releasable amounts the seller has not requested yet. Make the transfer, then enter its reference.')}>
           {toRelease.length ? (
             <DataTable lang={lang} rows={toRelease}
               cols={[ORDER, AMOUNT, USD, ['rule', 'Validation', 'Approval', 'status', { map: RELEASE_RULE }], ['created_at', 'Créé le', 'Created', 'date']]}
@@ -918,9 +1024,9 @@ async function Withdrawals({ s, lang, mod }) {
                   <button className="m-btn" type="submit">{r.rule === 'dual' ? L(lang, 'Demander la validation', 'Request approval') : L(lang, 'Marquer versé', 'Mark released')}</button>
                 </form>
               )} />
-          ) : <p className="g-note">{L(lang, 'Aucun versement libérable. Un montant devient libérable une fois la commande livrée (Paiements → Reversements aux vendeurs).', 'No releasable payout. An amount becomes releasable once the order is delivered (Payments → Seller payouts).')}</p>}
+          ) : <p className="g-note">{L(lang, 'Aucun versement libérable hors des demandes des vendeurs. Un montant devient libérable une fois la commande livrée.', 'No releasable payout outside seller requests. An amount becomes releasable once the order is delivered.')}</p>}
         </Card>
-        <Card title={L(lang, 'Historique des décisions', 'Decision history')} sub={L(lang, 'Les 50 dernières, aussi enregistrées dans le journal d’audit.', 'The latest 50, also recorded in the audit log.')}>
+        <Card title={L(lang, 'Historique des décisions', 'Decision history')} sub={L(lang, 'Les 50 dernières, aussi enregistrées dans le journal d’audit. Retraits payés : Finances → Retraits des vendeurs.', 'The latest 50, also recorded in the audit log. Paid withdrawals: Finance → Seller withdrawals.')}>
           {done.length ? (
             <DataTable lang={lang} rows={done}
               cols={[ORDER, AMOUNT, ['reference', 'Référence', 'Reference', 'mono'], ['decision', 'Décision', 'Decision', 'status', { map: RELEASE_DECISION }], ['requester', 'Demandé par', 'Requested by', 'text'], ['decider', 'Décidé par', 'Decided by', 'text'], ['note', 'Motif', 'Reason', 'text', { clip: 60 }], ['decided_at', 'Le', 'On', 'datetime']]} />
@@ -928,7 +1034,7 @@ async function Withdrawals({ s, lang, mod }) {
         </Card>
         {s.can('settings.manage') && (
           <Card title={L(lang, 'Seuil de double validation', 'Dual approval threshold')}
-            sub={L(lang, 'À partir de ce montant (équivalent USD), un versement doit être validé par une seconde personne. Zéro : tous les versements. Chaque changement est enregistré dans le journal d’audit.', 'From this amount (USD equivalent), a payout must be approved by a second person. Zero: every payout. Every change is recorded in the audit log.')}>
+            sub={L(lang, 'À partir de ce montant (équivalent USD, cumulé sur 24 heures pour chaque boutique avec les versements déjà validés par une seule personne), une seconde personne doit valider. Zéro : tous les retraits. Chaque changement est enregistré dans le journal d’audit.', 'From this amount (USD equivalent, added up over 24 hours for each store with the payouts already approved by a single person), a second person must approve. Zero: every withdrawal. Every change is recorded in the audit log.')}>
             <form action={saveDualThreshold} className="m-inline">
               <input type="hidden" name="_back" value={back} />
               <input type="text" name="threshold" inputMode="decimal" required defaultValue={String(limit)} aria-label={L(lang, 'Seuil en USD', 'Threshold in USD')} />
@@ -941,12 +1047,126 @@ async function Withdrawals({ s, lang, mod }) {
   );
 }
 
+// ---------- Finances : trésorerie (migration 0019) ----------
+const money = (v, cur, lang) => {
+  try { return new Intl.NumberFormat(LOCALE[lang], { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(Number(v) || 0); }
+  catch { return `${v} ${cur}`; }
+};
+const balanceText = (list, lang) => (list?.length ? list.map((b) => money(b.amount, b.currency, lang)).join(' · ') : money(0, 'USD', lang));
+
+async function Treasury({ s, lang, mod, params }) {
+  const days = [7, 30, 90, 365].includes(Number(params.periode)) ? Number(params.periode) : 30;
+  const back = `/admin/m/${mod.key}?periode=${days}`;
+  const [{ data: t, error }, prov, attn] = await Promise.all([
+    s.supabase.rpc('admin_treasury', { p_days: days }),
+    s.supabase.functions.invoke('payments', { body: { action: 'balances', lang } }).catch(() => ({ data: null })),
+    s.supabase.from('payment_attempts').select('id, provider, method, amount, currency, attention, order_ids, payer_id, updated_at')
+      .not('attention', 'is', null).is('attention_resolved_at', null).order('updated_at', { ascending: false }).limit(50),
+  ]);
+  if (error || !t) return <Empty lang={lang} error />;
+  const p = prov?.data && !prov.data.error ? prov.data : null;
+  const owed = Number(t.owed_held_usd) + Number(t.owed_releasable_usd);
+  const period = days === 365 ? L(lang, '12 mois', '12 months') : L(lang, `${days} jours`, `${days} days`);
+  const PROVIDER = { stripe: 'Stripe', cinetpay: 'CinetPay' };
+  const collected = (t.collected ?? []).map((r, i) => ({ ...r, id: `${r.method}-${r.provider ?? 'x'}-${i}`, provider: PROVIDER[r.provider] ?? r.provider ?? L(lang, 'Équipe (virement vérifié)', 'Team (checked transfer)') }));
+  const checks = (attn.data ?? []).map((a) => ({ ...a, provider: PROVIDER[a.provider] ?? a.provider, orders_n: (a.order_ids ?? []).length }));
+  const payerIds = [...new Set(checks.map((a) => a.payer_id).filter(Boolean))];
+  const { data: payers } = payerIds.length ? await s.supabase.from('profiles').select('id, full_name, company_name').in('id', payerIds) : { data: [] };
+  const payerNames = Object.fromEntries((payers ?? []).map((x) => [x.id, x.full_name || x.company_name || '']));
+  const manage = s.can('payments.manage');
+  const W = t.withdrawals ?? {};
+  const O = t.online ?? {};
+  return (
+    <>
+      <nav className="g-periods" style={{ marginBottom: 12 }}>{[7, 30, 90, 365].map((d) => <a key={d} href={`?periode=${d}`} aria-current={d === days ? 'true' : undefined}>{d === 365 ? L(lang, '12 mois', '12 months') : L(lang, `${d} jours`, `${d} days`)}</a>)}</nav>
+      <Stats items={[
+        { label: L(lang, `Encaissé (${period})`, `Collected (${period})`), value: usd(t.collected_usd, lang), sub: L(lang, 'Paiements confirmés', 'Confirmed payments') },
+        { label: L(lang, `Commission gagnée (${period})`, `Commission earned (${period})`), value: usd(t.commission_earned_usd, lang), sub: L(lang, `Sur les ventes reversées · ${usd(t.commission_usd, lang)} sur les commandes payées`, `On paid-out sales · ${usd(t.commission_usd, lang)} on paid orders`) },
+        { label: L(lang, 'Dû aux vendeurs aujourd’hui', 'Owed to sellers today'), value: usd(owed, lang), sub: L(lang, `${usd(t.owed_held_usd, lang)} en séquestre · ${usd(t.owed_releasable_usd, lang)} disponibles`, `${usd(t.owed_held_usd, lang)} held · ${usd(t.owed_releasable_usd, lang)} available`) },
+        { label: L(lang, `Versé aux vendeurs (${period})`, `Paid to sellers (${period})`), value: usd(t.released_usd, lang), sub: L(lang, `Remboursé aux acheteurs : ${usd(t.refunded_usd, lang)}`, `Refunded to buyers: ${usd(t.refunded_usd, lang)}`) },
+      ]} />
+      {Number(t.owed_unknown) > 0 && (
+        <div className="g-banner" role="note"><Icon name="alert" size={18} /><span>{L(lang, `${num(t.owed_unknown, lang)} versement(s) dans une devise sans taux de change enregistré ne sont pas comptés dans les totaux en USD.`, `${num(t.owed_unknown, lang)} payout(s) in a currency without a recorded exchange rate are not counted in the USD totals.`)}</span><a className="m-btn" href="/admin/m/currencies">{L(lang, 'Taux de change', 'Exchange rates')}</a></div>
+      )}
+      <section className="g-grid">
+        <Card span={6} title={L(lang, 'Où se trouve l’argent', 'Where the money is')} sub={L(lang, 'L’argent encaissé arrive chez le prestataire, puis sur le compte bancaire d’Elengi Mall', 'Collected money lands at the provider, then in Elengi Mall’s bank account')}>
+          <ul className="g-list">
+            <li>
+              <span className={`g-ico ${p?.stripe_ready ? 'ok' : 'warn'}`}><Icon name="card" size={16} /></span>
+              <span className="g-grow">
+                <b>{L(lang, 'Cartes bancaires · Stripe', 'Bank cards · Stripe')}</b>
+                <small>{p?.stripe ? L(lang, `Disponible ${balanceText(p.stripe.available, lang)} · en cours ${balanceText(p.stripe.pending, lang)}`, `Available ${balanceText(p.stripe.available, lang)} · pending ${balanceText(p.stripe.pending, lang)}`)
+                  : p ? L(lang, 'Pas encore configuré : ajoutez les clés Stripe dans les secrets Supabase', 'Not configured yet: add the Stripe keys to the Supabase secrets')
+                    : L(lang, 'État indisponible : la fonction de paiement ne répond pas', 'Status unavailable: the payment function is not answering')}</small>
+              </span>
+              {p?.stripe && <a className="g-link" href="https://dashboard.stripe.com/balance" target="_blank" rel="noreferrer">{L(lang, 'Virements Stripe', 'Stripe payouts')}</a>}
+            </li>
+            <li>
+              <span className={`g-ico ${p?.cinetpay_ready ? 'ok' : 'warn'}`}><Icon name="phone" size={16} /></span>
+              <span className="g-grow">
+                <b>{L(lang, 'Mobile money · CinetPay', 'Mobile money · CinetPay')}</b>
+                <small>{p?.cinetpay_ready ? L(lang, 'Solde marchand à retirer depuis le tableau de bord CinetPay', 'Merchant balance to withdraw from the CinetPay dashboard')
+                  : p ? L(lang, 'Pas encore configuré : ajoutez la clé et le site CinetPay dans les secrets Supabase', 'Not configured yet: add the CinetPay key and site to the Supabase secrets')
+                    : L(lang, 'État indisponible', 'Status unavailable')}</small>
+              </span>
+              {p?.cinetpay_ready && <a className="g-link" href="https://app.cinetpay.com" target="_blank" rel="noreferrer">CinetPay</a>}
+            </li>
+            <li>
+              <span className="g-ico ok"><Icon name="bank" size={16} /></span>
+              <span className="g-grow"><b>{L(lang, 'Virements bancaires', 'Bank transfers')}</b><small>{L(lang, 'Directement sur le compte d’Elengi Mall, confirmés un par un par l’équipe', 'Straight into Elengi Mall’s account, confirmed one by one by the team')}</small></span>
+              <a className="g-link" href="/admin/paiements">{L(lang, 'À confirmer', 'To confirm')}</a>
+            </li>
+          </ul>
+          <Note>{L(lang, 'Ce qui revient à Elengi Mall est la commission ; le reste appartient aux vendeurs et leur est reversé à leur demande.', 'What belongs to Elengi Mall is the commission; the rest belongs to sellers and is paid out when they ask.')}</Note>
+        </Card>
+        <Card span={6} title={L(lang, 'Retraits et paiements en ligne', 'Withdrawals and online payments')} right={<a className="g-link" href="/admin/m/withdrawal-approvals">{L(lang, 'Traiter les retraits', 'Handle withdrawals')}</a>}>
+          <div className="g-pending">
+            <a href="/admin/m/withdrawal-approvals" className={Number(W.requested) ? 'hot' : undefined}><b>{num(W.requested ?? 0, lang)}</b><span>{L(lang, 'retraits à payer', 'withdrawals to pay')}</span></a>
+            <a href="/admin/m/withdrawal-approvals" className={Number(W.awaiting_approval) ? 'hot' : undefined}><b>{num(W.awaiting_approval ?? 0, lang)}</b><span>{L(lang, 'à valider par une seconde personne', 'to approve by a second person')}</span></a>
+            <a href="/admin/m/withdrawals"><b>{usd(W.open_usd ?? 0, lang)}</b><span>{L(lang, 'demandés, pas encore payés', 'requested, not paid yet')}</span></a>
+            <a href="/admin/m/payment-logs"><b>{num(O.succeeded ?? 0, lang)}</b><span>{L(lang, `paiements en ligne réussis (${period})`, `successful online payments (${period})`)}</span></a>
+            <a href="/admin/m/payment-logs"><b>{num(O.failed ?? 0, lang)}</b><span>{L(lang, 'échoués ou expirés', 'failed or expired')}</span></a>
+            <a href="#verifier" className={Number(O.attention) ? 'hot' : undefined}><b>{num(O.attention ?? 0, lang)}</b><span>{L(lang, 'à vérifier', 'to check')}</span></a>
+          </div>
+        </Card>
+      </section>
+      <section className="g-grid">
+        <Card span={7} title={L(lang, 'Encaissé par mois', 'Collected by month')} sub={L(lang, '12 derniers mois, en dollars US', 'Last 12 months, in US dollars')}>
+          {(t.monthly ?? []).length ? <Bars items={t.monthly.map((m) => ({ label: monthLabel(m.month, lang), value: m.collected }))} locale={LOCALE[lang]} format={(v) => usd(v, lang)} />
+            : <p className="g-empty-chart">{L(lang, 'Aucun paiement confirmé sur 12 mois.', 'No confirmed payment in 12 months.')}</p>}
+        </Card>
+        <Card span={5} title={L(lang, `Encaissé par moyen (${period})`, `Collected by method (${period})`)}>
+          {collected.length ? (
+            <DataTable lang={lang} rows={collected} cols={[['method', 'Moyen', 'Method', 'method', { }], ['provider', 'Par', 'Via', 'text'], ['n', 'Paiements', 'Payments', 'num'], ['usd', 'Montant', 'Amount', 'usd', { empty: { fr: 'Taux inconnu', en: 'Unknown rate' } }]]} />
+          ) : <p className="g-empty-chart" style={{ textAlign: 'left' }}>{L(lang, 'Aucun paiement confirmé sur la période.', 'No confirmed payment in this period.')}</p>}
+        </Card>
+      </section>
+      <div id="verifier">
+        <Card title={L(lang, 'Paiements en ligne à vérifier', 'Online payments to check')}
+          sub={L(lang, 'Montant reçu différent de l’attendu, ou paiement arrivé pour une commande déjà payée ou annulée. Vérifiez chez le prestataire, remboursez si besoin, puis notez ce qui a été fait.', 'Amount received differs from the expected one, or a payment arrived for an order already paid or cancelled. Check with the provider, refund if needed, then note what was done.')}>
+          {checks.length ? (
+            <DataTable lang={lang} rows={checks} names={payerNames}
+              cols={[['provider', 'Prestataire', 'Provider', 'text'], ['amount', 'Attendu', 'Expected', 'money', { cur: 'currency' }], ['orders_n', 'Commandes', 'Orders', 'num'], ['attention', 'À vérifier', 'To check', 'text'], ['payer_id', 'Payeur', 'Payer', 'person'], ['updated_at', 'Le', 'On', 'ago']]}
+              rowAction={manage ? (r) => (
+                <form action={resolvePaymentAttention} className="m-inline">
+                  <input type="hidden" name="_back" value={back} /><input type="hidden" name="id" value={r.id} />
+                  <input type="text" name="note" required minLength={4} maxLength={500} placeholder={L(lang, 'Ce qui a été fait', 'What was done')} aria-label={L(lang, 'Ce qui a été fait', 'What was done')} />
+                  <button className="m-btn" type="submit">{L(lang, 'Marquer vérifié', 'Mark checked')}</button>
+                </form>
+              ) : undefined} />
+          ) : <p className="g-note">{L(lang, 'Aucun paiement en ligne à vérifier.', 'No online payment to check.')}</p>}
+        </Card>
+      </div>
+    </>
+  );
+}
+
 const REPORTS = {
   executive: Executive, analytics: Analytics, bi: BI, realtime: Realtime, notifications: Notifications, org: Org, company: Company, regions: Regions, cities: Cities,
   roles: Roles, sessions: Sessions, segments: Segments, 'customer-activity': CustomerActivity, attributes: Attributes, products: Products, orders: Orders, sales: Sales,
   finance: Finance, methods: Methods, logistics: Logistics, carriers: Carriers, marketing: Marketing, support: Support, security: Security, countries: Countries,
   exports: Exports, currencies: Currencies, timezones: Timezones, localization: Localization, pages: Pages, storage: Storage, identity: Identity, app: App,
-  integrations: Integrations, database: Database, withdrawals: Withdrawals,
+  integrations: Integrations, database: Database, withdrawals: Withdrawals, treasury: Treasury,
 };
 
 export default async function Report({ mod, lang, s, params }) {

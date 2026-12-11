@@ -15,6 +15,7 @@ import { CARD_SELECT, ProductCard, Sheet, firstImage, flag } from '@/shop';
 import { CheckoutSheet, tierPrice, type Group } from '@/checkout';
 import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
+import { gridW } from '@/lib/hooks';
 
 const ITEM_SELECT = 'id, qty, variant_id, created_at, product_variants(name), products(id, title, currency, moq, unit, status, store_id, category_id, stores(id, name, status, logo_path), price_tiers(min_qty, unit_price), product_media(path, sort, kind))';
 
@@ -126,7 +127,7 @@ export default function Cart() {
     return { store: g.store, rows, currency: rows[0]?.products.currency ?? 'USD', subtotal: rows.reduce((n, r) => n + line(r), 0) };
   }).filter((g) => g.rows.length);
 
-  const cardW = (width - 8 * 3) / 2;
+  const cardW = gridW(width, 16, 8);
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 10, gap: 4 }}>

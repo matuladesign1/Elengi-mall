@@ -18,7 +18,7 @@ export default async function SellerLayout({ children }) {
       home="/vendeur" subtitle={{ fr: 'Espace vendeur', en: 'Seller space' }} langToggle={false}
       search={b ? { action: '/vendeur/recherche', fr: 'Rechercher un produit, une commande, une demande de devis…', en: 'Search products, orders, requests…' } : null}
       switchTo={s.staff ? { href: '/admin', fr: 'Console d’administration', en: 'Admin console', icon: 'shield' } : null}
-      live={['conversations', 'orders', 'rfqs', 'quotes', 'payouts']} channel="seller-badges">
+      live={['conversations', 'orders', 'rfqs', 'quotes', 'payouts', 'withdrawal_requests']} channel="seller-badges">
       {children}
     </ConsoleShell>
   );

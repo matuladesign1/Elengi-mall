@@ -1,7 +1,7 @@
 // Éléments communs de la vitrine : cartes produit, étoiles, badge « Vérifié », feuilles du bas, avis, indicateurs fournisseur.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, memo } from 'react';
 import { ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -92,7 +92,8 @@ export function similarSearch(p: any, label: string) {
 }
 
 // Carte de la grille (accueil, recherche, boutique) : photo, titre, prix, minimum de commande, ventes, fournisseur
-export function ProductCard({ p, width, onLongPress }: { p: any; width: number; onLongPress?: () => void }) {
+// memo : une carte déjà affichée ne se redessine pas quand la liste reçoit une nouvelle page
+export const ProductCard = memo(function ProductCard({ p, width, onLongPress }: { p: any; width: number; onLongPress?: () => void }) {
   const { t, lang, range, dataSaver } = useApp();
   const certified = (p.certifications ?? []).length > 0;
   const s = p.stores;
@@ -101,7 +102,7 @@ export function ProductCard({ p, width, onLongPress }: { p: any; width: number; 
     <Pressable onPress={() => router.push(`/product/${p.id}`)} onLongPress={onLongPress} delayLongPress={350} style={({ pressed }) => [st.card, { width, opacity: pressed ? 0.92 : 1 }]} accessibilityRole="button" accessibilityLabel={p.title}>
       <View>
         <Image source={publicUrl('product-media', firstImage(p))} style={{ width: '100%', aspectRatio: 1, backgroundColor: C.paper }} contentFit="cover"
-          transition={dataSaver ? 0 : 160} priority={dataSaver ? 'low' : 'normal'} recyclingKey={p.id} />
+          transition={dataSaver ? 0 : 160} priority={dataSaver ? 'low' : 'normal'} recyclingKey={p.id} cachePolicy="memory-disk" />
         <Pressable onPress={() => similarSearch(p, t('visual_search'))} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('visual_search')}
           style={{ position: 'absolute', right: 6, bottom: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="scan-outline" size={17} color={C.ink} />
@@ -127,7 +128,7 @@ export function ProductCard({ p, width, onLongPress }: { p: any; width: number; 
       </View>
     </Pressable>
   );
-}
+});
 
 // Carte fournisseur de l'onglet « Fabricants » : identité, indicateurs réels et trois produits phares
 export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {

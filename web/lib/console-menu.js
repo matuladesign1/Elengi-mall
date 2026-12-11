@@ -103,6 +103,7 @@ export const MENU = [
   ] },
   { key: 'finance', icon: 'wallet', en: 'Financial Management', fr: 'Finances', items: [
     { en: 'Financial Overview', fr: 'Vue financière', href: M('finance'), perm: 'payments.read' },
+    { en: 'Treasury', fr: 'Trésorerie', href: M('treasury'), perm: 'payments.read' },
     { en: 'All Transactions', fr: 'Toutes les transactions', href: M('transactions'), perm: 'payments.read' },
     { en: 'Incoming Payments', fr: 'Paiements reçus', href: M('payments-in'), perm: 'payments.read' },
     { en: 'Outgoing Payments', fr: 'Paiements sortants', href: M('payouts'), perm: 'payments.read' },

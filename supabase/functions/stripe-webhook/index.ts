@@ -1,0 +1,121 @@
+// ELENGI · Notifications de Stripe : chaque message est vérifié avec la signature Stripe (STRIPE_WEBHOOK_SECRET)
+// puis relu auprès de l'API Stripe avant de confirmer une commande ou d'enregistrer une carte.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+
+const env = (k: string) => Deno.env.get(k) ?? '';
+const firstKey = (raw: string) => {
+  try { const o = JSON.parse(raw); return String(o.default ?? Object.values(o)[0] ?? ''); } catch { return ''; }
+};
+const serviceKey = () => env('SUPABASE_SERVICE_ROLE_KEY') || firstKey(env('SUPABASE_SECRET_KEYS'));
+const STRIPE_VERSION = '2024-06-20';
+const ZERO = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
+const major = (v: number, cur: string) => (ZERO.has(cur.toUpperCase()) ? v : v / 100);
+
+async function stripe(path: string, method = 'GET', body = '') {
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method, body: method === 'POST' ? body : undefined,
+    headers: { Authorization: `Bearer ${env('STRIPE_SECRET_KEY')}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data?.error?.message ?? 'Stripe');
+  return data;
+}
+
+// Signature Stripe : en-tête « t=…,v1=… », HMAC-SHA256 de « t.corps », tolérance de 5 minutes
+async function verify(payload: string, header: string | null, secret: string) {
+  if (!header || !secret) return false;
+  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=')).filter((x) => x.length === 2).map(([k, v]) => [k, v])) as Record<string, string>;
+  const sigs = header.split(',').filter((p) => p.startsWith('v1=')).map((p) => p.slice(3));
+  const t = Number(parts.t);
+  if (!t || !sigs.length || Math.abs(Date.now() / 1000 - t) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${payload}`)));
+  const hex = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
+  return sigs.some((s) => s.length === hex.length && [...s].reduce((acc, ch, i) => acc | (ch.charCodeAt(0) ^ hex.charCodeAt(i)), 0) === 0);
+}
+
+async function userForCustomer(admin: SupabaseClient, customer: string | null) {
+  if (!customer) return null;
+  const { data } = await admin.from('payment_customers').select('user_id').eq('stripe_customer', customer).maybeSingle();
+  return data?.user_id ?? null;
+}
+
+async function saveCard(admin: SupabaseClient, userId: string, pm: any) {
+  if (!pm || pm.type !== 'card' || !pm.card) return;
+  const c = pm.card;
+  if (c.fingerprint) {
+    const { data: same } = await admin.from('payment_cards').select('provider_method').eq('user_id', userId).eq('fingerprint', c.fingerprint).maybeSingle();
+    if (same) {
+      if (same.provider_method !== pm.id) await stripe(`payment_methods/${pm.id}/detach`, 'POST').catch(() => null);
+      return;
+    }
+  }
+  const { count } = await admin.from('payment_cards').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+  await admin.from('payment_cards').upsert({
+    user_id: userId, provider_method: pm.id, brand: c.brand, last4: c.last4, exp_month: c.exp_month, exp_year: c.exp_year,
+    funding: c.funding ?? null, country: c.country ?? null, fingerprint: c.fingerprint ?? null, is_default: !count,
+  }, { onConflict: 'provider_method' });
+}
+
+async function settle(admin: SupabaseClient, attemptId: string | undefined, pi: any) {
+  if (!attemptId) return;
+  const { data: att } = await admin.from('payment_attempts').select('id, payer_id, currency, status').eq('id', attemptId).maybeSingle();
+  if (!att || att.status === 'succeeded') return;
+  if (pi.status === 'succeeded') {
+    await admin.rpc('confirm_online_payment', {
+      p_attempt: att.id, p_provider_ref: pi.id, p_amount: major(pi.amount_received ?? pi.amount, pi.currency), p_currency: String(pi.currency).toUpperCase(),
+      p_method: 'card', p_payload: { id: pi.id, status: pi.status, amount_received: pi.amount_received, currency: pi.currency, source: 'webhook' },
+    });
+    if (pi.setup_future_usage && pi.payment_method && typeof pi.payment_method === 'object') await saveCard(admin, att.payer_id, pi.payment_method);
+  } else if (pi.status === 'canceled') {
+    await admin.rpc('close_online_payment', { p_attempt: att.id, p_status: 'cancelled', p_reason: pi.cancellation_reason ?? null });
+  } else if (pi.status === 'requires_payment_method' && pi.last_payment_error) {
+    await admin.rpc('close_online_payment', { p_attempt: att.id, p_status: 'failed', p_reason: pi.last_payment_error.message ?? 'Paiement refusé' });
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return new Response('ok');
+  const payload = await req.text();
+  if (!(await verify(payload, req.headers.get('stripe-signature'), env('STRIPE_WEBHOOK_SECRET')))) {
+    return new Response('signature invalide', { status: 400 });
+  }
+  const ev = JSON.parse(payload);
+  const obj = ev.data?.object ?? {};
+  const admin = createClient(env('SUPABASE_URL'), serviceKey(), { auth: { persistSession: false } });
+  try {
+    switch (ev.type) {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
+        if (obj.mode === 'setup' && obj.setup_intent) {
+          const userId = await userForCustomer(admin, obj.customer);
+          const si = await stripe(`setup_intents/${obj.setup_intent}?expand[]=payment_method`);
+          if (userId && si.status === 'succeeded') await saveCard(admin, userId, si.payment_method);
+        } else if (obj.mode === 'payment' && obj.payment_intent) {
+          const pi = await stripe(`payment_intents/${obj.payment_intent}?expand[]=payment_method`);
+          await settle(admin, obj.metadata?.attempt_id ?? pi.metadata?.attempt_id, pi);
+        }
+        break;
+      }
+      case 'checkout.session.expired': {
+        if (obj.metadata?.attempt_id) await admin.rpc('close_online_payment', { p_attempt: obj.metadata.attempt_id, p_status: 'expired', p_reason: 'Page de paiement expirée' });
+        break;
+      }
+      case 'payment_intent.succeeded':
+      case 'payment_intent.payment_failed':
+      case 'payment_intent.canceled': {
+        const pi = await stripe(`payment_intents/${obj.id}?expand[]=payment_method`);
+        await settle(admin, pi.metadata?.attempt_id, pi);
+        break;
+      }
+      case 'payment_method.detached': {
+        await admin.from('payment_cards').delete().eq('provider_method', obj.id);
+        break;
+      }
+    }
+  } catch (e) {
+    // Stripe renverra le message : rien n'est perdu
+    return new Response(`erreur : ${(e as Error).message}`, { status: 500 });
+  }
+  return new Response('ok');
+});

@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
-import { usePaged } from '@/lib/hooks';
+import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
@@ -78,7 +78,8 @@ export default function Home() {
   const [hints, setHints] = useState<string[]>([]);
   const [shortcuts, setShortcuts] = useState<any>(null);
   const [rfq, setRfq] = useState(false);
-  const cardW = (width - GAP * 3) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, GAP * 2, GAP);
   const pageSize = dataSaver ? 10 : 20;
 
   useFocusEffect(useCallback(() => {
@@ -164,7 +165,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {header}
-      <FlatList key="products-2" data={products.rows ?? []} keyExtractor={(p) => p.id} numColumns={2}
+      <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
         columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 16 }}
         onEndReached={products.more} onEndReachedThreshold={0.7}
         refreshControl={<RefreshControl refreshing={products.refreshing} onRefresh={async () => {

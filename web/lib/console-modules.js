@@ -9,7 +9,7 @@
 import { MENU } from './console-menu';
 import {
   ORDER_STATUS, PAYMENT_STATUS, PAYOUT_STATUS, VERIFICATION_STATUS, PRODUCT_STATUS, SHIPMENT_STATUS, REFUND_STATUS,
-  DISPUTE_STATUS, PROFILE_STATUS,
+  DISPUTE_STATUS, PROFILE_STATUS, WITHDRAWAL_STATUS,
 } from './console-labels';
 
 // Titre, section et permission de chaque module, repris du menu
@@ -26,7 +26,8 @@ export const MODULE_META = (() => {
 
 const S = (fr, en) => ({ fr, en });
 const ACTIVE_ORDER = ['paid', 'preparing', 'shipped', 'delivered', 'completed'];
-const MOBILE_MONEY = ['mpesa', 'airtel_money', 'orange_money', 'afrimoney', 'mtn_momo', 'moov_money', 'wave', 'multicaixa'];
+const MOBILE_MONEY = ['mobile_money', 'mpesa', 'airtel_money', 'orange_money', 'afrimoney', 'mtn_momo', 'moov_money', 'wave', 'multicaixa'];
+const ACCOUNT_KIND = { bank: { fr: 'Banque', en: 'Bank', tone: 'neutral' }, mobile_money: { fr: 'Mobile Money', en: 'Mobile money', tone: 'neutral' } };
 const TICKET_STATUS = { open: { fr: 'Ouverte', en: 'Open', tone: 'wait' }, pending: { fr: 'En attente du client', en: 'Waiting on customer', tone: 'neutral' }, closed: { fr: 'Close', en: 'Closed', tone: 'good' } };
 const DOC_STATUS = { pending: { fr: 'À examiner', en: 'To review', tone: 'wait' }, approved: { fr: 'Accepté', en: 'Approved', tone: 'good' }, verified: { fr: 'Vérifié', en: 'Verified', tone: 'good' }, rejected: { fr: 'Refusé', en: 'Rejected', tone: 'bad' } };
 const CAMPAIGN_STATUS = { draft: { fr: 'Brouillon', en: 'Draft', tone: 'neutral' }, active: { fr: 'Active', en: 'Active', tone: 'good' }, paused: { fr: 'En pause', en: 'Paused', tone: 'wait' }, ended: { fr: 'Terminée', en: 'Ended', tone: 'neutral' } };
@@ -293,8 +294,17 @@ export const MODULES = {
   transactions: payments(S('Tous les paiements enregistrés, quel que soit leur statut.', 'All recorded payments, whatever their status.'), null),
   'payments-in': payments(S('Paiements confirmés par le prestataire.', 'Payments confirmed by the provider.'), (q) => q.eq('status', 'confirmed'), { filters: null }),
   payouts: payouts(S('Sommes dues aux vendeurs pour chaque commande : bloquées pendant la protection de l’acheteur, puis libérables.', 'Amounts owed to sellers for each order: held during buyer protection, then releasable.'), null),
-  withdrawals: payouts(S('Versements aux vendeurs libérables ou déjà versés.', 'Seller payouts that are releasable or already released.'), (q) => q.in('status', ['releasable', 'released']), { filters: null }),
-  'withdrawal-approvals': { kind: 'report', report: 'withdrawals', desc: S('Versements aux vendeurs prêts à être libérés. Un versement n’est marqué « versé » qu’avec la référence d’un vrai virement ; au-delà du seuil, ou quand le taux de change est inconnu, une seconde personne doit valider.', 'Seller payouts ready to release. A payout is marked released only with the reference of a real transfer; above the threshold, or when the exchange rate is unknown, a second person must approve.') },
+  treasury: { kind: 'report', report: 'treasury', desc: S('L’argent de la plateforme : ce qui a été encaissé, ce qui est dû aux vendeurs, la commission gagnée et le solde chez le prestataire de cartes.', 'The platform’s money: what was collected, what is owed to sellers, commission earned and the card provider balance.') },
+  withdrawals: { kind: 'table', table: 'withdrawal_requests', order: 'requested_at', search: ['paid_reference'],
+    select: 'id, store_id, amount, currency, status, requested_by, requested_at, paid_reference, paid_at, paid_by, approved_by, stores(name), payout_accounts(kind)',
+    desc: S('Demandes de retrait faites par les vendeurs depuis leur espace, avec la référence du virement une fois payées. Pour payer ou valider : Validation des retraits.', 'Withdrawal requests made by sellers from their space, with the transfer reference once paid. To pay or approve: Withdrawal approvals.'),
+    cols: [['stores.name', 'Boutique', 'Store', 'link', { href: (r) => `/admin/boutiques/${r.store_id}` }], ['amount', 'Montant', 'Amount', 'money', { cur: 'currency' }],
+      ['payout_accounts.kind', 'Compte', 'Account', 'status', { map: ACCOUNT_KIND }], ['status', 'Statut', 'Status', 'status', { map: WITHDRAWAL_STATUS }],
+      ['requested_by', 'Demandé par', 'Requested by', 'person'], ['requested_at', 'Demandé le', 'Requested', 'datetime'], ['paid_reference', 'Référence du virement', 'Transfer reference', 'mono'],
+      ['paid_by', 'Payé par', 'Paid by', 'person'], ['approved_by', 'Validé par', 'Approved by', 'person'], ['paid_at', 'Payé le', 'Paid', 'datetime']],
+    filters: [{ key: '', fr: 'Toutes', en: 'All' }, ...Object.entries(WITHDRAWAL_STATUS).map(([k, v]) => ({ key: k, fr: v.fr, en: v.en, apply: (q) => q.eq('status', k) }))],
+    links: [{ fr: 'Validation des retraits', en: 'Withdrawal approvals', href: '/admin/m/withdrawal-approvals' }] },
+  'withdrawal-approvals': { kind: 'report', report: 'withdrawals', desc: S('Retraits demandés par les vendeurs et versements prêts à être libérés. Rien n’est marqué payé sans la référence d’un vrai virement ; au-delà du seuil, ou quand le taux de change est inconnu, une seconde personne doit valider.', 'Withdrawals requested by sellers and payouts ready to release. Nothing is marked paid without the reference of a real transfer; above the threshold, or when the exchange rate is unknown, a second person must approve.') },
   earnings: { kind: 'rpc', rpc: 'admin_seller_earnings', paged: true, desc: S('Ce que chaque boutique a gagné : bloqué, libérable et déjà versé.', 'What each store has earned: held, releasable and already paid out.'),
     cols: [['name', 'Boutique', 'Store', 'link', { href: (r) => `/admin/boutiques/${r.id}` }], ['country_code', 'Pays', 'Country', 'code'], ['held_usd', 'Bloqué', 'Held', 'usd'], ['releasable_usd', 'Libérable', 'Releasable', 'usd'], ['released_usd', 'Versé', 'Released', 'usd'], ['payouts', 'Versements', 'Payouts', 'num'], ['last_release', 'Dernier versement', 'Last payout', 'date']] },
   'bank-transfers': payments(S('Paiements par virement bancaire.', 'Bank transfer payments.'), (q) => q.eq('method', 'bank_transfer')),

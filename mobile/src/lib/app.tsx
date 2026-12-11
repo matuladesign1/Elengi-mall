@@ -84,10 +84,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    supabase.from('latest_exchange_rates').select('base, quote, rate').then(({ data }) => setRates((data as Rate[]) ?? []));
-    supabase.rpc('public_settings').then(({ data }) => setSettings(data ?? {}));
-    supabase.from('countries').select('code, name, currency, phone_prefix, enabled').order('code')
-      .then(({ data }) => setCountries((data as Country[]) ?? []));
+    // Données de référence : la copie du dernier lancement s'affiche tout de suite, puis la version du serveur la remplace
+    AsyncStorage.multiGet(['ref_rates', 'ref_settings', 'ref_countries']).then((pairs) => {
+      const m = Object.fromEntries(pairs);
+      const read = (k: string) => { try { return m[k] ? JSON.parse(m[k] as string) : null; } catch { return null; } };
+      const r = read('ref_rates'), s = read('ref_settings'), c = read('ref_countries');
+      if (Array.isArray(r)) setRates((cur) => (cur.length ? cur : r));
+      if (s && typeof s === 'object') setSettings((cur: any) => (Object.keys(cur ?? {}).length ? cur : s));
+      if (Array.isArray(c)) setCountries((cur) => (cur.length ? cur : c));
+    }).catch(() => undefined);
+    supabase.from('latest_exchange_rates').select('base, quote, rate').then(({ data }) => {
+      if (data) { setRates(data as Rate[]); AsyncStorage.setItem('ref_rates', JSON.stringify(data)).catch(() => undefined); }
+    });
+    supabase.rpc('public_settings').then(({ data }) => {
+      if (data) { setSettings(data); AsyncStorage.setItem('ref_settings', JSON.stringify(data)).catch(() => undefined); }
+    });
+    supabase.from('countries').select('code, name, currency, phone_prefix, enabled').order('code').then(({ data }) => {
+      if (data) { setCountries(data as Country[]); AsyncStorage.setItem('ref_countries', JSON.stringify(data)).catch(() => undefined); }
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 

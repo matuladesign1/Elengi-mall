@@ -1,6 +1,7 @@
 // Textes de l'application en français, anglais, lingala et swahili.
 // Lingala et swahili : première version, à faire relire par des locuteurs natifs avant publication.
 import { S2 } from './strings';
+import { S3 } from './strings-pay';
 
 export type Lang = 'fr' | 'en' | 'ln' | 'sw';
 export const LANGS: { code: Lang; label: string }[] = [
@@ -299,6 +300,7 @@ const S: Record<string, [string, string, string, string]> = {
 };
 // Textes des écrans ajoutés avec la grande plateforme : les clés déjà définies ci-dessus gardent leur texte.
 for (const k of Object.keys(S2)) if (!S[k]) S[k] = S2[k];
+for (const k of Object.keys(S3)) if (!S[k]) S[k] = S3[k];
 
 export function translate(lang: Lang, key: string, ...args: (string | number)[]) {
   const row = S[key];

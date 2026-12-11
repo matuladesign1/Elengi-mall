@@ -4,14 +4,15 @@ import { useCallback } from 'react';
 import { Alert, FlatList, useWindowDimensions } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
-import { usePaged } from '@/lib/hooks';
+import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { SignedOut, EmptyState, GridSkeleton } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
 
 export default function Favorites() {
   const { t, userId } = useApp();
   const { width } = useWindowDimensions();
-  const cardW = (width - 8 * 3) / 2;
+  const cols = gridCols(width);
+  const cardW = gridW(width, 16, 8);
   const list = usePaged<any>(async (offset, limit) => {
     const { data } = await supabase.from('favorites').select(`created_at, products(${CARD_SELECT})`).eq('user_id', userId)
       .order('created_at', { ascending: false }).range(offset, offset + limit - 1);
@@ -27,7 +28,7 @@ export default function Favorites() {
   }
   if (!userId) return <SignedOut icon="heart-outline" />;
   return (
-    <FlatList data={list.rows ?? []} keyExtractor={(p) => p.id} numColumns={2} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
+    <FlatList data={list.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF} columnWrapperStyle={{ gap: 8, paddingHorizontal: 8 }}
       contentContainerStyle={{ gap: 8, paddingVertical: 8 }} onEndReached={list.more} onEndReachedThreshold={0.7}
       ListEmptyComponent={list.rows === null ? <GridSkeleton width={cardW} n={4} /> : <EmptyState icon="heart-outline" title={t('no_favorites')} text={t('no_favorites_sub')} action={t('explore_products')} onAction={() => router.push('/')} />}
       ListFooterComponent={list.rows?.length ? <MoreFooter loading={list.loading} end={list.end} text={t('end_list')} /> : null}
