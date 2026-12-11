@@ -71,7 +71,7 @@ export default function OrderDetail() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-      <View style={{ backgroundColor: C.white, padding: 16, gap: 8 }}>
+      <View style={{ backgroundColor: C.card, padding: 16, gap: 8 }}>
         <StatusPill s={o.status} />
         <Pressable onPress={async () => { await Clipboard.setStringAsync(o.number); toast(t('copied')); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ fontSize: fs(18), fontWeight: '800', color: C.ink }}>{o.number}</Text>

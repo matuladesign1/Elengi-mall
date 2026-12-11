@@ -29,7 +29,7 @@ export default function Following() {
     <FlatList data={rows ?? []} keyExtractor={(s) => s.id} contentContainerStyle={{ padding: 12, gap: 10 }}
       ListEmptyComponent={rows === null ? <ListSkeleton /> : <EmptyState icon="storefront-outline" title={t('no_following')} text={t('no_following_sub')} />}
       renderItem={({ item: s }) => (
-        <Pressable onPress={() => router.push(`/store/${s.id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Pressable onPress={() => router.push(`/store/${s.id}`)} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Image source={publicUrl('store-assets', s.logo_path) ?? require('../assets/icon.png')} style={{ width: 50, height: 50, borderRadius: 8, borderWidth: 1, borderColor: C.line }} contentFit="contain" />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }} numberOfLines={1}>{s.name}</Text>

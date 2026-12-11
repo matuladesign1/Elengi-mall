@@ -5,15 +5,15 @@ import { useEffect, useRef, type ReactNode, memo } from 'react';
 import { ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { C, fs, lh, sz } from './theme';
+import { C, fs, lh, sz, themed } from './theme';
 import { pick, unitLabel, useApp } from './lib/app';
 import { publicUrl } from './lib/media';
 import { Text } from './text';
 
 // Bleu réservé à la vérification : l'œil l'associe aux fournisseurs contrôlés par l'équipe
-export const BLUE = '#1B5FD9';
-export const BLUE_BG = '#EAF1FF';
-export const STAR = '#F08C1A';
+export const BLUE = C.blue;
+export const BLUE_BG = C.blueBg;
+export const STAR = C.star;
 
 // Colonnes demandées pour chaque carte produit (photos, boutique, certification vérifiée)
 export const CARD_SELECT = '*, product_media(path, sort, kind), stores(id, name, status, city, country_code, created_at, seller_type, buyers_count, repeat_buyers), certifications(id)';
@@ -59,8 +59,8 @@ export function VerifiedBadge({ label, style }: { label: string; style?: ViewSty
 }
 
 export function Tag({ text, tone = 'blue', icon }: { text: string; tone?: 'blue' | 'outline' | 'amber' | 'green'; icon?: any }) {
-  const st = tone === 'blue' ? { bg: BLUE_BG, fg: BLUE, bd: BLUE_BG } : tone === 'amber' ? { bg: '#FFF4E5', fg: '#9A4B00', bd: '#FFF4E5' }
-    : tone === 'green' ? { bg: C.goodBg, fg: C.good, bd: C.goodBg } : { bg: C.white, fg: C.text, bd: '#D8D2D5' };
+  const st = tone === 'blue' ? { bg: BLUE_BG, fg: BLUE, bd: BLUE_BG } : tone === 'amber' ? { bg: C.waitBg, fg: C.wait, bd: C.waitBg }
+    : tone === 'green' ? { bg: C.goodBg, fg: C.good, bd: C.goodBg } : { bg: C.card, fg: C.text, bd: C.line };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: st.bg, borderWidth: 1, borderColor: st.bd, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
       {icon && <Ionicons name={icon} size={14} color={st.fg} />}
@@ -135,10 +135,10 @@ export function StoreCard({ s, onChat }: { s: any; onChat?: () => void }) {
   const { t, lang, range, countryName } = useApp();
   const products: any[] = s.products ?? [];
   return (
-    <Pressable onPress={() => router.push(`/store/${s.id}`)} style={({ pressed }) => [{ backgroundColor: C.white, borderRadius: 12, padding: 12, gap: 10, marginHorizontal: 8, marginTop: 8, opacity: pressed ? 0.94 : 1 }]}
+    <Pressable onPress={() => router.push(`/store/${s.id}`)} style={({ pressed }) => [{ backgroundColor: C.card, borderRadius: 12, padding: 12, gap: 10, marginHorizontal: 8, marginTop: 8, opacity: pressed ? 0.94 : 1 }]}
       accessibilityRole="button" accessibilityLabel={s.name}>
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <Image source={publicUrl('store-assets', s.logo_path) ?? require('../assets/icon.png')} style={{ width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }} contentFit="contain" />
+        <Image source={publicUrl('store-assets', s.logo_path) ?? require('../assets/icon.png')} style={{ width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }} contentFit="contain" />
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: C.ink }} numberOfLines={1}>{s.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
@@ -214,7 +214,7 @@ export function Sheet({ visible, onClose, title, children, footer, scroll = true
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,0,8,0.45)', opacity: fade }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('close')} />
         </Animated.View>
-        <Animated.View style={{ backgroundColor: C.white, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%', paddingBottom: insets.bottom + 8, transform: [{ translateY: y }] }}>
+        <Animated.View style={{ backgroundColor: C.card, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%', paddingBottom: insets.bottom + 8, transform: [{ translateY: y }] }}>
           <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <Text style={{ flex: 1, fontSize: fs(17), fontWeight: '800', color: C.ink }}>{title}</Text>
@@ -235,8 +235,8 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
     <Sheet visible={visible} onClose={onClose} title={title}>
       {actions.map((a) => (
         <Pressable key={a.label} onPress={() => { onClose(); setTimeout(a.onPress, 220); }} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1 }]} accessibilityRole="button">
-          {a.icon && <Ionicons name={a.icon} size={22} color={a.danger ? '#A3101C' : C.ink} />}
-          <Text style={{ fontSize: fs(16), color: a.danger ? '#A3101C' : C.ink }}>{a.label}</Text>
+          {a.icon && <Ionicons name={a.icon} size={22} color={a.danger ? C.danger : C.ink} />}
+          <Text style={{ fontSize: fs(16), color: a.danger ? C.danger : C.ink }}>{a.label}</Text>
         </Pressable>
       ))}
     </Sheet>
@@ -332,15 +332,15 @@ export function MoreFooter({ loading, end, text }: { loading: boolean; end: bool
   return <View style={{ height: 24 }} />;
 }
 
-export const st = StyleSheet.create({
+export const st = themed(() => StyleSheet.create({
   head: { fontSize: fs(18), fontWeight: '800', color: C.ink, flexShrink: 1 },
-  block: { backgroundColor: C.white, paddingHorizontal: 16, paddingVertical: 16, gap: 12, marginTop: 8 },
-  card: { backgroundColor: C.white, borderRadius: 10, overflow: 'hidden' },
+  block: { backgroundColor: C.card, paddingHorizontal: 16, paddingVertical: 16, gap: 12, marginTop: 8 },
+  card: { backgroundColor: C.card, borderRadius: 10, overflow: 'hidden' },
   cardTitle: { fontSize: fs(13.5), color: C.ink, lineHeight: lh(18), minHeight: 36 },
   cardPrice: { fontSize: fs(16.5), color: C.ink, fontWeight: '800' },
   verified: { color: BLUE, fontWeight: '800', fontSize: fs(12), fontStyle: 'italic' },
   sponsored: { position: 'absolute', left: 6, top: 6, fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   small: { fontSize: fs(12.5), color: C.muted },
-  repeat: { fontSize: fs(11.5), color: '#9A4B00', backgroundColor: '#FFF4E5', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  repeat: { fontSize: fs(11.5), color: C.wait, backgroundColor: C.waitBg, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   highPill: { fontSize: fs(11), color: C.white, backgroundColor: C.good, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden', fontWeight: '700' },
-});
+}));

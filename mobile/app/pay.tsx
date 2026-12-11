@@ -122,14 +122,14 @@ export default function Pay() {
         <MethodRow icon="phone-portrait-outline" title={t('pm_mobile_money')} subNode={<PayLogos ids={['mobile_money']} h={16} />} label={`${t('pm_mobile_money')}, ${t('mobile_money_sub')}`} selected={method === 'mobile'} onPress={() => setMethod('mobile')} />
       )}
       {method === 'mobile' && !mobileAll && <Text style={[sx.small, { color: C.wait }]}>{t('mobile_limits')}</Text>}
-      <MethodRow icon="business-outline" title={t('pm_bank_transfer')} sub={t('bank_transfer_sub')} selected={method === 'bank'} onPress={() => setMethod('bank')} />
+      <MethodRow logo={<PayLogo id="bank_transfer" h={26} />} title={t('pm_bank_transfer')} sub={t('bank_transfer_sub')} selected={method === 'bank'} onPress={() => setMethod('bank')} />
     </View>
   );
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <FadeIn>
-        <View style={{ backgroundColor: C.white, padding: 18, gap: 8, alignItems: 'center' }}>
+        <View style={{ backgroundColor: C.card, padding: 18, gap: 8, alignItems: 'center' }}>
           <Ionicons name={pending.length ? 'time-outline' : 'checkmark-circle'} size={sz(46)} color={pending.length ? C.wait : C.good} />
           <Text style={[sx.h1, { textAlign: 'center' }]}>{pending.length ? t('order_registered') : t('payment_confirmed')}</Text>
           <Text style={[sx.body, { textAlign: 'center' }]}>{pending.length ? t('order_registered_sub') : t('payment_confirmed_sub')}</Text>
@@ -148,7 +148,7 @@ export default function Pay() {
             </View>
           )}
           {notice && !checking && (
-            <View style={{ gap: 8, backgroundColor: notice.tone === 'bad' ? '#FCE3E6' : C.waitBg, borderRadius: R.sm, padding: 10 }}>
+            <View style={{ gap: 8, backgroundColor: notice.tone === 'bad' ? C.dangerBg : C.waitBg, borderRadius: R.sm, padding: 10 }}>
               <Text style={{ color: notice.tone === 'bad' ? C.danger : C.wait, fontSize: fs(14) }}>{notice.text}</Text>
               {notice.recheck && lastAttempt ? (
                 <Pressable onPress={() => verify(lastAttempt, method === 'mobile')} accessibilityRole="button" hitSlop={8}>

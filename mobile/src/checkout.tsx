@@ -99,7 +99,7 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
       <Text style={sx.h2}>{t('delivery_address')}</Text>
       {addresses.map((a) => (
         <Pressable key={a.id} onPress={() => setAddr(a.id)} accessibilityRole="radio" accessibilityState={{ selected: addr === a.id }}
-          style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: R.md, borderWidth: 1.5, borderColor: addr === a.id ? C.brand : C.line, backgroundColor: addr === a.id ? C.mist : C.white }}>
+          style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: R.md, borderWidth: 1.5, borderColor: addr === a.id ? C.brand : C.line, backgroundColor: addr === a.id ? C.mist : C.card }}>
           <Ionicons name={addr === a.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={addr === a.id ? C.brand : C.muted} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ fontWeight: '800', color: C.ink }}>{a.full_name} · {a.phone}</Text>
@@ -140,7 +140,7 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
                     const tooLow = x && Number(x.min_order) > g.subtotal;
                     return (
                       <Pressable key={x?.claim_id ?? 'none'} disabled={!!tooLow} onPress={() => setChoice((ch) => ({ ...ch, [g.store.id]: x?.claim_id ?? null }))}
-                        style={{ borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white, paddingHorizontal: 10, paddingVertical: 6, opacity: tooLow ? 0.45 : 1 }}>
+                        style={{ borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.card, paddingHorizontal: 10, paddingVertical: 6, opacity: tooLow ? 0.45 : 1 }}>
                         <Text style={{ fontSize: fs(13), fontWeight: '700', color: on ? C.brand : C.text }}>
                           {x ? (x.discount_type === 'percent' ? `-${Number(x.value)} %` : `-${money(x.value, x.currency ?? g.currency)}`) : t('no_coupon')}
                           {x && Number(x.min_order) > 0 ? ` · ${t('from_amount', money(x.min_order, x.currency ?? g.currency))}` : ''}

@@ -108,7 +108,7 @@ function OptionsSheet({ d, onClose, onAdd }: { d: any; onClose: () => void; onAd
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {variants.map((v) => (
               <Pressable key={v.id} onPress={() => setVariant(v.id)} accessibilityRole="radio" accessibilityState={{ selected: variant === v.id }}
-                style={{ borderWidth: 1.5, borderColor: variant === v.id ? C.brand : C.line, backgroundColor: variant === v.id ? '#FFF0F4' : C.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
+                style={{ borderWidth: 1.5, borderColor: variant === v.id ? C.brand : C.line, backgroundColor: variant === v.id ? C.mist : C.card, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
                 <Text style={{ color: C.ink, fontWeight: '600' }}>{v.name}</Text>
                 {v.stock > 0 && <Text style={st.small}>{t('in_stock', v.stock)}</Text>}
               </Pressable>
@@ -289,7 +289,7 @@ export default function ProductScreen() {
         <Ionicons name="chevron-back" size={sz(23)} color={C.white} />
       </Pressable>
       <Pressable onPress={() => router.push('/search')} accessibilityRole="search"
-        style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.white, borderRadius: 999, paddingHorizontal: 12 }}>
+        style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 12 }}>
         <Ionicons name="search" size={sz(16)} color={C.muted} />
         <Text style={{ flex: 1, color: C.muted, fontSize: fs(14) }} numberOfLines={1}>{d?.category ? pick(d.category.name, lang) : t('search_ph')}</Text>
       </Pressable>
@@ -299,7 +299,7 @@ export default function ProductScreen() {
       <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 7 }}>
         <Ionicons name="cart-outline" size={sz(22)} color={C.white} />
         {cartCount > 0 && (
-          <View style={{ position: 'absolute', top: 1, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+          <View style={{ position: 'absolute', top: 1, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
             <Text style={{ color: C.brand, fontSize: fs(11), fontWeight: '800' }}>{cartCount > 99 ? '99+' : cartCount}</Text>
           </View>
         )}
@@ -347,7 +347,7 @@ export default function ProductScreen() {
       {header}
 
       {tabsOn && (
-        <View style={{ position: 'absolute', top: headerH, left: 0, right: 0, zIndex: 15, height: sz(40), backgroundColor: C.white, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.line }}>
+        <View style={{ position: 'absolute', top: headerH, left: 0, right: 0, zIndex: 15, height: sz(40), backgroundColor: C.card, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.line }}>
           {(['overview', 'details', 'more'] as const).map((k) => (
             <Pressable key={k} onPress={() => jump(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}
               style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: tab === k ? C.ink : 'transparent' }}>
@@ -359,7 +359,7 @@ export default function ProductScreen() {
 
       <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={48} contentContainerStyle={{ paddingTop: headerH, paddingBottom: 96 + insets.bottom }}>
         {/* ---------- Galerie ---------- */}
-        <View style={{ width, height: width, backgroundColor: C.white }}>
+        <View style={{ width, height: width, backgroundColor: C.card }}>
           {mode === 'video' && video ? <VideoPlayer uri={publicUrl('product-media', video.path)!} size={width} /> : (
             <ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / width))}>
@@ -372,11 +372,11 @@ export default function ProductScreen() {
           )}
           <View style={{ position: 'absolute', top: 12, right: 12, gap: 10 }}>
             <Pressable onPress={toggleFav} accessibilityRole="button" accessibilityLabel={t('favorites')}
-              style={{ width: sz(38), height: sz(38), borderRadius: sz(19), backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
+              style={{ width: sz(38), height: sz(38), borderRadius: sz(19), backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
               <Ionicons name={fav ? 'heart' : 'heart-outline'} size={sz(20)} color={fav ? C.brand : C.ink} />
             </Pressable>
             <Pressable onPress={similarSearch} accessibilityRole="button" accessibilityLabel={t('visual_search')}
-              style={{ width: sz(38), height: sz(38), borderRadius: sz(19), backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
+              style={{ width: sz(38), height: sz(38), borderRadius: sz(19), backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
               <Ionicons name="scan-outline" size={sz(18)} color={C.ink} />
             </Pressable>
           </View>
@@ -398,7 +398,7 @@ export default function ProductScreen() {
         </View>
 
         {/* ---------- En-tête : vignettes, titre, note, prix ---------- */}
-        <View style={{ backgroundColor: C.white, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 }}>
+        <View style={{ backgroundColor: C.card, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 }}>
           {images.length > 1 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flex: 1 }}>
@@ -436,7 +436,7 @@ export default function ProductScreen() {
             {p.sold_count > 0 && <Text style={{ fontSize: fs(14), color: C.ink }}>{d.reviews.count > 0 ? '· ' : ''}{t('sold_n', compactCount(p.sold_count, lang))}</Text>}
           </View>
 
-          <View style={{ backgroundColor: '#F2F2F3', borderRadius: 10, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: C.soft, borderRadius: 10, overflow: 'hidden' }}>
             {tiers.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {tiers.map((x, i) => {
@@ -460,12 +460,12 @@ export default function ProductScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {coupons.map((c) => (
                 <Pressable key={c.id} onPress={() => claim(c)} disabled={c.claimed} accessibilityRole="button"
-                  style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#F6C6D3', backgroundColor: '#FFF5F7', overflow: 'hidden' }}>
+                  style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: C.blush, backgroundColor: C.mist, overflow: 'hidden' }}>
                   <Text style={{ paddingHorizontal: 10, paddingVertical: 6, color: C.brand, fontWeight: '800', fontSize: fs(13.5) }}>
                     {c.discount_type === 'percent' ? `-${Number(c.value)} %` : `-${money(c.value, c.currency ?? p.currency)}`}
                     {Number(c.min_order) > 0 ? <Text style={{ fontWeight: '600', fontSize: fs(12.5) }}> · {t('from_amount', money(c.min_order, c.currency ?? p.currency))}</Text> : null}
                   </Text>
-                  <Text style={{ backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 10, paddingVertical: 7 }}>{c.claimed ? t('claimed') : t('claim')}</Text>
+                  <Text style={{ backgroundColor: c.claimed ? C.blush : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 10, paddingVertical: 7 }}>{c.claimed ? t('claimed') : t('claim')}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -491,7 +491,7 @@ export default function ProductScreen() {
 
         {/* ---------- Fournisseur (ligne) ---------- */}
         <Pressable onPress={() => router.push(`/store/${store.id}`)} style={[st.block, { flexDirection: 'row', gap: 12, alignItems: 'flex-start' }]} accessibilityRole="button">
-          <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(42), height: sz(42), borderRadius: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }} contentFit="contain" />
+          <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(42), height: sz(42), borderRadius: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }} contentFit="contain" />
           <View style={{ flex: 1, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {store.verified && <VerifiedBadge label={t('verified_short')} />}
@@ -514,7 +514,7 @@ export default function ProductScreen() {
         <Block>
           <SectionHead title={t('protection_title')} onPress={() => setSheet('protection')} />
           <Text style={{ color: C.muted, fontSize: fs(14) }}>{t('protection_sub')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 0 }} style={{ backgroundColor: '#F6F7F8', borderRadius: 12 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 0 }} style={{ backgroundColor: C.soft, borderRadius: 12 }}>
             {PROTECTION.map(([k, icon], i) => (
               <Pressable key={k} onPress={() => setSheet('protection')} style={{ width: sz(104), padding: 10, gap: 6, borderLeftWidth: i ? 1 : 0, borderLeftColor: C.line }}>
                 <Ionicons name={icon} size={sz(22)} color={C.good} />
@@ -534,7 +534,7 @@ export default function ProductScreen() {
         {attrs.length > 0 && (
           <Block>
             <SectionHead title={t('specs')} onPress={() => setSheet('specs')} />
-            <View style={{ backgroundColor: '#F6F7F8', borderRadius: 12, flexDirection: 'row', flexWrap: 'wrap' }}>
+            <View style={{ backgroundColor: C.soft, borderRadius: 12, flexDirection: 'row', flexWrap: 'wrap' }}>
               {attrs.slice(0, 4).map((a, i) => (
                 <View key={`${a.k}${i}`} style={{ width: '50%', padding: 14, gap: 4, borderLeftWidth: i % 2 ? 1 : 0, borderLeftColor: C.line }}>
                   <Text style={{ fontSize: fs(14.5), color: C.ink }} numberOfLines={1}>{a.v}</Text>
@@ -553,7 +553,7 @@ export default function ProductScreen() {
             <Text style={{ fontSize: fs(18) }}>{flag(country)}</Text>
           </Pressable>
           {leads.length > 0 && (
-            <View style={{ backgroundColor: '#F6F7F8', borderRadius: 12, padding: 14, gap: 8 }}>
+            <View style={{ backgroundColor: C.soft, borderRadius: 12, padding: 14, gap: 8 }}>
               <Text style={{ color: C.text, fontSize: fs(14) }}>{t('processing_time')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 28 }}>
                 {leads.map((x: any) => (
@@ -604,7 +604,7 @@ export default function ProductScreen() {
         {/* ---------- Carte fournisseur ---------- */}
         <View style={{ marginTop: 8, backgroundColor: BLUE_BG, padding: 16, gap: 14 }}>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(50), height: sz(50), borderRadius: 8, backgroundColor: C.white, borderWidth: 1, borderColor: '#D6E2FA' }} contentFit="contain" />
+            <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(50), height: sz(50), borderRadius: 8, backgroundColor: C.card, borderWidth: 1, borderColor: C.blueBg }} contentFit="contain" />
             <View style={{ flex: 1, gap: 3 }}>
               <Text onPress={() => router.push(`/store/${store.id}`)} style={{ fontSize: fs(16), fontWeight: '800', color: C.ink, textDecorationLine: 'underline' }} numberOfLines={2}>{store.name}</Text>
               <Text style={{ fontWeight: '700', color: C.ink }}>{t(`st_${store.seller_type}`)}</Text>
@@ -628,7 +628,7 @@ export default function ProductScreen() {
               <Text style={{ color: C.ink }}>{t('trademark')}</Text>
             </View>
           )}
-          <View style={{ backgroundColor: C.white, borderRadius: 12, padding: 14, gap: 12 }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 12, padding: 14, gap: 12 }}>
             <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{t('company_overview')}</Text>
             <StoreStats stats={stats} />
           </View>
@@ -654,7 +654,7 @@ export default function ProductScreen() {
               {certs.map((c, i) => (
                 <Pressable key={c.id} disabled={!c.image_path} onPress={() => showViewer('store-assets', certs.filter((x) => x.image_path).map((x) => x.image_path), certs.filter((x) => x.image_path).findIndex((x) => x.id === c.id))}
                   style={{ width: sz(200), backgroundColor: BLUE_BG, borderRadius: 8, padding: 10, gap: 6, flexDirection: 'row' }}>
-                  {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: sz(38), height: sz(48), borderRadius: 4, backgroundColor: C.white }} contentFit="cover" />
+                  {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: sz(38), height: sz(48), borderRadius: 4, backgroundColor: C.card }} contentFit="cover" />
                     : <Ionicons name="ribbon" size={sz(28)} color={BLUE} />}
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ fontWeight: '800', color: C.ink }} numberOfLines={2}>{c.name}</Text>
@@ -734,7 +734,7 @@ export default function ProductScreen() {
             <Block>
               <Text style={[st.head, { fontSize: fs(19) }]}>{t('faq')}</Text>
               {d.faqs.map((f: any, i: number) => (
-                <View key={i} style={{ backgroundColor: '#F6F7F8', borderRadius: 10, padding: 14, gap: 6 }}>
+                <View key={i} style={{ backgroundColor: C.soft, borderRadius: 10, padding: 14, gap: 6 }}>
                   <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15) }}>Q{i + 1} : {f.q}</Text>
                   <Text style={{ color: C.text, fontSize: fs(15), lineHeight: lh(21) }}><Text style={{ fontWeight: '800' }}>R{i + 1} : </Text>{f.a}</Text>
                 </View>
@@ -762,7 +762,7 @@ export default function ProductScreen() {
       </ScrollView>
 
       {/* ---------- Barre d'actions ---------- */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line }}>
         <Pressable onPress={() => router.push(`/store/${store.id}`)} accessibilityRole="button" style={{ alignItems: 'center', width: sz(46) }}>
           <Ionicons name="storefront-outline" size={sz(21)} color={C.ink} />
           <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('store_btn')}</Text>
@@ -771,7 +771,7 @@ export default function ProductScreen() {
           <View>
             {contactImg ? <Image source={contactImg} style={{ width: sz(22), height: sz(22), borderRadius: sz(11), backgroundColor: C.paper }} contentFit="cover" />
               : <Ionicons name="chatbubble-ellipses-outline" size={sz(21)} color={C.ink} />}
-            {stats.active_recently && <View style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#1FA855', borderWidth: 2, borderColor: C.white }} />}
+            {stats.active_recently && <View style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: C.online, borderWidth: 2, borderColor: C.white }} />}
             {store.ai_assistant && <Ionicons name="sparkles" size={12} color={C.ai} style={{ position: 'absolute', top: -4, right: -8 }} />}
           </View>
           <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('chat_short')}</Text>

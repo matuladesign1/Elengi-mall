@@ -13,7 +13,7 @@ import { chatTime, useApp } from '@/lib/app';
 import { useDebounced } from '@/lib/hooks';
 import { Avatar, Badge, Chips, EmptyState, ListSkeleton, PressScale, PrimaryButton, sx } from '@/components';
 import { ActionSheet, Sheet } from '@/shop';
-import { C, R, fs } from '@/theme';
+import { C, R, fs, barStyle } from '@/theme';
 import { Text, TextInput } from '@/text';
 
 const KIND_KEY: Record<string, string> = { voice: 'voice', image: 'photo', document: 'photo', product: 'chat', call: 'call_voice', rfq: 'rfq', quote: 'quote' };
@@ -42,7 +42,7 @@ export default function Messages() {
     setLabels(([...new Set((l ?? []).map((x: any) => String(x.label)))] as string[]).sort());
   }, [userId, filter, label, query]);
   useEffect(() => { setRows(null); load(); }, [load]);
-  useFocusEffect(useCallback(() => { setStatusBarStyle('dark'); load(); refreshCounts(); }, [load]));
+  useFocusEffect(useCallback(() => { setStatusBarStyle(barStyle()); load(); refreshCounts(); }, [load]));
   useEffect(() => {
     if (!userId) return;
     const ch = supabase.channel('conversations-list')
@@ -77,14 +77,14 @@ export default function Messages() {
   }
 
   const shortcuts: [string, string, number, () => void, string][] = [
-    ['receipt-outline', 'orders_updates', counts.orders, () => router.push({ pathname: '/notifications', params: { group: 'orders' } }), '#FFF0E6'],
-    ['notifications-outline', 'notifications', counts.notifications, () => router.push('/notifications'), '#EEF3FF'],
-    ['headset-outline', 'support', counts.support, () => router.push('/support'), '#E9F7EF'],
+    ['receipt-outline', 'orders_updates', counts.orders, () => router.push({ pathname: '/notifications', params: { group: 'orders' } }), C.waitBg],
+    ['notifications-outline', 'notifications', counts.notifications, () => router.push('/notifications'), C.blueBg],
+    ['headset-outline', 'support', counts.support, () => router.push('/support'), C.goodBg],
   ];
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6 }}>
+      <View style={{ backgroundColor: C.card, paddingTop: insets.top + 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8 }}>
           <Text style={[sx.h1, { flex: 1 }]}>{t('messages')}</Text>
           <Pressable onPress={() => router.push('/settings/notifications')} hitSlop={8} accessibilityLabel={t('notification_settings')}>
@@ -123,7 +123,7 @@ export default function Messages() {
           const preview = c.preview ?? (c.kind ? t(KIND_KEY[c.kind] ?? 'messages') : '');
           return (
             <Pressable onPress={() => router.push(`/chat/${c.id}`)} onLongPress={() => setMenu(c)} delayLongPress={300}
-              style={({ pressed }) => [{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: pressed ? C.paper : C.white, alignItems: 'center' }]}>
+              style={({ pressed }) => [{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: pressed ? C.paper : C.card, alignItems: 'center' }]}>
               <Avatar uri={publicUrl(c.avatar_bucket ?? 'store-assets', c.avatar)} name={c.title} size={52} verified={c.role === 'buyer' && c.verified} />
               <View style={{ flex: 1, gap: 3, borderBottomWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

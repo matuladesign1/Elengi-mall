@@ -109,7 +109,7 @@ export default function Store() {
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ paddingTop: 6 }}>
         <Ionicons name="chevron-back" size={sz(23)} color={C.white} />
       </Pressable>
-      <View style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 999, paddingLeft: 12, paddingRight: 8 }}>
+      <View style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 999, paddingLeft: 12, paddingRight: 8 }}>
         <Text style={{ fontWeight: '700', color: C.ink, fontSize: fs(13) }}>{t('this_store')}</Text>
         <View style={{ width: 1, height: 18, backgroundColor: C.line, marginHorizontal: 8 }} />
         <TextInput value={q} onChangeText={setQ} placeholder={t('search_store')} placeholderTextColor={C.muted} returnKeyType="search"
@@ -155,7 +155,7 @@ export default function Store() {
   ];
 
   const storeHead = (
-    <View style={{ backgroundColor: C.white, paddingHorizontal: 12, paddingTop: 12, gap: 10 }}>
+    <View style={{ backgroundColor: C.card, paddingHorizontal: 12, paddingTop: 12, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Image source={publicUrl('store-assets', sp.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(48), height: sz(48), borderRadius: 8, borderWidth: 1, borderColor: C.line }} contentFit="contain" />
         <View style={{ flex: 1, gap: 4 }}>
@@ -227,14 +227,14 @@ export default function Store() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {coupons.map((c) => (
               <Pressable key={c.id} onPress={() => claim(c)} disabled={c.claimed} accessibilityRole="button"
-                style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#F6C6D3', backgroundColor: '#FFF5F7', overflow: 'hidden' }}>
+                style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: C.blush, backgroundColor: C.mist, overflow: 'hidden' }}>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
                   <Text style={{ color: C.brand, fontWeight: '800', fontSize: fs(14) }}>{off(c)}</Text>
                   <Text style={{ color: C.brand, fontSize: fs(11.5) }} numberOfLines={1}>
                     {c.title || (Number(c.min_order) > 0 && c.currency ? t('from_amount', money(c.min_order, c.currency)) : c.code)}
                   </Text>
                 </View>
-                <Text style={{ alignSelf: 'stretch', textAlignVertical: 'center', backgroundColor: c.claimed ? '#F3E3E8' : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 10, paddingVertical: 14 }}>
+                <Text style={{ alignSelf: 'stretch', textAlignVertical: 'center', backgroundColor: c.claimed ? C.blush : C.brand, color: c.claimed ? C.muted : C.white, fontWeight: '800', fontSize: fs(12.5), paddingHorizontal: 10, paddingVertical: 14 }}>
                   {c.claimed ? t('claimed') : t('claim')}
                 </Text>
               </Pressable>
@@ -249,8 +249,8 @@ export default function Store() {
             {certs.map((c) => (
               <Pressable key={c.id} disabled={!c.image_path} onPress={() => showViewer('store-assets', certImgs.map((x) => x.image_path), certImgs.findIndex((x) => x.id === c.id))}
                 style={{ width: sz(108), gap: 6 }}>
-                {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: C.white }} contentFit="cover" />
-                  : <View style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: '#FFFDF5', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="ribbon" size={sz(36)} color="#C9A44C" /></View>}
+                {c.image_path ? <Image source={publicUrl('store-assets', c.image_path)} style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: C.card }} contentFit="cover" />
+                  : <View style={{ width: sz(108), height: sz(144), borderRadius: 6, borderWidth: 2, borderColor: '#C9A44C', backgroundColor: C.waitBg, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="ribbon" size={sz(36)} color="#C9A44C" /></View>}
                 <Text style={{ color: C.white, fontWeight: '700', fontSize: fs(12.5) }} numberOfLines={2}>{c.name}</Text>
               </Pressable>
             ))}
@@ -310,7 +310,7 @@ export default function Store() {
             <Text style={{ fontSize: fs(13.5), color: C.ink }}>{t('trademark')}</Text>
           </View>
         )}
-        <View style={{ backgroundColor: C.white, borderRadius: 10, padding: 12 }}><StoreStats stats={stats} /></View>
+        <View style={{ backgroundColor: C.card, borderRadius: 10, padding: 12 }}><StoreStats stats={stats} /></View>
       </View>
       {facts.length > 0 && (
         <View style={[st.block, { gap: 0 }]}>
@@ -372,7 +372,7 @@ export default function Store() {
         <View style={st.block}>
           <Text style={st.head}>{t('faq')}</Text>
           {sp.faqs.map((f: any, i: number) => (
-            <View key={i} style={{ backgroundColor: '#F6F7F8', borderRadius: 8, padding: 12, gap: 4 }}>
+            <View key={i} style={{ backgroundColor: C.soft, borderRadius: 8, padding: 12, gap: 4 }}>
               <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13.5) }}>Q{i + 1} : {f.q}</Text>
               <Text style={{ color: C.text, fontSize: fs(13.5), lineHeight: lh(20) }}><Text style={{ fontWeight: '800' }}>R{i + 1} : </Text>{f.a}</Text>
             </View>
@@ -393,7 +393,7 @@ export default function Store() {
         const on = f.key === 'all' ? !featured && !category : f.key === 'featured' ? featured : category === f.key;
         return (
           <Pressable key={f.key} onPress={() => { setFeatured(f.key === 'featured'); setCategory(f.key === 'all' || f.key === 'featured' ? null : f.key); }}
-            style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: on ? C.ink : '#EEEEF0' }}>
+            style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: on ? C.ink : C.soft }}>
             <Text style={{ color: on ? C.white : C.ink, fontWeight: '700', fontSize: fs(13) }}>{f.label}</Text>
           </Pressable>
         );
@@ -419,7 +419,7 @@ export default function Store() {
         renderItem={({ item }) => <ProductCard p={item} width={cardW} />}
       />
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line }}>
         <Pressable onPress={() => setCatsOpen(true)} style={{ alignItems: 'center', width: sz(62) }} accessibilityRole="button">
           <Ionicons name="list-outline" size={sz(21)} color={C.ink} />
           <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('categories')}</Text>

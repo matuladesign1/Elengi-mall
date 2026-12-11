@@ -51,7 +51,7 @@ export default function Orders() {
   if (!userId) return <SignedOut icon="receipt-outline" />;
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ backgroundColor: C.white }}>
+      <View style={{ backgroundColor: C.card }}>
         <Chips value={tab} onChange={setTab} items={TABS.map((k) => ({ key: k, label: t(k === 'all' ? 'all' : k === 'pending_payment' ? 'to_pay' : k === 'paid' ? 'invoices' : k) }))} />
       </View>
       <FlatList data={list} keyExtractor={(o) => o.id} contentContainerStyle={{ padding: 8, gap: 8 }}
@@ -62,7 +62,7 @@ export default function Orders() {
           const delivered = ['delivered', 'completed'].includes(o.status);
           const items: any[] = o.order_items ?? [];
           return (
-            <Pressable onPress={() => router.push(`/order/${o.id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 12, gap: 10 }}>
+            <Pressable onPress={() => router.push(`/order/${o.id}`)} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 12, gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={{ flex: 1, fontWeight: '800', color: C.ink }} numberOfLines={1}>{o.stores?.name}</Text>
                 <StatusPill s={o.status} />

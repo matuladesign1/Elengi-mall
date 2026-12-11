@@ -91,7 +91,7 @@ export function ProductBubble({ p, mine }: { p: any; mine: boolean }) {
   const { range, lang, t } = useApp();
   if (!p) return <Text style={{ color: mine ? C.white : C.muted }}>{t('unavailable')}</Text>;
   return (
-    <Pressable onPress={() => router.push(`/product/${p.id}`)} style={{ flexDirection: 'row', gap: 10, width: 240, backgroundColor: C.white, borderRadius: 10, padding: 8 }}>
+    <Pressable onPress={() => router.push(`/product/${p.id}`)} style={{ flexDirection: 'row', gap: 10, width: 240, backgroundColor: C.card, borderRadius: 10, padding: 8 }}>
       <Image source={publicUrl('product-media', firstImage(p))} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: C.ink, fontSize: fs(13.5) }}>{p.title}</Text>
@@ -115,7 +115,7 @@ export function WelcomeCard({ storeName, product, onSendProduct, onQuote, seller
         </View>
       </View>
       {product && (
-        <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 10, gap: 10 }}>
+        <View style={{ backgroundColor: C.card, borderRadius: R.md, padding: 10, gap: 10 }}>
           <Pressable onPress={() => router.push(`/product/${product.id}`)} style={{ flexDirection: 'row', gap: 10 }}>
             <Image source={publicUrl('product-media', product.image ?? firstImage(product))} style={{ width: 70, height: 70, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
             <View style={{ flex: 1, gap: 3 }}>

@@ -22,7 +22,7 @@ export default function Protection() {
         <Text style={[sx.body, { textAlign: 'center' }]}>{t('protection_sub')}</Text>
       </View>
       {ITEMS.map(([k, icon]) => p[k] ? (
-        <View key={k} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12 }}>
+        <View key={k} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12 }}>
           <Ionicons name={icon} size={28} color={C.good} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{pick(p[k].title, lang)}</Text>
@@ -31,7 +31,7 @@ export default function Protection() {
         </View>
       ) : null)}
       {methods.length > 0 && (
-        <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 8 }}>
+        <View style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 8 }}>
           <Text style={{ fontWeight: '800', color: C.ink }}>{t('payments_accepted')}</Text>
           <PayLogos ids={methods} h={20} bankLabel={t('pm_bank_transfer')} />
         </View>

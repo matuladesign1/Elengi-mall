@@ -14,7 +14,7 @@ import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressSca
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
 import { RfqSheet } from '@/rfq';
-import { C, R, fs } from '@/theme';
+import { C, R, fs, barStyle } from '@/theme';
 import { Text } from '@/text';
 
 type Top = 'ai' | 'products' | 'makers' | 'global';
@@ -23,13 +23,13 @@ const GAP = 8;
 function QuickActions({ onRfq, onCustom }: { onRfq: () => void; onCustom: () => void }) {
   const { t } = useApp();
   const items: [string, string, string, () => void][] = [
-    ['grid-outline', 'qa_categories', '#FFF0E6', () => router.push('/categories')],
-    ['document-text-outline', 'qa_rfq', '#EEF3FF', onRfq],
-    ['color-palette-outline', 'qa_custom', '#F2ECFF', onCustom],
-    ['pricetags-outline', 'qa_coupons', '#FFEDF2', () => router.push('/coupons')],
+    ['grid-outline', 'qa_categories', C.waitBg, () => router.push('/categories')],
+    ['document-text-outline', 'qa_rfq', C.blueBg, onRfq],
+    ['color-palette-outline', 'qa_custom', C.aiBg, onCustom],
+    ['pricetags-outline', 'qa_coupons', C.blush, () => router.push('/coupons')],
   ];
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: C.white, marginHorizontal: GAP, marginTop: GAP, borderRadius: R.md, paddingVertical: 12 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: C.card, marginHorizontal: GAP, marginTop: GAP, borderRadius: R.md, paddingVertical: 12 }}>
       {items.map(([icon, key, bg, fn]) => (
         <PressScale key={key} onPress={fn} haptic style={{ flex: 1, alignItems: 'center', gap: 6 }} label={t(key)}>
           <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -56,7 +56,7 @@ function Shortcuts({ data }: { data: any }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: GAP, paddingHorizontal: GAP, paddingTop: GAP }}>
       {items.map((x) => (
-        <PressScale key={x.key} onPress={x.onPress} style={{ width: 168, backgroundColor: C.white, borderRadius: R.md, padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <PressScale key={x.key} onPress={x.onPress} style={{ width: 168, backgroundColor: C.card, borderRadius: R.md, padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Image source={publicUrl('product-media', x.p.image)} style={{ width: 54, height: 54, borderRadius: 8, backgroundColor: C.paper }} contentFit="cover" />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={{ fontSize: fs(13), fontWeight: '800', color: C.ink }} numberOfLines={2}>{x.label}</Text>
@@ -84,7 +84,7 @@ export default function Home() {
 
   useFocusEffect(useCallback(() => {
     setStatusBarStyle('light');
-    return () => setStatusBarStyle('dark');
+    return () => setStatusBarStyle(barStyle());
   }, []));
   useEffect(() => {
     supabase.rpc('trending_searches', { p_limit: 8 }).then(({ data }) => setHints(Array.isArray(data) && data.length ? data.map((q: string) => `${q}`) : []));
@@ -173,7 +173,7 @@ export default function Home() {
           await products.refresh();
         }} colors={[C.brand]} />}
         ListHeaderComponent={isGlobal ? (
-          <View style={{ margin: GAP, marginBottom: 0, backgroundColor: C.white, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+          <View style={{ margin: GAP, marginBottom: 0, backgroundColor: C.card, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.blueBg, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="earth" size={24} color={C.blue} />
             </View>

@@ -16,7 +16,7 @@ import { pick, useApp } from '@/lib/app';
 import { Chips, EmptyState, FadeIn, GridSkeleton, ListSkeleton, PressScale, PrimaryButton, TopTabs, TypingDots, sx, tap } from '@/components';
 import { CARD_SELECT, ProductCard, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
-import { C, G, R, fs, lh } from '@/theme';
+import { CL as C, G, R, fs, lh, barStyle } from '@/theme';
 import { Text, TextInput } from '@/text';
 import { gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 
@@ -81,7 +81,7 @@ export default function PhotoSearch() {
   const cols = gridCols(width);
   const cardW = gridW(width, 16, 8);
 
-  useEffect(() => { setStatusBarStyle('light'); return () => setStatusBarStyle('dark'); }, []);
+  useEffect(() => { setStatusBarStyle('light'); return () => setStatusBarStyle(barStyle()); }, []);
 
   async function capture() {
     if (!requireAuth()) return;

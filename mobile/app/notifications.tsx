@@ -44,13 +44,13 @@ export default function Notifications() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerRight: () => <Pressable onPress={readAll} hitSlop={8}><Text style={{ color: C.ink, fontWeight: '700' }}>{t('read_all')}</Text></Pressable> }} />
-      <View style={{ backgroundColor: C.white }}>
+      <View style={{ backgroundColor: C.card }}>
         <TopTabs items={[{ key: 'all', label: t('all') }, { key: 'orders', label: t('orders_updates') }, { key: 'other', label: t('other_updates') }]} value={tab} onChange={setTab} size={15} />
       </View>
       <FlatList data={list} keyExtractor={(n) => n.id} contentContainerStyle={{ paddingVertical: 8 }}
         ListEmptyComponent={rows === null ? <ListSkeleton /> : <EmptyState icon="notifications-outline" title={t('no_notifications')} />}
         renderItem={({ item: n }) => (
-          <Pressable onPress={() => open(n)} style={({ pressed }) => [{ flexDirection: 'row', gap: 12, padding: 14, backgroundColor: pressed ? C.paper : n.read_at ? C.white : C.mist, borderBottomWidth: 1, borderBottomColor: C.line }]}>
+          <Pressable onPress={() => open(n)} style={({ pressed }) => [{ flexDirection: 'row', gap: 12, padding: 14, backgroundColor: pressed ? C.paper : n.read_at ? C.card : C.mist, borderBottomWidth: 1, borderBottomColor: C.line }]}>
             <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name={ICON[group(n.kind)]} size={21} color={C.brand} />
             </View>
