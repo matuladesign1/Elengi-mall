@@ -74,8 +74,8 @@ export default function SecurePay() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.card }}>
-      <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.card }}>
+    <View style={{ flex: 1, backgroundColor: C.white }}>
+      <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.white }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 54 }}>
           <Pressable onPress={askClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('close')}>
             <Ionicons name="close" size={sz(26)} color={C.ink} />

@@ -24,7 +24,7 @@ function Choices({ items, value, onPick, label }: { items: string[]; value: stri
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map((k) => (
         <Pressable key={k} onPress={() => onPick(k)} accessibilityRole="radio" accessibilityState={{ selected: value === k }}
-          style={{ borderRadius: R.pill, borderWidth: 1, borderColor: value === k ? C.brand : C.line, backgroundColor: value === k ? C.blush : C.card, paddingHorizontal: 12, paddingVertical: 7 }}>
+          style={{ borderRadius: R.pill, borderWidth: 1, borderColor: value === k ? C.brand : C.line, backgroundColor: value === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
           <Text style={{ color: value === k ? C.brand : C.text, fontWeight: '700', fontSize: fs(13.5) }}>{label(k)}</Text>
         </Pressable>
       ))}

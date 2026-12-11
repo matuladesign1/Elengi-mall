@@ -226,14 +226,14 @@ export default function Chat() {
     const mine = m.sender_id === userId;
     if (m.kind === 'system') {
       const [code, ...rest] = String(m.body ?? '').split('\n');
-      return <Text style={{ alignSelf: 'center', color: C.muted, fontSize: fs(12.5), marginVertical: 8, textAlign: 'center', backgroundColor: C.soft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' }}>{t(`ev_${code}`)}{rest.length ? ` — « ${rest.join(' ')} »` : ''}</Text>;
+      return <Text style={{ alignSelf: 'center', color: C.muted, fontSize: fs(12.5), marginVertical: 8, textAlign: 'center', backgroundColor: '#ECE7EA', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' }}>{t(`ev_${code}`)}{rest.length ? ` — « ${rest.join(' ')} »` : ''}</Text>;
     }
     const fg = mine ? C.white : C.text;
     const source = m.body || m.translations?.transcript;
     const tr = m.translations?.[lang];
     const foreign = !!source && !!m.lang && m.lang !== lang && ['text', 'voice', 'rfq'].includes(m.kind);
     const showTr = foreign && tr && !showOriginal[m.id];
-    const bg = mine ? C.brand : C.card;
+    const bg = mine ? C.brand : C.white;
     return (
       <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', marginVertical: 3 }}>
         {m.ai_generated && (
@@ -244,7 +244,7 @@ export default function Chat() {
           </View>
         )}
         <Pressable onLongPress={() => setMenu(m)} delayLongPress={300}
-          style={{ backgroundColor: bg, borderRadius: 16, borderTopRightRadius: mine ? 4 : 16, borderTopLeftRadius: mine ? 16 : 4, padding: 10, gap: 6, borderWidth: m.ai_generated ? 1 : 0, borderColor: C.aiBg }}>
+          style={{ backgroundColor: bg, borderRadius: 16, borderTopRightRadius: mine ? 4 : 16, borderTopLeftRadius: mine ? 16 : 4, padding: 10, gap: 6, borderWidth: m.ai_generated ? 1 : 0, borderColor: '#DCCFF7' }}>
           {m.kind === 'text' && <Text style={{ color: fg, fontSize: fs(15.5), lineHeight: lh(21) }}>{m.body}</Text>}
           {m.kind === 'voice' && <><Voice path={m.media_path} mine={mine} duration={m.media_duration} />{m.translations?.transcript ? <Text style={{ color: fg, fontSize: fs(14.5) }}>{m.translations.transcript}</Text> : null}</>}
           {m.kind === 'image' && <Photo path={m.media_path} lazy={dataSaver} label={t('tap_to_load')} />}
@@ -265,8 +265,8 @@ export default function Chat() {
           {showTr && (
             <View style={{ borderTopWidth: 1, borderTopColor: mine ? 'rgba(255,255,255,0.3)' : C.line, paddingTop: 6, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Ionicons name="language" size={12} color={mine ? C.blush : C.muted} />
-                <Text style={{ fontSize: fs(11.5), color: mine ? C.blush : C.muted, fontWeight: '700' }}>{t('elengi_translation')}</Text>
+                <Ionicons name="language" size={12} color={mine ? '#FFE3EA' : C.muted} />
+                <Text style={{ fontSize: fs(11.5), color: mine ? '#FFE3EA' : C.muted, fontWeight: '700' }}>{t('elengi_translation')}</Text>
               </View>
               <Text style={{ color: mine ? C.white : C.ink, fontSize: fs(15), lineHeight: lh(20) }}>{tr}</Text>
             </View>
@@ -274,9 +274,9 @@ export default function Chat() {
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
             {m.kind === 'voice' && !m.translations?.transcript && <Pressable onPress={() => transcribe(m)}><Text style={{ color: mine ? C.white : C.deep, fontSize: fs(12.5), fontWeight: '700' }}>{t('transcribe')}</Text></Pressable>}
             {foreign && !tr && (!auto || ai?.translate === false) && <Pressable onPress={() => translateOne(m)}><Text style={{ color: mine ? C.white : C.deep, fontSize: fs(12.5), fontWeight: '700' }}>{t('translate')}</Text></Pressable>}
-            {foreign && !tr && auto && ai?.translate !== false && <Text style={{ fontSize: fs(11.5), color: mine ? C.blush : C.muted }}>{t('translating')}</Text>}
-            {foreign && tr && <Pressable onPress={() => setShowOriginal((o) => ({ ...o, [m.id]: !o[m.id] }))}><Text style={{ color: mine ? C.blush : C.muted, fontSize: fs(11.5) }}>{showOriginal[m.id] ? t('show_translation') : t('hide_translation')}</Text></Pressable>}
-            <Text style={{ color: mine ? C.blush : C.muted, fontSize: fs(11) }}>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+            {foreign && !tr && auto && ai?.translate !== false && <Text style={{ fontSize: fs(11.5), color: mine ? '#FFE3EA' : C.muted }}>{t('translating')}</Text>}
+            {foreign && tr && <Pressable onPress={() => setShowOriginal((o) => ({ ...o, [m.id]: !o[m.id] }))}><Text style={{ color: mine ? '#FFE3EA' : C.muted, fontSize: fs(11.5) }}>{showOriginal[m.id] ? t('show_translation') : t('hide_translation')}</Text></Pressable>}
+            <Text style={{ color: mine ? '#FFE3EA' : C.muted, fontSize: fs(11) }}>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
           </View>
         </Pressable>
         {mine && lastMine?.id === m.id && <Text style={{ fontSize: fs(11.5), color: readByOther ? C.blue : C.muted, textAlign: 'right', marginTop: 2 }}>{readByOther ? t('read') : t('sent')}</Text>}
@@ -286,9 +286,9 @@ export default function Chat() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: C.soft }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: '#F1EDEF' }}>
       {/* En-tête */}
-      <View style={{ backgroundColor: C.card, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
+      <View style={{ backgroundColor: C.white, paddingTop: insets.top + 4, paddingBottom: 8, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} hitSlop={10} style={{ padding: 4 }} accessibilityLabel={t('back')}>
           <Ionicons name="chevron-back" size={26} color={C.ink} />
         </Pressable>
@@ -308,7 +308,7 @@ export default function Chat() {
 
       <FlatList inverted data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12 }} keyboardShouldPersistTaps="handled"
         ListHeaderComponent={aiTyping ? (
-          <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4, borderWidth: 1, borderColor: C.aiBg }}>
+          <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4, borderWidth: 1, borderColor: '#DCCFF7' }}>
             <Ionicons name="sparkles" size={14} color={C.ai} />
             <TypingDots color={C.ai} />
             <Text style={{ color: C.muted, fontSize: fs(12.5) }}>{t('ai_typing')}</Text>
@@ -321,13 +321,13 @@ export default function Chat() {
       {!recording && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 10, paddingVertical: 6 }} style={{ flexGrow: 0 }}>
           {buyer && (
-            <Pressable onPress={quote} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, backgroundColor: C.chip, paddingHorizontal: 12, paddingVertical: 7 }}>
+            <Pressable onPress={quote} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: R.pill, backgroundColor: C.ink, paddingHorizontal: 12, paddingVertical: 7 }}>
               <Ionicons name="document-text-outline" size={14} color={C.white} />
               <Text style={{ color: C.white, fontWeight: '700', fontSize: fs(13) }}>{t('request_quote')}</Text>
             </Pressable>
           )}
           {chips.map((k) => (
-            <Pressable key={k} onPress={() => sendText(t(k))} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 12, paddingVertical: 7 }}>
+            <Pressable key={k} onPress={() => sendText(t(k))} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
               <Text style={{ color: C.text, fontSize: fs(13) }}>{t(k)}</Text>
             </Pressable>
           ))}
@@ -335,7 +335,7 @@ export default function Chat() {
       )}
 
       {/* Traduction en direct */}
-      <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 12, paddingTop: 6, gap: 4 }}>
+      <View style={{ backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 12, paddingTop: 6, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="language-outline" size={18} color={live ? C.brand : C.muted} />
           <Text style={{ flex: 1, color: C.text, fontSize: fs(13) }}>{t('live_translate')}</Text>
@@ -353,7 +353,7 @@ export default function Chat() {
       </View>
 
       {/* Saisie */}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8, backgroundColor: C.card }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8, backgroundColor: C.white }}>
         <Pressable onPress={() => setPlus(true)} accessibilityLabel={t('more')} style={{ padding: 6 }}><Ionicons name="add-circle-outline" size={28} color={C.ink} /></Pressable>
         {recording ? (
           <Text style={{ flex: 1, color: C.brand, fontWeight: '700', paddingVertical: 12 }}>● {Math.round((rec.durationMillis ?? 0) / 1000)} s — {t('recording')}</Text>

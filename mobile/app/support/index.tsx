@@ -49,7 +49,7 @@ export default function Support() {
     <View style={{ flex: 1 }}>
       <FlatList data={rows ?? []} keyExtractor={(x) => x.id} contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 100 }}
         ListHeaderComponent={
-          <View style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 6 }}>
+          <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons name="headset" size={28} color={C.brand} />
               <Text style={{ flex: 1, fontSize: fs(16), fontWeight: '800', color: C.ink }}>{t('support_title')}</Text>
@@ -60,7 +60,7 @@ export default function Support() {
         }
         ListEmptyComponent={rows === null ? <ListSkeleton n={3} /> : <EmptyState icon="chatbubbles-outline" title={t('no_tickets')} />}
         renderItem={({ item: x }) => (
-          <Pressable onPress={() => router.push(`/support/${x.id}`)} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 4 }}>
+          <Pressable onPress={() => router.push(`/support/${x.id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, fontWeight: '800', color: C.ink }} numberOfLines={1}>{x.subject}</Text>
               <Text style={{ fontSize: fs(12), fontWeight: '700', color: x.status === 'pending' ? C.brand : x.status === 'closed' ? C.muted : C.good }}>{t(`ticket_${x.status}`)}</Text>
@@ -75,7 +75,7 @@ export default function Support() {
         <Text style={sx.label}>{t('topic')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {TOPICS.map((k) => (
-            <Pressable key={k} onPress={() => setTopic(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: topic === k ? C.brand : C.line, backgroundColor: topic === k ? C.blush : C.card, paddingHorizontal: 12, paddingVertical: 7 }}>
+            <Pressable key={k} onPress={() => setTopic(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: topic === k ? C.brand : C.line, backgroundColor: topic === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
               <Text style={{ color: topic === k ? C.brand : C.text, fontWeight: '700' }}>{t(`topic_${k}`)}</Text>
             </Pressable>
           ))}

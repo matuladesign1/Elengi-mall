@@ -15,7 +15,7 @@ import { chatTime, useApp } from '@/lib/app';
 import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Avatar, Badge, Card, GridSkeleton, PressScale, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
-import { C, R, fs, barStyle } from '@/theme';
+import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 
 const GAP = 8;
@@ -58,7 +58,7 @@ export default function Account() {
     supabase.rpc('account_summary').then(({ data }) => setSum(data ?? null));
     refreshCounts();
   }, [userId]);
-  useFocusEffect(useCallback(() => { setStatusBarStyle(barStyle()); loadSummary(); }, [loadSummary]));
+  useFocusEffect(useCallback(() => { setStatusBarStyle('dark'); loadSummary(); }, [loadSummary]));
 
   const feed = usePaged<any>(async (offset, limit) => {
     if (userId) {
@@ -76,7 +76,7 @@ export default function Account() {
 
   const header = (
     <View>
-      <LinearGradient colors={[C.blush, C.paper] as any} style={{ paddingTop: insets.top + 6, paddingBottom: 14, paddingHorizontal: 16, gap: 14 }}>
+      <LinearGradient colors={['#FFE3EB', '#F6F4F5'] as any} style={{ paddingTop: insets.top + 6, paddingBottom: 14, paddingHorizontal: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 20 }}>
           <Pressable onPress={() => go('/support')} hitSlop={8} accessibilityLabel={t('support')}>
             <Ionicons name="headset-outline" size={24} color={C.ink} /><Badge n={counts.support} />
@@ -127,7 +127,7 @@ export default function Account() {
         </View>
         {tr && (
           <Pressable onPress={() => router.push(`/order/${tr.order_id}`)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: C.paper, borderRadius: R.md, padding: 10 }}>
-            <Image source={publicUrl('product-media', tr.image)} style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: C.card }} contentFit="cover" />
+            <Image source={publicUrl('product-media', tr.image)} style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: C.white }} contentFit="cover" />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontWeight: '800', color: C.good, fontSize: fs(14) }} numberOfLines={1}>{t(`ship_${tr.status}`)}</Text>
               <Text style={{ color: C.text, fontSize: fs(13) }} numberOfLines={1}>{[tr.location, tr.note].filter(Boolean).join(' · ') || tr.number}</Text>

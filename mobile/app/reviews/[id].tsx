@@ -68,7 +68,7 @@ export default function Reviews() {
         onEndReached={() => page()}
         onEndReachedThreshold={0.6}
         ListHeaderComponent={
-          <View style={{ backgroundColor: C.card, padding: 16, gap: 12 }}>
+          <View style={{ backgroundColor: C.white, padding: 16, gap: 12 }}>
             {sum && sum.count > 0 ? (
               <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
                 <View style={{ alignItems: 'center', gap: 4 }}>
@@ -81,7 +81,7 @@ export default function Reviews() {
                   {[5, 4, 3, 2, 1].map((n) => (
                     <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={{ width: 12, color: C.muted, fontSize: fs(12.5) }}>{n}</Text>
-                      <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: C.soft }}>
+                      <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: '#EEE' }}>
                         <View style={{ width: `${(Number(dist[n] ?? 0) / max) * 100}%`, height: 6, borderRadius: 3, backgroundColor: STAR }} />
                       </View>
                     </View>
@@ -96,7 +96,7 @@ export default function Reviews() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {chips.map((c) => (
                 <Pressable key={String(c.key)} onPress={() => setFilter(c.key)}
-                  style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: filter === c.key ? C.ink : C.soft }}>
+                  style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: filter === c.key ? C.ink : '#EEEEF0' }}>
                   <Text style={{ color: filter === c.key ? C.white : C.ink, fontWeight: '600' }}>{c.label}</Text>
                 </Pressable>
               ))}
@@ -106,7 +106,7 @@ export default function Reviews() {
         ListEmptyComponent={rows === null ? <Loading /> : <Empty text={t('no_reviews')} />}
         ListFooterComponent={rows?.length ? <MoreFooter loading={busy} end={end} text={t('end_list')} /> : null}
         renderItem={({ item }) => (
-          <View style={{ backgroundColor: C.card, paddingHorizontal: 16 }}>
+          <View style={{ backgroundColor: C.white, paddingHorizontal: 16 }}>
             <ReviewItem r={item} onPhoto={(paths, index) => setViewer({ paths, index })} />
           </View>
         )}

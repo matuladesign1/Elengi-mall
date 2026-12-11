@@ -129,7 +129,7 @@ export default function Pay() {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <FadeIn>
-        <View style={{ backgroundColor: C.card, padding: 18, gap: 8, alignItems: 'center' }}>
+        <View style={{ backgroundColor: C.white, padding: 18, gap: 8, alignItems: 'center' }}>
           <Ionicons name={pending.length ? 'time-outline' : 'checkmark-circle'} size={sz(46)} color={pending.length ? C.wait : C.good} />
           <Text style={[sx.h1, { textAlign: 'center' }]}>{pending.length ? t('order_registered') : t('payment_confirmed')}</Text>
           <Text style={[sx.body, { textAlign: 'center' }]}>{pending.length ? t('order_registered_sub') : t('payment_confirmed_sub')}</Text>
@@ -148,7 +148,7 @@ export default function Pay() {
             </View>
           )}
           {notice && !checking && (
-            <View style={{ gap: 8, backgroundColor: notice.tone === 'bad' ? C.dangerBg : C.waitBg, borderRadius: R.sm, padding: 10 }}>
+            <View style={{ gap: 8, backgroundColor: notice.tone === 'bad' ? '#FCE3E6' : C.waitBg, borderRadius: R.sm, padding: 10 }}>
               <Text style={{ color: notice.tone === 'bad' ? C.danger : C.wait, fontSize: fs(14) }}>{notice.text}</Text>
               {notice.recheck && lastAttempt ? (
                 <Pressable onPress={() => verify(lastAttempt, method === 'mobile')} accessibilityRole="button" hitSlop={8}>

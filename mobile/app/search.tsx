@@ -111,7 +111,7 @@ export default function Search() {
   const activeFilters = (filter !== 'all' ? 1 : 0) + (zone !== 'products' ? 1 : 0) + (Number(maxMoq) > 0 ? 1 : 0);
 
   const head = (
-    <View style={{ backgroundColor: C.card, paddingTop: insets.top + 6, paddingBottom: submitted ? 0 : 10 }}>
+    <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingBottom: submitted ? 0 : 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')} style={{ padding: 4 }}>
           <Ionicons name="chevron-back" size={26} color={C.ink} />
@@ -137,7 +137,7 @@ export default function Search() {
 
   if (!submitted) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.card }}>
+      <View style={{ flex: 1, backgroundColor: C.white }}>
         {head}
         {working ? <ListSkeleton n={3} /> : (
           <ScrollView contentContainerStyle={{ padding: 16, gap: 22 }} keyboardShouldPersistTaps="handled">
@@ -209,7 +209,7 @@ export default function Search() {
         <Text style={sx.label}>{t('show')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {[['all', 'all'], ['deals', 'deals'], ['custom', 'customization'], ['certified', 'certified'], ['manufacturer', 'makers'], ['new', 'sort_new']].map(([k, label]) => (
-            <Pressable key={k} onPress={() => setFilter(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: filter === k ? C.brand : C.line, backgroundColor: filter === k ? C.blush : C.card, paddingHorizontal: 12, paddingVertical: 7 }}>
+            <Pressable key={k} onPress={() => setFilter(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: filter === k ? C.brand : C.line, backgroundColor: filter === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
               <Text style={{ color: filter === k ? C.brand : C.text, fontWeight: '700' }}>{t(label)}</Text>
             </Pressable>
           ))}
@@ -217,7 +217,7 @@ export default function Search() {
         <Text style={sx.label}>{t('supplier_location')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {[['products', 'everywhere'], ['local', 'local_stock'], ['global', 'international']].map(([k, label]) => (
-            <Pressable key={k} onPress={() => setZone(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: zone === k ? C.brand : C.line, backgroundColor: zone === k ? C.blush : C.card, paddingHorizontal: 12, paddingVertical: 7 }}>
+            <Pressable key={k} onPress={() => setZone(k)} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: zone === k ? C.brand : C.line, backgroundColor: zone === k ? C.blush : C.white, paddingHorizontal: 12, paddingVertical: 7 }}>
               <Text style={{ color: zone === k ? C.brand : C.text, fontWeight: '700' }}>{t(label)}</Text>
             </Pressable>
           ))}

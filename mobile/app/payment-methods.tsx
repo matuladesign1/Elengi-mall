@@ -77,7 +77,7 @@ export default function PaymentMethods() {
             {cards.map((c) => {
               const expired = cardExpired(c);
               return (
-                <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: R.md, borderWidth: 1, borderColor: c.is_default ? C.brand : C.line, backgroundColor: C.card }}>
+                <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: R.md, borderWidth: 1, borderColor: c.is_default ? C.brand : C.line, backgroundColor: C.white }}>
                   <PayLogo id={c.brand} h={30} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

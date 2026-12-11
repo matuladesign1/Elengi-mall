@@ -41,7 +41,7 @@ function TabBar({ state, emitter, navigateToTab, navigation }: any) {
   const { t, counts } = useApp();
   const badges: Record<string, number> = { messages: counts.messages, cart: counts.cart, account: counts.orders + counts.support };
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: C.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, height: 56 + insets.bottom, paddingBottom: insets.bottom }}>
+    <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, height: 56 + insets.bottom, paddingBottom: insets.bottom }}>
       {state.routes.map((route: any, index: number) => {
         const focused = state.index === index;
         const meta = TABS[route.name] ?? { icon: 'ellipse', label: route.name };

@@ -28,7 +28,7 @@ export default function Coupons() {
   if (!userId) return <SignedOut icon="pricetags-outline" />;
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ backgroundColor: C.card, padding: 12, gap: 10 }}>
+      <View style={{ backgroundColor: C.white, padding: 12, gap: 10 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TextInput value={code} onChangeText={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9-]/g, ''))} placeholder={t('coupon_code_ph')} placeholderTextColor={C.muted}
             autoCapitalize="characters" maxLength={32} style={[sx.input, { flex: 1 }]} />
@@ -42,10 +42,10 @@ export default function Coupons() {
           const off = c.state !== 'available';
           const cur = c.currency ?? 'USD';
           return (
-            <View style={{ flexDirection: 'row', backgroundColor: C.card, borderRadius: R.md, overflow: 'hidden', opacity: off ? 0.6 : 1 }}>
+            <View style={{ flexDirection: 'row', backgroundColor: C.white, borderRadius: R.md, overflow: 'hidden', opacity: off ? 0.6 : 1 }}>
               <View style={{ width: 104, backgroundColor: off ? C.paper : C.brand, alignItems: 'center', justifyContent: 'center', padding: 10, gap: 2 }}>
                 <Text style={{ fontSize: fs(22), fontWeight: '800', color: off ? C.muted : C.white }}>{c.discount_type === 'percent' ? `-${Number(c.value)}%` : money(c.value, cur)}</Text>
-                <Text style={{ fontSize: fs(11.5), color: off ? C.muted : C.blush, textAlign: 'center' }}>{Number(c.min_order) > 0 ? t('from_amount', money(c.min_order, cur)) : t('no_minimum')}</Text>
+                <Text style={{ fontSize: fs(11.5), color: off ? C.muted : '#FFE3EA', textAlign: 'center' }}>{Number(c.min_order) > 0 ? t('from_amount', money(c.min_order, cur)) : t('no_minimum')}</Text>
               </View>
               <View style={{ flex: 1, padding: 12, gap: 4 }}>
                 <Text style={{ fontWeight: '800', color: C.ink }} numberOfLines={1}>{c.title || t('coupon')}</Text>

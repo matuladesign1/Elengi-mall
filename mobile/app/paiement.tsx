@@ -37,7 +37,7 @@ export default function PaymentReturn() {
     })();
   }, [ready, userId]);
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: C.card, padding: 24 }}>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: C.white, padding: 24 }}>
       <ActivityIndicator color={C.brand} size="large" />
       <Text style={[sx.body, { textAlign: 'center' }]}>{t('pay_checking')}</Text>
     </View>

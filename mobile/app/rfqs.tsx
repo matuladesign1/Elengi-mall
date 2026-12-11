@@ -28,7 +28,7 @@ export default function Rfqs() {
       <FlatList data={rows ?? []} keyExtractor={(r) => r.id} contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 100 }}
         ListEmptyComponent={rows === null ? <ListSkeleton n={3} /> : <EmptyState icon="document-text-outline" title={t('no_rfqs')} text={t('no_rfqs_sub')} />}
         renderItem={({ item: r }) => (
-          <Pressable onPress={() => r.conversation_id && router.push(`/chat/${r.conversation_id}`)} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 6 }}>
+          <Pressable onPress={() => r.conversation_id && router.push(`/chat/${r.conversation_id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: fs(15) }} numberOfLines={2}>{r.title || r.products?.title || r.number}</Text>
               <Text style={{ fontWeight: '800', fontSize: fs(12.5), color: TONE[r.status] ?? C.muted }}>{t(`rfq_${r.status}`)}</Text>

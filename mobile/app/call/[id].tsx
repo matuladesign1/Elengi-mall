@@ -9,7 +9,7 @@ import { WebView } from 'react-native-webview';
 import { callFunction, WEB_URL } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { Button } from '@/ui';
-import { CL as C, fs } from '@/theme';
+import { C, fs } from '@/theme';
 import { Text } from '@/text';
 
 export default function Call() {

@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/lib/app';
 import { EmptyState, PrimaryButton, tap } from '@/components';
-import { CL as C, R, fs, barStyle } from '@/theme';
+import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
@@ -24,7 +24,7 @@ export default function Scan() {
   const [other, setOther] = useState<string | null>(null);
   const [camError, setCamError] = useState(false);
   const done = useRef(false);
-  useEffect(() => { setStatusBarStyle('light'); return () => setStatusBarStyle(barStyle()); }, []);
+  useEffect(() => { setStatusBarStyle('light'); return () => setStatusBarStyle('dark'); }, []);
 
   function onCode({ data }: { data: string }) {
     if (done.current || !data) return;

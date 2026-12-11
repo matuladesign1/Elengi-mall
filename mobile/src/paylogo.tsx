@@ -43,7 +43,7 @@ const GROUPS: Record<string, string[]> = {
 export const payName = (id: string) => NAMES[id] ?? (id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ') : '');
 export const hasPayLogo = (id: string) => !!FILES[id] || !!GROUPS[id];
 
-// Un logo, de la hauteur h (en points) : pastille blanche (même en mode sombre) aux bords arrondis,
+// Un logo, de la hauteur h (en points) : pastille blanche aux bords arrondis,
 // largeur adaptée au dessin pour que tous les logos paraissent de même taille.
 export function PayLogo({ id, h = 18 }: { id: string; h?: number }) {
   const height = sz(h);

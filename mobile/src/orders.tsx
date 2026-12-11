@@ -15,8 +15,8 @@ export const ORDER_SELECT = '*, order_items(id, description, quantity, unit_pric
 
 export const statusTone = (s: string) =>
   ['delivered', 'completed', 'paid'].includes(s) ? { fg: C.good, bg: C.goodBg }
-    : ['cancelled', 'refunded'].includes(s) ? { fg: C.muted, bg: C.soft }
-      : s === 'disputed' ? { fg: C.danger, bg: C.dangerBg } : { fg: C.wait, bg: C.waitBg };
+    : ['cancelled', 'refunded'].includes(s) ? { fg: C.muted, bg: '#ECEDEF' }
+      : s === 'disputed' ? { fg: C.danger, bg: '#FCE4E6' } : { fg: C.wait, bg: C.waitBg };
 
 export function StatusPill({ s }: { s: string }) {
   const { t } = useApp();

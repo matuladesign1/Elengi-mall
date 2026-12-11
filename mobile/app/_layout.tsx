@@ -1,16 +1,15 @@
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getLocales } from 'expo-localization';
-import { useEffect, useRef, useState } from 'react';
-import { Appearance, Pressable, View } from 'react-native';
+import { useEffect } from 'react';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
 import { PushNotifications, setPushPath } from '@/lib/push';
 import { ToastHost, toast } from '@/components';
-import { C, barStyle, fs, lh, setDark } from '@/theme';
-import { AppearanceContext, loadThemeMode, saveThemeMode, type ThemeMode } from '@/lib/appearance';
+import { C, fs, lh } from '@/theme';
 import { Text } from '@/text';
 
 // Textes du filet de sécurité, sans dépendre du reste de l'application (qui peut être en cause)
@@ -32,7 +31,7 @@ installErrorHandler(() => toast(FAILED[deviceLang] ?? FAILED.fr, 'error'));
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
   useEffect(() => { reportError(error, true, 'affichage'); }, [error]);
   return (
-    <View style={{ flex: 1, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}>
+    <View style={{ flex: 1, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}>
       <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name="refresh" size={34} color={C.brand} />
       </View>
@@ -49,18 +48,10 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   );
 }
 
-// Écran courant, joint aux erreurs enregistrées (et gardé pour y revenir après un changement de mode)
-let lastPath = '/';
-let reopenPath: string | null = null;
+// Écran courant, joint aux erreurs enregistrées
 function ScreenTracker() {
   const path = usePathname();
-  useEffect(() => {
-    if (reopenPath) {
-      const p = reopenPath; reopenPath = null;
-      if (p !== '/' && p !== path) setTimeout(() => { try { router.push(p as any); } catch { /* écran introuvable */ } }, 0);
-    }
-  }, []);
-  useEffect(() => { lastPath = path ?? '/'; setCurrentScreen(path ?? ''); setPushPath(path ?? ''); }, [path]);
+  useEffect(() => { setCurrentScreen(path ?? ''); setPushPath(path ?? ''); }, [path]);
   return null;
 }
 
@@ -85,7 +76,7 @@ function RootStack() {
   const bare = { headerShown: false };
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: C.card }, headerTintColor: C.ink, headerShadowVisible: false,
+      headerStyle: { backgroundColor: C.white }, headerTintColor: C.ink, headerShadowVisible: false,
       headerTitleStyle: { fontWeight: '800', fontSize: fs(17) }, contentStyle: { backgroundColor: C.paper }, headerBackButtonDisplayMode: 'minimal',
       animation: 'slide_from_right',
     }}>
@@ -125,36 +116,14 @@ function RootStack() {
 }
 
 export default function RootLayout() {
-  const [mode, setModeState] = useState<ThemeMode | null>(null);
-  const [system, setSystem] = useState(Appearance.getColorScheme());
-  const shown = useRef<boolean | null>(null);
-  useEffect(() => {
-    loadThemeMode().then(setModeState);
-    const sub = Appearance.addChangeListener(({ colorScheme }) => setSystem(colorScheme));
-    return () => sub.remove();
-  }, []);
-  if (!mode) return <View style={{ flex: 1, backgroundColor: Appearance.getColorScheme() === 'dark' ? '#121012' : '#F6F4F5' }} />;
-  const dark = mode === 'dark' || (mode === 'auto' && system === 'dark');
-  // Les couleurs changent avant le dessin ; au changement de mode l'application se redessine
-  // entièrement puis revient sur l'écran où l'on était.
-  if (shown.current !== dark) {
-    if (shown.current !== null) reopenPath = lastPath;
-    setDark(dark);
-    shown.current = dark;
-  }
-  const setMode = (m: ThemeMode) => { saveThemeMode(m); setModeState(m); };
   return (
-    <AppearanceContext.Provider value={{ mode, setMode, dark }}>
-      <AppProvider>
-        <View key={dark ? 'sombre' : 'clair'} style={{ flex: 1, backgroundColor: C.paper }}>
-          <StatusBar style={barStyle()} />
-          <ScreenTracker />
-          <IncomingCalls />
-          <PushNotifications />
-          <RootStack />
-          <ToastHost />
-        </View>
-      </AppProvider>
-    </AppearanceContext.Provider>
+    <AppProvider>
+      <StatusBar style="dark" />
+      <ScreenTracker />
+      <IncomingCalls />
+      <PushNotifications />
+      <RootStack />
+      <ToastHost />
+    </AppProvider>
   );
 }

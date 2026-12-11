@@ -12,7 +12,7 @@ import { publicUrl } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
 import { EmptyState, PressScale, SearchBar, Skeleton, tap } from '@/components';
 import { CARD_SELECT, ProductCard } from '@/shop';
-import { C, R, fs, lh, barStyle } from '@/theme';
+import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
 
 const RAIL = 92, ITEM = 66;
@@ -43,7 +43,7 @@ export default function Categories() {
   const [deals, setDeals] = useState<any[] | null>(null);
   const bar = useRef(new Animated.Value(0)).current;
 
-  useFocusEffect(useCallback(() => { setStatusBarStyle(barStyle()); }, []));
+  useFocusEffect(useCallback(() => { setStatusBarStyle('dark'); }, []));
   useEffect(() => {
     supabase.rpc('category_tiles').then(({ data }) => setRoots(Array.isArray(data) ? data : []));
     supabase.rpc('recommended_categories', { p_limit: 30 }).then(({ data }) => setTiles((x) => ({ ...x, for_you: Array.isArray(data) ? data : [] })));
@@ -72,14 +72,14 @@ export default function Categories() {
   const list = tiles[sel];
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.card }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12, paddingBottom: 10, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }}>
+    <View style={{ flex: 1, backgroundColor: C.white }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12, paddingBottom: 10, backgroundColor: C.white, borderBottomWidth: 1, borderBottomColor: C.line }}>
         <SearchBar placeholder={t('search_ph')} onPress={() => router.push('/search')} onCamera={() => router.push('/photo-search')} />
       </View>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View style={{ width: RAIL, backgroundColor: C.paper }}>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, height: ITEM, backgroundColor: C.card, transform: [{ translateY: bar }] }}>
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, height: ITEM, backgroundColor: C.white, transform: [{ translateY: bar }] }}>
               <View style={{ position: 'absolute', left: 0, top: 18, bottom: 18, width: 3.5, borderRadius: 2, backgroundColor: C.brand }} />
             </Animated.View>
             {rail.map((r: any) => {
@@ -107,7 +107,7 @@ export default function Categories() {
               {root && (
                 <PressScale onPress={() => router.push({ pathname: '/search', params: { category: root.id, label: pick(root.name, lang), tab: 'local' } })}
                   style={{ borderRadius: R.md, backgroundColor: C.blush, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                  <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
                     <Ionicons name="location" size={22} color={C.brand} />
                   </View>
                   <View style={{ flex: 1 }}>

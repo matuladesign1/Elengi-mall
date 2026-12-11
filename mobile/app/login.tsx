@@ -41,7 +41,7 @@ export default function Login() {
         {mode === 'up' && <Field label={t('full_name')} value={name} onChangeText={setName} autoComplete="name" />}
         <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
         <Field label={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'in' ? 'password' : 'new-password'} />
-        {msg?.err && <Text style={{ color: C.danger }}>{msg.err}</Text>}
+        {msg?.err && <Text style={{ color: '#A3101C' }}>{msg.err}</Text>}
         {msg?.ok && <Text style={{ color: C.good }}>{msg.ok}</Text>}
         <Button title={mode === 'in' ? t('sign_in') : t('sign_up')} busy={busy} disabled={!email || password.length < 8} onPress={submit} />
         <Pressable onPress={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg(null); }} style={{ padding: 8 }}>

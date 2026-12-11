@@ -13,7 +13,7 @@ import { pick, unitLabel, useApp } from '@/lib/app';
 import { Checkbox, EmptyState, ListSkeleton, PrimaryButton, Stepper, sx, toast } from '@/components';
 import { CARD_SELECT, ProductCard, Sheet, firstImage, flag } from '@/shop';
 import { CheckoutSheet, tierPrice, type Group } from '@/checkout';
-import { C, R, fs, lh, barStyle } from '@/theme';
+import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
 import { gridW } from '@/lib/hooks';
 
@@ -32,7 +32,7 @@ function CouponsSheet({ store, onClose }: { store: any; onClose: () => void }) {
   return (
     <Sheet visible onClose={onClose} title={t('store_coupons', store.name)}>
       {list === null ? <ListSkeleton n={2} /> : list.length === 0 ? <Text style={sx.small}>{t('no_store_coupons')}</Text> : list.map((c) => (
-        <View key={c.id} style={{ flexDirection: 'row', borderRadius: R.md, overflow: 'hidden', borderWidth: 1, borderColor: C.blush }}>
+        <View key={c.id} style={{ flexDirection: 'row', borderRadius: R.md, overflow: 'hidden', borderWidth: 1, borderColor: '#F6C6D3' }}>
           <View style={{ width: 96, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center', padding: 10 }}>
             <Text style={{ fontSize: fs(20), fontWeight: '800', color: C.brand }}>{c.discount_type === 'percent' ? `-${Number(c.value)}%` : money(c.value, c.currency ?? 'USD')}</Text>
           </View>
@@ -77,7 +77,7 @@ export default function Cart() {
     if (rec?.length) setRecos(rec);
     else supabase.rpc('feed_products', { p_sort: 'popular', p_limit: 10 }).select(CARD_SELECT).then(({ data: f }) => setRecos(f ?? []));
   }, [userId, seeded]);
-  useFocusEffect(useCallback(() => { setStatusBarStyle(barStyle()); load(); }, [load]));
+  useFocusEffect(useCallback(() => { setStatusBarStyle('dark'); load(); }, [load]));
 
   const groups = useMemo(() => {
     const map = new Map<string, { store: any; rows: any[] }>();
@@ -130,7 +130,7 @@ export default function Cart() {
   const cardW = gridW(width, 16, 8);
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <View style={{ backgroundColor: C.card, paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 10, gap: 4 }}>
+      <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 10, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={[sx.h1, { flex: 1 }]}>{t('cart')}{items?.length ? ` (${items.length})` : ''}</Text>
           {!!items?.length && <Pressable onPress={() => setEdit(!edit)} hitSlop={8}><Text style={{ fontSize: fs(15.5), fontWeight: '700', color: C.ink }}>{edit ? t('done') : t('manage')}</Text></Pressable>}
@@ -150,7 +150,7 @@ export default function Cart() {
           const ids = g.rows.map((r) => r.id);
           const groupOn = ids.every((id) => sel.has(id));
           return (
-            <View key={g.store.id} style={{ backgroundColor: C.card, marginHorizontal: 8, marginTop: 8, borderRadius: R.md, padding: 12, gap: 12 }}>
+            <View key={g.store.id} style={{ backgroundColor: C.white, marginHorizontal: 8, marginTop: 8, borderRadius: R.md, padding: 12, gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Checkbox value={groupOn} onChange={(v) => toggle(ids, v)} label={g.store.name} />
                 <Pressable onPress={() => router.push(`/store/${g.store.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -193,7 +193,7 @@ export default function Cart() {
         })}
 
         {!!items?.length && (
-          <Pressable onPress={() => router.push('/protection')} style={{ backgroundColor: C.card, marginHorizontal: 8, marginTop: 8, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+          <Pressable onPress={() => router.push('/protection')} style={{ backgroundColor: C.white, marginHorizontal: 8, marginTop: 8, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <Ionicons name="shield-checkmark" size={30} color={C.good} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15) }}>{t('protection_title')}</Text>
@@ -214,7 +214,7 @@ export default function Cart() {
       </ScrollView>
 
       {!!items?.length && (
-        <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Checkbox value={allOn} onChange={(v) => toggle((items ?? []).map((r) => r.id), v)} label={t('select_all')} />
           <Text style={{ color: C.text }}>{t('all')}</Text>
           {edit ? (

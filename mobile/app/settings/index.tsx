@@ -15,7 +15,6 @@ import { Sheet, flag } from '@/shop';
 import { C, fs } from '@/theme';
 import { Text } from '@/text';
 import { unregisterPushDevice } from '@/lib/push';
-import { useAppearance, type ThemeMode } from '@/lib/appearance';
 
 const APK_URL = 'https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk';
 const RELEASES = 'https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest';
@@ -36,9 +35,7 @@ function Picker({ visible, title, items, value, onPick, onClose }: { visible: bo
 
 export default function Settings() {
   const { t, lang, setLang, currency, setCurrency, country, setCountry, countries, countryName, userId, session, dataSaver, setDataSaver, build } = useApp();
-  const [sheet, setSheet] = useState<null | 'country' | 'lang' | 'currency' | 'theme'>(null);
-  const { mode, setMode } = useAppearance();
-  const themeLabel = t(mode === 'dark' ? 'theme_dark' : mode === 'light' ? 'theme_light' : 'theme_auto');
+  const [sheet, setSheet] = useState<null | 'country' | 'lang' | 'currency'>(null);
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -104,7 +101,6 @@ export default function Settings() {
         <Row icon="earth-outline" label={t('ship_to_country')} value={`${flag(country)} ${countryName(country)}`} onPress={() => setSheet('country')} />
         <Row icon="language-outline" label={t('language')} value={langLabel} onPress={() => setSheet('lang')} />
         <Row icon="cash-outline" label={t('currency')} value={currency} onPress={() => setSheet('currency')} />
-        <Row icon="contrast-outline" label={t('appearance')} value={themeLabel} onPress={() => setSheet('theme')} />
         {userId && <Row icon="notifications-outline" label={t('notification_settings')} onPress={() => router.push('/settings/notifications')} />}
         <Row icon="cellular-outline" label={t('data_saver')} sub={t('data_saver_sub')} last
           right={<Switch value={dataSaver} onValueChange={setDataSaver} trackColor={{ true: C.rose }} thumbColor={dataSaver ? C.brand : undefined} />} />
@@ -139,8 +135,6 @@ export default function Settings() {
         items={countries.filter((c) => c.enabled).map((c) => ({ code: c.code, label: pick(c.name, lang), left: flag(c.code) }))} />
       <Picker visible={sheet === 'lang'} title={t('language')} value={lang} onPick={(v) => setLang(v as any)} onClose={() => setSheet(null)}
         items={LANGS.map((l) => ({ code: l.code, label: l.label }))} />
-      <Picker visible={sheet === 'theme'} title={t('appearance')} value={mode} onPick={(v) => setMode(v as ThemeMode)} onClose={() => setSheet(null)}
-        items={[{ code: 'auto', label: t('theme_auto'), left: '◐' }, { code: 'light', label: t('theme_light'), left: '☀︎' }, { code: 'dark', label: t('theme_dark'), left: '☾' }]} />
       <Picker visible={sheet === 'currency'} title={t('currency')} value={currency} onPick={setCurrency} onClose={() => setSheet(null)}
         items={currencies.map((c) => ({ code: c, label: c }))} />
     </ScrollView>

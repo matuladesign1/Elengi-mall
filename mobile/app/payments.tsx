@@ -25,7 +25,7 @@ export default function Payments() {
   return (
     <FlatList data={rows ?? []} keyExtractor={(p) => p.id} contentContainerStyle={{ padding: 12, gap: 10 }}
       ListHeaderComponent={
-        <View style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 6 }}>
+        <View style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 6 }}>
           <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(15.5) }}>{t('payments_accepted')}</Text>
           <PayLogos ids={methods} h={20} bankLabel={t('pm_bank_transfer')} />
           <Text style={sx.small}>{t('payments_note')}</Text>
@@ -38,7 +38,7 @@ export default function Payments() {
       }
       ListEmptyComponent={rows === null ? <ListSkeleton n={3} /> : <EmptyState icon="wallet-outline" title={t('no_payments')} text={t('no_payments_sub')} />}
       renderItem={({ item: p }) => (
-        <Pressable onPress={() => router.push(`/order/${p.order_id}`)} style={{ backgroundColor: C.card, borderRadius: R.md, padding: 14, gap: 4 }}>
+        <Pressable onPress={() => router.push(`/order/${p.order_id}`)} style={{ backgroundColor: C.white, borderRadius: R.md, padding: 14, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={{ flex: 1, fontWeight: '800', color: C.ink, fontSize: fs(16) }}>{money(p.amount, p.currency)}</Text>
             <Text style={{ fontWeight: '800', color: TONE[p.status] ?? C.muted }}>{t(`pay_${p.status}`)}</Text>

@@ -88,7 +88,7 @@ export function MethodRow({ icon, logo, title, sub, subNode, selected, onPress, 
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ selected, disabled }} accessibilityLabel={label}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: R.md, borderWidth: selected ? 2 : 1,
-        borderColor: selected ? C.brand : C.line, backgroundColor: selected ? C.mist : C.card, opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+        borderColor: selected ? C.brand : C.line, backgroundColor: selected ? C.mist : C.white, opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
       })}>
       {logo ?? (
         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: selected ? C.blush : C.paper, alignItems: 'center', justifyContent: 'center' }}>
