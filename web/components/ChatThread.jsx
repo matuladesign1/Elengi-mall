@@ -3,6 +3,7 @@
 // Les droits sont ceux du vendeur connecté (règles RLS) ; le filtrage anti-contournement s'applique comme dans l'application.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
+import { CallAnswer } from './IncomingCall';
 
 const LANG_NAMES = { fr: 'français', en: 'anglais', ln: 'lingala', sw: 'swahili' };
 const EVENTS = { accept: 'Devis accepté par l’acheteur', decline: 'Devis refusé par l’acheteur', change: 'L’acheteur demande une modification du devis' };
@@ -168,7 +169,7 @@ export default function ChatThread({ conversationId, me, buyerId, lang = 'fr' })
                 {m.kind === 'text' && <p>{showTr ? tr : m.body}</p>}
                 {m.kind === 'rfq' && <><p className="bubble-title">Demande de devis</p>{m.body && <p>{showTr ? tr : m.body}</p>}<a href="/vendeur/demandes">Voir la demande</a></>}
                 {m.kind === 'quote' && <><p className="bubble-title">Devis {m.body}</p><a href={`/vendeur/devis/${m.quote_id}`}>Ouvrir le devis</a></>}
-                {m.kind === 'call' && <p>Appel {m.body === 'video' ? 'vidéo' : 'vocal'}</p>}
+                {m.kind === 'call' && <p>Appel {m.body === 'video' ? 'vidéo' : 'vocal'}{m.call_id && <CallAnswer supabase={supabase} callId={m.call_id} me={me} />}</p>}
                 {m.kind === 'product' && <p>Produit partagé</p>}
                 {['image', 'voice', 'document'].includes(m.kind) && m.media_path && <Attachment supabase={supabase} m={m} />}
                 {m.kind === 'voice' && m.translations?.transcript && <p>{showTr ? tr : m.translations.transcript}</p>}

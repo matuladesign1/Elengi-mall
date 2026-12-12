@@ -9,6 +9,8 @@ export const S4: Record<string, [string, string, string, string]> = {
   call_finished: ['Appel terminé', 'Call ended', 'Libenga esili', 'Simu imeisha'],
   call_missed: ['Appel manqué', 'Missed call', 'Libenga ekweyi', 'Simu ambayo haikupokelewa'],
   call_callback: ['Rappeler', 'Call back', 'Benga lisusu', 'Piga tena'],
+  call_answer: ['Répondre', 'Answer', 'Kozongisa', 'Jibu'],
+  call_incoming_now: ['Appel entrant…', 'Incoming call…', 'Libenga ezali koya…', 'Simu inaingia…'],
   call_unavailable: ['Les appels ne sont pas encore activés sur Elengi Mall.', 'Calls are not switched on yet on Elengi Mall.', 'Mabenga ebandi naino te na Elengi Mall.', 'Simu bado hazijawashwa kwenye Elengi Mall.'],
   call_mic_needed: ['Autorisez le micro pour appeler.', 'Allow the microphone to make calls.', 'Pesa nzela na mikro mpo na kobenga.', 'Ruhusu kipaza sauti ili kupiga simu.'],
   voice_old_format: ['Ce message vocal date d’une ancienne version et ne peut pas être transcrit.', 'This voice message comes from an older version and cannot be transcribed.', 'Mongongo oyo ewuti na version ya kala, ekoki kokomama te.', 'Ujumbe huu wa sauti ni wa toleo la zamani na hauwezi kunakiliwa.'],

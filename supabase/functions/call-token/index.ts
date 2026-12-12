@@ -36,6 +36,11 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (!configured) return json({ error: 'calls_not_configured' }, 503);
+    // Appel qui sonne depuis plus d'une minute (l'appelant a quitté sans raccrocher) : compté comme manqué
+    if (call.status === 'ringing' && call.started_at && Date.now() - Date.parse(call.started_at) > 60_000) {
+      await admin.from('calls').update({ status: 'missed', ended_at: now, duration_seconds: 0 }).eq('id', call.id).eq('status', 'ringing');
+      return json({ error: 'call_finished' }, 410);
+    }
     if (['ended', 'missed', 'declined', 'failed'].includes(call.status)) return json({ error: 'call_finished' }, 410);
     if (call.status === 'ringing' && call.caller_id !== me.id) {
       await admin.from('calls').update({ status: 'active', answered_at: now }).eq('id', call.id);

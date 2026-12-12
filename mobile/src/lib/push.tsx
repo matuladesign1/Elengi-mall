@@ -74,9 +74,16 @@ function prepare() {
   } catch { /* module natif absent (web) */ }
 }
 
+// Appels entrants déjà présentés (notification touchée ou écran ouvert par l'application) : un seul écran par appel
+export const shownCalls = new Set<string>();
+
 // Ouvre l'écran lié à la notification touchée
 function openFrom(data: any) {
   if (!data) return;
+  if (data.call_id && String(data.kind ?? '').startsWith('call')) {
+    if (shownCalls.has(data.call_id)) return;
+    shownCalls.add(data.call_id);
+  }
   if (data.kind === 'app_update') { Linking.openURL(APK_URL).catch(() => undefined); return; }
   if (data.notification_id) supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', data.notification_id).then(() => undefined);
   const url: string | undefined =

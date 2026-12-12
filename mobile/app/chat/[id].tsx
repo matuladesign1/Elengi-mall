@@ -80,7 +80,7 @@ export default function Chat() {
   useEffect(() => {
     const ids = (msgs ?? []).filter((m) => m.kind === 'call' && m.call_id && (!calls[m.call_id] || ['ringing', 'active'].includes(calls[m.call_id].status))).map((m) => m.call_id);
     if (!ids.length) return;
-    supabase.from('calls').select('id, kind, status, caller_id, duration_seconds').in('id', ids)
+    supabase.from('calls').select('id, kind, status, caller_id, duration_seconds, started_at').in('id', ids)
       .then(({ data }) => { if (data?.length) setCalls((c) => ({ ...c, ...Object.fromEntries(data.map((x: any) => [x.id, x])) })); });
   }, [msgs]);
   useEffect(() => {
@@ -239,10 +239,13 @@ export default function Chat() {
   function CallLine({ c, kindName, mine, fg }: { c?: any; kindName?: string; mine: boolean; fg: string }) {
     const video = (c?.kind ?? kindName) === 'video';
     const missed = c && ['missed', 'declined'].includes(c.status);
+    // Appel qui sonne pour moi : un bouton « Répondre » ouvre l'écran d'appel (utile sans notification)
+    const ringingForMe = c && c.status === 'ringing' && c.caller_id !== userId && (!c.started_at || Date.now() - Date.parse(c.started_at) < 60_000);
     const secs = c?.duration_seconds ?? 0;
     const label = !c ? t(video ? 'call_video' : 'call_voice')
       : c.status === 'missed' ? t(mine ? 'call_no_answer' : 'call_missed')
       : c.status === 'declined' ? t('call_declined_by')
+      : ringingForMe ? t('call_incoming_now')
       : c.status === 'ended' && secs > 0 ? `${t(video ? 'call_video' : 'call_voice')} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
       : t(video ? 'call_video' : 'call_voice');
     return (
@@ -251,6 +254,13 @@ export default function Chat() {
           <Ionicons name={video ? 'videocam' : missed ? 'call-outline' : 'call'} size={18} color={missed && !mine ? C.danger : fg} />
           <Text style={{ color: missed && !mine ? C.danger : fg, fontWeight: '700' }}>{label}</Text>
         </View>
+        {ringingForMe && (
+          <Pressable onPress={() => router.push(`/call/${c.id}?incoming=1&kind=${c.kind}`)} hitSlop={6} accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: '#1E9E5A', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }}>
+            <Ionicons name={video ? 'videocam' : 'call'} size={16} color={C.white} />
+            <Text style={{ color: C.white, fontWeight: '800' }}>{t('call_answer')}</Text>
+          </Pressable>
+        )}
         {callsOn && c && !['ringing', 'active'].includes(c.status) && (
           <Pressable onPress={() => call(video ? 'video' : 'voice')} hitSlop={6}>
             <Text style={{ color: mine ? C.white : C.deep, fontWeight: '700' }}>{t('call_callback')} ›</Text>

@@ -3,6 +3,7 @@
 // (window.ELENGI_CALL), jamais transmis dans l'adresse.
 import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
+import { createBrowserClient } from '@supabase/ssr';
 
 const TXT = {
   fr: { connecting: 'Connexion…', waiting: 'Appel en cours, en attente de votre correspondant…', live: 'En communication', ended: 'Appel terminé', error: 'Connexion impossible. Vérifiez votre réseau et réessayez.', missing: 'Ouvrez cet appel depuis l’application Elengi Mall.', mic: 'Micro', cam: 'Caméra', hang: 'Raccrocher' },
@@ -16,11 +17,17 @@ export default function CallPage() {
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const [lang, setLang] = useState('fr');
-  const room = useRef(null), remote = useRef(null), local = useRef(null);
+  const room = useRef(null), remote = useRef(null), local = useRef(null), web = useRef(null);
   const post = (type) => window.ReactNativeWebView?.postMessage(JSON.stringify({ type }));
 
   useEffect(() => {
-    const c = window.ELENGI_CALL;
+    // Application mobile : identifiants injectés ; espace vendeur : gardés un instant par le bouton « Répondre »
+    let c = window.ELENGI_CALL;
+    if (!c) {
+      try { c = JSON.parse(sessionStorage.getItem('elengi_call') || 'null'); } catch { c = null; }
+      sessionStorage.removeItem('elengi_call');
+      if (c) web.current = c;
+    }
     if (c?.lang && TXT[c.lang]) setLang(c.lang);
     if (!c?.token || !c?.url) { setState('missing'); return; }
     const r = new Room({ adaptiveStream: true, dynacast: true });
@@ -34,7 +41,15 @@ export default function CallPage() {
     r.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()));
     r.on(RoomEvent.ParticipantConnected, () => setState('live'));
     r.on(RoomEvent.ParticipantDisconnected, () => r.disconnect());
-    r.on(RoomEvent.Disconnected, () => { setState('ended'); post('ended'); });
+    r.on(RoomEvent.Disconnected, () => {
+      setState('ended'); post('ended');
+      if (web.current) {
+        const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+        sb.functions.invoke('call-token', { body: { call_id: web.current.call_id, action: 'end' } }).finally(() => {
+          setTimeout(() => { window.location.href = web.current.back || '/vendeur/messages'; }, 1200);
+        });
+      }
+    });
     (async () => {
       await r.connect(c.url, c.token);
       await r.localParticipant.setMicrophoneEnabled(true);
@@ -44,7 +59,13 @@ export default function CallPage() {
         setCam(true);
       }
       setState(r.remoteParticipants.size ? 'live' : 'waiting');
-    })().catch(() => { setState('error'); post('error'); });
+    })().catch(() => {
+      setState('error'); post('error');
+      if (web.current) {
+        const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+        sb.functions.invoke('call-token', { body: { call_id: web.current.call_id, action: 'end' } }).catch(() => {});
+      }
+    });
     return () => { r.disconnect(); };
   }, []);
 

@@ -2,12 +2,12 @@ import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getLocales } from 'expo-localization';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
-import { PushNotifications, setPushPath } from '@/lib/push';
+import { PushNotifications, setPushPath, shownCalls } from '@/lib/push';
 import { UpdateWatcher } from '@/lib/update';
 import { ToastHost, toast } from '@/components';
 import { C, fs, lh } from '@/theme';
@@ -57,16 +57,31 @@ function ScreenTracker() {
 }
 
 // Appels entrants : les règles d'accès ne transmettent que les appels de mes conversations
+// Un même appel n'ouvre l'écran qu'une fois ; à l'ouverture et au retour dans l'application, un appel
+// qui sonne encore (moins de 45 s) est aussi présenté, au cas où le temps réel ou la notification l'a manqué.
+function openIncoming(c: { id: string; kind: string }) {
+  if (shownCalls.has(c.id)) return;
+  shownCalls.add(c.id);
+  router.push(`/call/${c.id}?incoming=1&kind=${c.kind}` as any);
+}
 function IncomingCalls() {
   const { userId } = useApp();
   useEffect(() => {
     if (!userId) return;
+    const look = async () => {
+      const since = new Date(Date.now() - 45_000).toISOString();
+      const { data } = await supabase.from('calls').select('id, kind, caller_id').eq('status', 'ringing').neq('caller_id', userId)
+        .gte('started_at', since).order('started_at', { ascending: false }).limit(1);
+      if (data?.[0]) openIncoming(data[0]);
+    };
+    look();
     const ch = supabase.channel('incoming-calls')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, (p: any) => {
-        if (p.new.caller_id !== userId && p.new.status === 'ringing') router.push(`/call/${p.new.id}?incoming=1&kind=${p.new.kind}`);
+        if (p.new.caller_id !== userId && p.new.status === 'ringing') openIncoming(p.new);
       })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') look(); });
+    return () => { supabase.removeChannel(ch); sub.remove(); };
   }, [userId]);
   return null;
 }

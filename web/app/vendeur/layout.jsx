@@ -4,6 +4,7 @@ import { getSession, myStore } from '@/lib/supabase-server';
 import { consolePrefs } from '@/lib/console-i18n';
 import { sellerCounts, sellerMenu, sellerNotifications } from '@/lib/seller-menu';
 import ConsoleShell from '@/components/console/Shell';
+import IncomingCall from '@/components/IncomingCall';
 import '../admin/console.css';
 
 export default async function SellerLayout({ children }) {
@@ -20,6 +21,7 @@ export default async function SellerLayout({ children }) {
       switchTo={s.staff ? { href: '/admin', fr: 'Console d’administration', en: 'Admin console', icon: 'shield' } : null}
       live={['conversations', 'orders', 'rfqs', 'quotes', 'payouts', 'withdrawal_requests']} channel="seller-badges">
       {children}
+      <IncomingCall me={s.user.id} />
     </ConsoleShell>
   );
 }
