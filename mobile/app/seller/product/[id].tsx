@@ -15,6 +15,8 @@ import { Button, Field, Loading } from '@/ui';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 import { PRODUCT, Panel, StatusPill, textMuted, useL, useMoney, useMyStore } from '@/seller/kit';
+import { Completeness, OptionsPanel, SpecsPanel, type Check } from '@/seller/details';
+import { axesFromVariants, combos, comboName, templateFor, type Attr } from '@/seller/specs';
 
 const UNITS = ['piece', 'kg', 'carton', 'lot', 'litre', 'metre', 'paire', 'sac'];
 const CURRENCIES = ['USD', 'CDF'];
@@ -36,10 +38,13 @@ export default function ProductEditor() {
   const [catOpen, setCatOpen] = useState(false);
   const [tier, setTier] = useState({ min_qty: '', unit_price: '' });
   const [busy, setBusy] = useState<string | null>(null);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [axes, setAxes] = useState<Record<string, string[]>>({});
+  const [variants, setVariants] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     if (isNew) { setP({ status: 'draft' }); return; }
-    const { data } = await supabase.from('products').select('*, product_media(id, path, kind, sort), price_tiers(id, min_qty, unit_price)').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('products').select('*, product_media(id, path, kind, sort), price_tiers(id, min_qty, unit_price), product_variants(id, name, options, stock, created_at)').eq('id', id).maybeSingle();
     if (!data) { toast(L('Produit introuvable.', 'Product not found.'), 'error'); router.back(); return; }
     setP(data);
     setF({
@@ -49,10 +54,15 @@ export default function ProductEditor() {
     });
     setMedia([...(data.product_media ?? [])].sort((a: any, b: any) => a.sort - b.sort));
     setTiers([...(data.price_tiers ?? [])].sort((a: any, b: any) => a.min_qty - b.min_qty));
+    const attrs: Attr[] = Array.isArray(data.attributes) ? data.attributes.filter((a: any) => a && typeof a.k === 'string') : [];
+    setVals(Object.fromEntries(attrs.map((a) => [a.k, String(a.v ?? '')])));
+    const vs = (data.product_variants ?? []).sort((a: any, b: any) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));
+    setVariants(vs);
+    setAxes(Object.fromEntries(axesFromVariants(vs).map((a) => [a.key, a.values])));
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    supabase.from('categories').select('id, name, parent_id, sort').eq('is_active', true).order('sort').then(({ data }) => setCats(data ?? []));
+    supabase.from('categories').select('id, name, slug, parent_id, sort').eq('is_active', true).order('sort').then(({ data }) => setCats(data ?? []));
   }, []);
   useEffect(() => { nav.setOptions({ title: isNew ? L('Nouveau produit', 'New product') : L('Modifier le produit', 'Edit product') }); }, [isNew]);
 
@@ -60,6 +70,40 @@ export default function ProductEditor() {
   const cat = cats.find((c) => c.id === f.category_id);
   const parent = cat?.parent_id ? cats.find((c) => c.id === cat.parent_id) : null;
   const set = (k: string) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const en = lang === 'en';
+  const tpl = templateFor(cat?.slug, parent?.slug);
+  const specKeys = new Set(tpl.specs.map((x) => x.k));
+  const specVals = Object.fromEntries(Object.entries(vals).filter(([k]) => specKeys.has(k)));
+  const custom: Attr[] = Object.entries(vals).filter(([k, v]) => !specKeys.has(k) && v).map(([k, v]) => ({ k, v }));
+  const setSpecVals = (v: Record<string, string>) => setVals({ ...Object.fromEntries(custom.map((a) => [a.k, a.v])), ...v });
+  const setCustom = (list: Attr[]) => setVals({ ...specVals, ...Object.fromEntries(list.map((a) => [a.k, a.v])) });
+  const attributes = (): Attr[] => [...tpl.specs.filter((x) => (vals[x.k] ?? '').trim()).map((x) => ({ k: x.k, v: vals[x.k].trim() })), ...custom.map((a) => ({ k: a.k, v: a.v.trim() }))];
+  const desired = combos(tpl.axes.map((a) => ({ key: a.key, values: axes[a.key] ?? [] })));
+  const checks: Check[] = [
+    { ok: f.title.trim().length >= 10, label: L('Un titre précis (10 caractères ou plus)', 'A precise title (10+ characters)') },
+    { ok: !!f.category_id, label: L('La catégorie', 'The category') },
+    { ok: f.description.trim().length >= 40, label: L('Une description détaillée (40 caractères ou plus)', 'A detailed description (40+ characters)') },
+    { ok: isNew ? false : media.some((m) => m.kind !== 'video'), label: L('Au moins une photo', 'At least one photo') },
+    { ok: isNew ? false : media.filter((m) => m.kind !== 'video').length >= 3, label: L('Trois photos ou plus (face, dos, détail)', 'Three photos or more (front, back, detail)') },
+    { ok: isNew ? false : tiers.length > 0, label: L('Un prix', 'A price') },
+    ...tpl.specs.filter((x) => x.required).map((x) => ({ ok: !!(vals[x.k] ?? '').trim(), label: en ? x.en : x.k })),
+    ...tpl.axes.filter((a) => a.required).map((a) => ({ ok: (axes[a.key] ?? []).length > 0, label: L(`${a.key} disponibles`, `Available ${a.en.toLowerCase()}`) })),
+  ];
+  const requiredMissing = [...tpl.specs.filter((x) => x.required && !(vals[x.k] ?? '').trim()).map((x) => (en ? x.en : x.k)),
+    ...tpl.axes.filter((a) => a.required && !(axes[a.key] ?? []).length).map((a) => (en ? a.en : a.key))];
+
+  // Déclinaisons : une par combinaison d'options ; les anciennes sans options (console web) restent telles quelles
+  async function syncVariants(pid: string) {
+    const stock = Math.max(0, Math.floor(num(f.stock) ?? 0));
+    const structured = variants.filter((v) => v.options && Object.keys(v.options).length);
+    const want = new Set(desired.map(comboName));
+    const gone = structured.filter((v) => !want.has(v.name)).map((v) => v.id);
+    if (gone.length) await supabase.from('product_variants').delete().in('id', gone);
+    const have = new Set(structured.map((v) => v.name));
+    const add = desired.filter((o) => !have.has(comboName(o))).map((o) => ({ product_id: pid, name: comboName(o), options: o, stock }));
+    if (add.length) await supabase.from('product_variants').insert(add);
+    if (structured.some((v) => v.stock !== stock)) await supabase.from('product_variants').update({ stock }).eq('product_id', pid).neq('options', '{}');
+  }
 
   async function save(silent = false) {
     if (f.title.trim().length < 3) { toast(L('Le titre doit faire au moins 3 caractères.', 'The title needs at least 3 characters.'), 'error'); return null; }
@@ -69,12 +113,13 @@ export default function ProductEditor() {
     const row: any = {
       title: f.title.trim(), category_id: f.category_id, description: f.description.trim() || null, unit: f.unit, moq: num(f.moq) ?? 1, stock: num(f.stock) ?? 0,
       currency: f.currency, sku: f.sku.trim() || null, lead_min_days: num(f.lead_min_days), lead_max_days: num(f.lead_max_days), weight_kg: num(f.weight_kg),
-      shipping_terms: f.shipping_terms.trim() || null, return_policy: f.return_policy.trim() || null,
+      shipping_terms: f.shipping_terms.trim() || null, return_policy: f.return_policy.trim() || null, attributes: attributes(),
     };
     if (isNew) {
       const { data, error } = await supabase.from('products').insert({ ...row, store_id: store.id }).select('id').single();
       setBusy(null);
       if (error) { toast(error.message, 'error'); return null; }
+      await syncVariants(data.id);
       toast(L('Produit créé en brouillon. Ajoutez des photos et un prix.', 'Product saved as draft. Add photos and a price.'));
       router.replace(`/seller/product/${data.id}`);
       return data.id as string;
@@ -82,6 +127,7 @@ export default function ProductEditor() {
     const { data, error } = await supabase.from('products').update(row).eq('id', id).select('status').maybeSingle();
     setBusy(null);
     if (error || !data) { toast(error?.message ?? L('Modification refusée.', 'Change refused.'), 'error'); return null; }
+    await syncVariants(id);
     if (!silent) toast(data.status === 'pending_review' ? L('Enregistré : la fiche repasse en vérification.', 'Saved: the product goes back to review.') : L('Fiche enregistrée.', 'Saved.'));
     load();
     return id;
@@ -124,6 +170,8 @@ export default function ProductEditor() {
   async function setStatus(status: string) {
     if (status === 'pending_review') {
       if (!media.some((m) => m.kind !== 'video') || !tiers.length) { toast(L('Ajoutez au moins une photo et un prix avant d’envoyer le produit.', 'Add at least one photo and a price first.'), 'error'); return; }
+      if (requiredMissing.length) { toast(L(`Complétez la fiche : ${requiredMissing.join(', ')}.`, `Complete the sheet: ${requiredMissing.join(', ')}.`), 'error'); return; }
+      if (f.description.trim().length < 40) { toast(L('Décrivez le produit en détail (40 caractères ou plus).', 'Describe the product in detail (40+ characters).'), 'error'); return; }
       if (!(await save(true))) return;
     }
     setBusy('status');
@@ -152,6 +200,8 @@ export default function ProductEditor() {
             <Text style={{ color: C.danger }}>{p.status_note}</Text>
           </View>
         ) : null}
+
+        <Completeness checks={checks} L={L} />
 
         <Panel title={L('Photos', 'Photos')}>
           {isNew ? <Text style={textMuted}>{L('Enregistrez le produit pour ajouter ses photos.', 'Save the product to add photos.')}</Text> : (
@@ -190,6 +240,15 @@ export default function ProductEditor() {
           </View>
           <Field label={L('Référence (SKU)', 'SKU')} value={f.sku} onChangeText={set('sku')} autoCapitalize="characters" />
         </Panel>
+
+        {f.category_id ? (
+          <>
+            <SpecsPanel tpl={tpl} values={specVals} setValues={setSpecVals} custom={custom} setCustom={setCustom} L={L} en={en} />
+            <OptionsPanel tpl={tpl} axes={axes} setAxes={setAxes} L={L} en={en} stock={f.stock} />
+          </>
+        ) : (
+          <Panel title={L('Caractéristiques', 'Specifications')}><Text style={textMuted}>{L('Choisissez d’abord la catégorie : les caractéristiques, couleurs et tailles à remplir s’affichent ensuite.', 'Choose the category first: the specifications, colours and sizes to fill in will then appear.')}</Text></Panel>
+        )}
 
         <Panel title={L('Prix par quantité', 'Price by quantity')}>
           <View style={{ flexDirection: 'row', gap: 8 }}>

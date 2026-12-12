@@ -121,7 +121,7 @@ function UserMenu({ user, t, lang, switchTo }) {
   const initials = (user.name || user.email || 'E').split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
   async function signOut() {
     const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
     router.replace('/connexion');
   }
   return (

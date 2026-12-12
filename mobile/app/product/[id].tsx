@@ -21,6 +21,7 @@ import { C, fs, lh, sz } from '@/theme';
 import { Text, TextInput } from '@/text';
 import { gridW } from '@/lib/hooks';
 import { PayLogos } from '@/paylogo';
+import { axesFromVariants, colorHex } from '@/seller/specs';
 
 type Viewer = { bucket: string; paths: string[]; index: number } | null;
 type SheetName = null | 'options' | 'specs' | 'report' | 'country' | 'menu' | 'protection';
@@ -76,7 +77,16 @@ function Block({ children, onLayout, style }: { children: ReactNode; onLayout?: 
 function OptionsSheet({ d, onClose, onAdd }: { d: any; onClose: () => void; onAdd: (variant: string | null, qty: number) => Promise<void> }) {
   const { t, lang, money } = useApp();
   const p = d.product, tiers: any[] = d.tiers, variants: any[] = d.variants;
-  const [variant, setVariant] = useState<string | null>(variants[0]?.id ?? null);
+  // Options groupées (Couleur, Taille…) quand le vendeur les a renseignées ; sinon liste simple
+  const structured = variants.filter((v) => v.options && Object.keys(v.options).length);
+  const axes = structured.length ? axesFromVariants(structured) : [];
+  const [sel, setSel] = useState<Record<string, string>>(() => Object.fromEntries(axes.filter((a) => a.values.length === 1).map((a) => [a.key, a.values[0]])));
+  const matched = axes.length ? structured.find((v) => axes.every((a) => v.options[a.key] === sel[a.key])) ?? null : null;
+  const [flat, setFlat] = useState<string | null>(variants[0]?.id ?? null);
+  const variant = axes.length ? matched?.id ?? null : flat;
+  const exists = (key: string, val: string) => structured.some((v) => v.options[key] === val && axes.every((a) => a.key === key || !sel[a.key] || v.options[a.key] === sel[a.key]));
+  const missingAxis = axes.find((a) => !sel[a.key]);
+  const pickedLabel = axes.map((a) => sel[a.key]).filter(Boolean).join(' · ');
   const [qty, setQty] = useState<number>(p.moq);
   const [txt, setTxt] = useState(String(p.moq));
   const [busy, setBusy] = useState(false);
@@ -87,7 +97,10 @@ function OptionsSheet({ d, onClose, onAdd }: { d: any; onClose: () => void; onAd
     <Sheet visible onClose={onClose} title={t('choose_options')} footer={
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button kind="ghost" title={t('go_cart')} onPress={() => { onClose(); router.push('/cart'); }} style={{ flex: 1, paddingHorizontal: 8 }} />
-        <Button icon="cart-outline" title={t('add_cart')} busy={busy} onPress={async () => { setBusy(true); await onAdd(variant, qty); setBusy(false); }} style={{ flex: 1.4, paddingHorizontal: 8 }} />
+        <Button icon="cart-outline" title={t('add_cart')} busy={busy} onPress={async () => {
+          if (axes.length && !matched) { toast(lang === 'en' ? `Choose: ${missingAxis?.key ?? 'an option'}` : `Choisissez : ${(missingAxis?.key ?? 'une option').toLowerCase()}`, 'error'); return; }
+          setBusy(true); await onAdd(variant, qty); setBusy(false);
+        }} style={{ flex: 1.4, paddingHorizontal: 8 }} />
       </View>
     }>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -108,19 +121,49 @@ function OptionsSheet({ d, onClose, onAdd }: { d: any; onClose: () => void; onAd
           );
         })}
       </View>
-      {variants.length > 0 && (
+      {axes.length > 0 ? axes.map((a) => {
+        const isColor = /couleur|colour|color|teinte/i.test(a.key);
+        return (
+          <View key={a.key} style={{ gap: 8 }}>
+            <Text style={{ fontWeight: '700', color: C.ink }}>{a.key}{sel[a.key] ? <Text style={{ fontWeight: '500', color: C.muted }}> : {sel[a.key]}</Text> : null}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {a.values.map((val) => {
+                const on = sel[a.key] === val, ok = exists(a.key, val), hex = isColor ? colorHex(val) : null;
+                return (
+                  <Pressable key={val} onPress={() => setSel((x) => (x[a.key] === val ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== a.key)) : { ...x, [a.key]: val }))}
+                    accessibilityRole="radio" accessibilityState={{ selected: on, disabled: !ok }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1.5, borderColor: on ? C.brand : C.line, backgroundColor: on ? '#FFF0F4' : C.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, opacity: ok ? 1 : 0.4, minWidth: isColor ? undefined : 48, justifyContent: 'center' }}>
+                    {hex ? (hex === 'multi'
+                      ? <View style={{ width: 18, height: 18, borderRadius: 9, overflow: 'hidden', flexDirection: 'row' }}>{['#D01C1F', '#F5D000', '#2E8B3D', '#1E5BD8'].map((c) => <View key={c} style={{ flex: 1, backgroundColor: c }} />)}</View>
+                      : <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: hex, borderWidth: 1, borderColor: 'rgba(0,0,0,0.15)' }} />) : null}
+                    <Text style={{ color: C.ink, fontWeight: on ? '800' : '600', textDecorationLine: ok ? 'none' : 'line-through' }}>{val}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        );
+      }) : variants.length > 0 && (
         <>
           <Text style={{ fontWeight: '700', color: C.ink }}>{t('options')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {variants.map((v) => (
-              <Pressable key={v.id} onPress={() => setVariant(v.id)} accessibilityRole="radio" accessibilityState={{ selected: variant === v.id }}
-                style={{ borderWidth: 1.5, borderColor: variant === v.id ? C.brand : C.line, backgroundColor: variant === v.id ? '#FFF0F4' : C.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
+              <Pressable key={v.id} onPress={() => setFlat(v.id)} accessibilityRole="radio" accessibilityState={{ selected: flat === v.id }}
+                style={{ borderWidth: 1.5, borderColor: flat === v.id ? C.brand : C.line, backgroundColor: flat === v.id ? '#FFF0F4' : C.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
                 <Text style={{ color: C.ink, fontWeight: '600' }}>{v.name}</Text>
                 {v.stock > 0 && <Text style={st.small}>{t('in_stock', v.stock)}</Text>}
               </Pressable>
             ))}
           </View>
         </>
+      )}
+      {axes.length > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: matched ? '#EAF6EF' : '#FFF6E5', borderRadius: 8, padding: 10 }}>
+          <Ionicons name={matched ? 'checkmark-circle' : 'information-circle'} size={18} color={matched ? C.good : C.wait} />
+          <Text style={{ flex: 1, color: matched ? C.good : C.wait, fontWeight: '700' }}>
+            {matched ? `${pickedLabel}${matched.stock > 0 ? ` · ${t('in_stock', matched.stock)}` : ''}` : lang === 'en' ? `Choose: ${axes.filter((a) => !sel[a.key]).map((a) => a.key).join(', ')}` : `Choisissez : ${axes.filter((a) => !sel[a.key]).map((a) => a.key.toLowerCase()).join(', ')}`}
+          </Text>
+        </View>
       )}
       <Text style={{ fontWeight: '700', color: C.ink }}>{t('quantity')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -489,7 +532,22 @@ export default function ProductScreen() {
           )}
           {variants.length > 0 && (
             <Pressable onPress={() => setSheet('options')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 }}>
-              <Text style={{ flex: 1, fontSize: fs(14), color: C.ink, fontWeight: '600' }} numberOfLines={1}>{t('options')} : {variants.slice(0, 3).map((v) => v.name).join(', ')}{variants.length > 3 ? '…' : ''}</Text>
+              {(() => {
+                const ax = axesFromVariants(variants.filter((v) => v.options && Object.keys(v.options).length));
+                if (!ax.length) return <Text style={{ flex: 1, fontSize: fs(14), color: C.ink, fontWeight: '600' }} numberOfLines={1}>{t('options')} : {variants.slice(0, 3).map((v) => v.name).join(', ')}{variants.length > 3 ? '…' : ''}</Text>;
+                const colorAx = ax.find((a) => /couleur|colour|color|teinte/i.test(a.key));
+                return (
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={{ fontSize: fs(14), color: C.ink, fontWeight: '600' }} numberOfLines={1}>{ax.map((a) => `${a.key} (${a.values.length})`).join(' · ')}</Text>
+                    {colorAx ? (
+                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                        {colorAx.values.slice(0, 8).map((c) => { const hex = colorHex(c); return hex && hex !== 'multi' ? <View key={c} style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: hex, borderWidth: 1, borderColor: 'rgba(0,0,0,0.15)' }} /> : <Text key={c} style={{ fontSize: fs(12.5), color: C.muted }}>{c}</Text>; })}
+                        {colorAx.values.length > 8 ? <Text style={{ fontSize: fs(12.5), color: C.muted }}>+{colorAx.values.length - 8}</Text> : null}
+                      </View>
+                    ) : <Text style={{ fontSize: fs(12.5), color: C.muted }} numberOfLines={1}>{ax[0].values.join(', ')}</Text>}
+                  </View>
+                );
+              })()}
               <Ionicons name="chevron-forward" size={sz(17)} color={C.text} />
             </Pressable>
           )}
@@ -541,13 +599,18 @@ export default function ProductScreen() {
           <Block>
             <SectionHead title={t('specs')} onPress={() => setSheet('specs')} />
             <View style={{ backgroundColor: '#F6F7F8', borderRadius: 12, flexDirection: 'row', flexWrap: 'wrap' }}>
-              {attrs.slice(0, 4).map((a, i) => (
-                <View key={`${a.k}${i}`} style={{ width: '50%', padding: 14, gap: 4, borderLeftWidth: i % 2 ? 1 : 0, borderLeftColor: C.line }}>
-                  <Text style={{ fontSize: fs(14.5), color: C.ink }} numberOfLines={1}>{a.v}</Text>
+              {attrs.slice(0, 6).map((a, i) => (
+                <View key={`${a.k}${i}`} style={{ width: '50%', padding: 14, gap: 4, borderLeftWidth: i % 2 ? 1 : 0, borderLeftColor: C.line, borderTopWidth: i >= 2 ? 1 : 0, borderTopColor: C.line }}>
+                  <Text style={{ fontSize: fs(14.5), color: C.ink }} numberOfLines={2}>{a.v}</Text>
                   <Text style={{ fontSize: fs(12.5), color: C.muted }} numberOfLines={1}>{a.k}</Text>
                 </View>
               ))}
             </View>
+            {attrs.length > 6 ? (
+              <Pressable onPress={() => setSheet('specs')} style={{ alignSelf: 'center', paddingVertical: 4 }}>
+                <Text style={{ color: C.deep, fontWeight: '700', fontSize: fs(13.5) }}>{lang === 'en' ? `See all ${attrs.length} specifications` : `Voir les ${attrs.length} caractéristiques`}</Text>
+              </Pressable>
+            ) : null}
           </Block>
         )}
 
@@ -796,7 +859,7 @@ export default function ProductScreen() {
       {sheet === 'options' && <OptionsSheet d={d} onClose={() => setSheet(null)} onAdd={addToCart} />}
       {sheet === 'report' && <ReportSheet onClose={() => setSheet(null)} onSend={report} />}
       <Sheet visible={sheet === 'specs'} onClose={() => setSheet(null)} title={t('specs')}>
-        {[...attrs, { k: t('quantity'), v: t('min_order', `${p.moq} ${unit(p.moq)}`) },
+        {[...attrs, ...axesFromVariants(variants.filter((v) => v.options && Object.keys(v.options).length)).map((x) => ({ k: lang === 'en' ? `${x.key} available` : `${x.key} disponibles`, v: x.values.join(', ') })), { k: t('quantity'), v: t('min_order', `${p.moq} ${unit(p.moq)}`) },
           ...(p.weight_kg ? [{ k: 'kg', v: String(p.weight_kg) }] : []), ...(p.dimensions_cm ? [{ k: 'cm', v: p.dimensions_cm }] : []),
           ...(p.sku ? [{ k: 'SKU', v: p.sku }] : [])].map((a: any, i: number) => (
           <View key={i} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>

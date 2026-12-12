@@ -74,7 +74,8 @@ export default function Account() {
   // Vendeur : accès direct à l'espace vendeur ; sinon « Devenir vendeur » ouvre la création de boutique
   const [isSeller, setIsSeller] = useState(false);
   useEffect(() => { ownsStore(userId).then(setIsSeller); }, [userId]);
-  const openSeller = () => { if (!requireAuth()) return; setMode('seller'); router.push(isSeller ? '/seller' : '/seller/open'); };
+  const openSeller = () => { if (!requireAuth()) return; if (isSeller) { setMode('seller'); router.push('/seller'); } else router.push('/seller/apply'); };
+  const EN = lang === 'en';
   const o = sum?.orders ?? {};
   const name = profile?.full_name || session?.user.email?.split('@')[0];
   const tr = sum?.tracking;
@@ -142,18 +143,43 @@ export default function Account() {
         )}
       </Card>
 
-      <PressScale onPress={openSeller} scale={0.98} style={{ marginHorizontal: 12, marginTop: 10, borderRadius: R.lg, overflow: 'hidden' }}>
-        <LinearGradient colors={['#2A0A14', '#A10230']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
-          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name={isSeller ? 'storefront' : 'briefcase'} size={22} color={C.white} />
+      {/* Parrainez et gagnez, puis la ligne « Commencez à vendre » (présentation des grandes plateformes) */}
+      <PressScale onPress={() => go('/referral')} scale={0.98} label={EN ? 'Refer and earn' : 'Parrainez et gagnez'} style={{ marginHorizontal: 12, marginTop: 10, borderRadius: R.md, backgroundColor: C.white, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontSize: fs(17), fontWeight: '900', color: C.ink }}>{EN ? 'Refer and earn' : 'Parrainez et gagnez'}</Text>
+            <Text style={{ fontSize: fs(13), color: C.muted }} numberOfLines={2}>{EN ? 'Invite your friends to Elengi Mall with your personal code' : 'Invitez vos amis sur Elengi Mall avec votre code personnel'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <Text style={{ fontSize: fs(13.5), color: C.brand, fontWeight: '800' }}>{EN ? 'Invite now' : 'Inviter maintenant'}</Text>
+              <Ionicons name="arrow-forward" size={15} color={C.brand} />
+            </View>
+          </View>
+          <LinearGradient colors={['#FFB13D', '#FF6A3D', '#E8175A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 74, height: 74, borderRadius: 22, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-6deg' }] }}>
+            <Ionicons name="gift" size={40} color={C.white} />
+          </LinearGradient>
+        </View>
+      </PressScale>
+
+      <View style={{ marginHorizontal: 12, marginTop: 10, borderRadius: R.md, backgroundColor: C.white, overflow: 'hidden' }}>
+        <PressScale onPress={openSeller} scale={0.99} label={isSeller ? (EN ? 'Seller center' : 'Espace vendeur') : (EN ? 'Start selling on Elengi Mall' : 'Commencez à vendre sur Elengi Mall')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 15 }}>
+          <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={isSeller ? 'storefront' : 'storefront-outline'} size={20} color={C.brand} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(16) }}>{isSeller ? (lang === 'en' ? 'Seller center' : 'Espace vendeur') : t('become_seller')}</Text>
-            <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: fs(12.5) }} numberOfLines={2}>{isSeller ? (lang === 'en' ? 'Orders, products, messages, calls and customers' : 'Commandes, produits, messages, appels et clients') : (lang === 'en' ? 'Open your store and sell across DR Congo' : 'Ouvrez votre boutique et vendez dans toute la RD Congo')}</Text>
+            <Text style={{ fontSize: fs(15.5), fontWeight: '700', color: C.ink }}>{isSeller ? (EN ? 'Seller center' : 'Espace vendeur') : (EN ? 'Start selling on Elengi Mall' : 'Commencez à vendre sur Elengi Mall')}</Text>
+            <Text style={{ fontSize: fs(12.5), color: C.muted }} numberOfLines={1}>{isSeller ? (EN ? 'Orders, products, messages, calls and customers' : 'Commandes, produits, messages, appels et clients') : (EN ? 'Apply to open your store' : 'Envoyez votre candidature pour ouvrir votre boutique')}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={C.white} />
-        </LinearGradient>
-      </PressScale>
+          <Ionicons name="chevron-forward" size={18} color={C.faint} />
+        </PressScale>
+        <View style={{ height: 1, backgroundColor: C.line, marginLeft: 62 }} />
+        <PressScale onPress={() => go('/referral')} scale={0.99} label={EN ? 'Refer and earn' : 'Parrainez et gagnez'} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 15 }}>
+          <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FFF1E6', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="gift-outline" size={20} color="#E8620A" />
+          </View>
+          <Text style={{ flex: 1, fontSize: fs(15.5), fontWeight: '700', color: C.ink }}>{EN ? 'Refer and earn' : 'Parrainez et gagnez'}</Text>
+          <Ionicons name="chevron-forward" size={18} color={C.faint} />
+        </PressScale>
+      </View>
 
       <Card title={t('payment_finance')}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>

@@ -80,7 +80,7 @@ export default function SellerDashboard() {
       <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: insets.top }}>
         <EmptyState icon="storefront-outline" title={L('Ouvrez votre boutique', 'Open your store')}
           text={L('Vendez aux particuliers et aux entreprises de RD Congo : commandes, messagerie, appels et paiement sécurisé, au même endroit.', 'Sell to people and businesses in DR Congo: orders, chat, calls and secure payment in one place.')}
-          action={L('Ouvrir ma boutique', 'Open my store')} onAction={() => router.push('/seller/open')} />
+          action={L('Devenir vendeur', 'Become a seller')} onAction={() => router.push('/seller/apply')} />
         <PressScale onPress={() => { setMode('buyer'); router.replace('/'); }} style={{ alignSelf: 'center', padding: 12 }}>
           <Text style={{ color: C.muted, fontWeight: '700' }}>{L('Revenir à l’espace acheteur', 'Back to the buyer space')}</Text>
         </PressScale>

@@ -38,7 +38,7 @@ export default function Settings() {
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const version = Constants.expoConfig?.version ?? '5.1.0';
+  const version = Constants.expoConfig?.version ?? '5.2.0';
 
   useEffect(() => {
     supabase.from('currencies').select('code').eq('enabled', true).order('code').then(({ data }) => setCurrencies((data ?? []).map((c: any) => c.code)));
@@ -74,14 +74,14 @@ export default function Settings() {
         const { error } = await callFunction('delete-account', { confirm: 'DELETE' });
         setBusy(false);
         if (error) { Alert.alert('Elengi Mall', t('error')); return; }
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         router.replace('/');
       } },
     ]);
   }
   async function signOut(switchAccount = false) {
     await unregisterPushDevice();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     router.replace('/');
     if (switchAccount) setTimeout(() => router.push('/login'), 250);
   }

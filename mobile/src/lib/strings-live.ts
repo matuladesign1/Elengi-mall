@@ -1,5 +1,7 @@
 // Textes des appels et de l'alerte de nouvelle version (APK 19)
 export const S4: Record<string, [string, string, string, string]> = {
+  session_expired_title: ['Reconnectez-vous', 'Please sign in again', 'Kota lisusu', 'Ingia tena'],
+  session_expired_sub: ['Votre session a été fermée sur un autre appareil. Reconnectez-vous pour continuer.', 'Your session was closed on another device. Sign in again to continue.', 'Session na yo ekangami na esaleli mosusu. Kota lisusu mpo na kokoba.', 'Kipindi chako kilifungwa kwenye kifaa kingine. Ingia tena ili kuendelea.'],
   call_ringing: ['Sonnerie…', 'Ringing…', 'Ezali kobeta…', 'Inalia…'],
   call_calling: ['Appel en cours…', 'Calling…', 'Ezali kobenga…', 'Inapiga…'],
   call_voice_from: ['Appel vocal de %1', 'Voice call from %1', 'Libenga ya mongongo ewuti na %1', 'Simu ya sauti kutoka kwa %1'],

@@ -66,7 +66,7 @@ export default function PhotoSearch() {
   const [shot, setShot] = useState<Shot | null>(null);
   const [phase, setPhase] = useState<'camera' | 'scanning' | 'results' | 'ask'>('camera');
   const [found, setFound] = useState<Found>(null);
-  const [aiIssue, setAiIssue] = useState<null | 'off' | 'quota' | 'error'>(null);
+  const [aiIssue, setAiIssue] = useState<null | 'off' | 'quota' | 'error' | 'session'>(null);
   const [tab, setTab] = useState('products');
   const [sort, setSort] = useState('relevance');
   const [products, setProducts] = useState<any[] | null>(null);
@@ -120,7 +120,7 @@ export default function PhotoSearch() {
   async function identify(s: Shot) {
     if (ai && !ai.vision) { setAiIssue('off'); setPhase('results'); setProducts([]); return; }
     const { data, error } = await callFunction<Found>('ai', { action: 'image_search', image_base64: s.base64, media_type: s.type, lang });
-    if (error || !data) { setAiIssue(error === 'not_configured' ? 'off' : error === 'quota_exceeded' ? 'quota' : 'error'); setPhase('results'); setProducts([]); setStores([]); setWorld([]); return; }
+    if (error || !data) { setAiIssue(error === 'not_configured' ? 'off' : error === 'quota_exceeded' ? 'quota' : error === 'session_expired' ? 'session' : 'error'); setPhase('results'); setProducts([]); setStores([]); setWorld([]); return; }
     setFound(data);
     await runSearch(data);
     setPhase('results');
@@ -313,8 +313,13 @@ export default function PhotoSearch() {
         </View>
         {aiIssue ? (
           <View style={{ padding: 16, gap: 12 }}>
-            <EmptyState icon="image-outline" title={aiIssue === 'off' ? t('ai_photo_off_title') : t('photo_not_analysed')}
-              text={aiIssue === 'off' ? t('ai_photo_off') : aiIssue === 'quota' ? t('ai_quota') : t('ai_photo_error')} />
+            {aiIssue === 'session' ? (
+              <EmptyState icon="person-circle-outline" title={t('session_expired_title')} text={t('session_expired_sub')} action={t('sign_in')} onAction={() => router.push('/login')} />
+            ) : (
+              <EmptyState icon="image-outline" title={aiIssue === 'off' ? t('ai_photo_off_title') : t('photo_not_analysed')}
+                text={aiIssue === 'off' ? t('ai_photo_off') : aiIssue === 'quota' ? t('ai_quota') : t('ai_photo_error')}
+                action={aiIssue === 'error' && shot ? t('retry') : undefined} onAction={aiIssue === 'error' && shot ? () => start(shot) : undefined} />
+            )}
             <TextInput value={manual} onChangeText={setManual} placeholder={t('photo_describe')} placeholderTextColor={C.muted} style={sx.input} onSubmitEditing={() => manual.trim() && router.push({ pathname: '/search', params: { q: manual.trim() } })} />
             <PrimaryButton title={t('search')} icon="search" disabled={!manual.trim()} onPress={() => router.push({ pathname: '/search', params: { q: manual.trim() } })} />
           </View>

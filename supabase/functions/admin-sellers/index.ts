@@ -1,6 +1,6 @@
 // Elengi Mall · Ajout d'un vendeur par l'équipe (console d'administration, bouton « Ajouter un vendeur »)
 // POST { email, full_name, phone?, store_name, city, seller_type?, description?, status?: 'draft'|'pending'|'verified',
-//        send_email?: boolean, redirect_to? }
+//        send_email?: boolean, redirect_to?, application_id? }
 // Réservé aux comptes qui ont la permission « sellers.verify » (ou super administrateur).
 // Compte vendeur : existant (même e-mail) ou nouveau, invité par e-mail ou par un lien à transmettre ;
 // la boutique est créée à son nom, avec le rôle vendeur (déclencheur de la base) et une ligne au journal.
@@ -95,5 +95,12 @@ Deno.serve(async (req) => {
     actor_id: u.user.id, action: 'seller_added_by_staff', entity: 'stores', entity_id: store.id,
     data: { status, invite, existing_account: invite === 'existing' },
   });
+  // 3. Candidature envoyée depuis l'application : acceptée et reliée à la boutique (le demandeur est prévenu)
+  const appId = str(b.application_id, 40);
+  if (/^[0-9a-f-]{36}$/i.test(appId)) {
+    const { error: ae } = await admin.from('seller_applications').update({ status: 'approved', store_id: store.id, reviewed_by: u.user.id })
+      .eq('id', appId).eq('user_id', userId).in('status', ['pending', 'contacted']);
+    if (ae) console.error('[admin-sellers] candidature :', ae.message);
+  }
   return json({ store_id: store.id, store_name: store.name, status: store.status, invite, link });
 });

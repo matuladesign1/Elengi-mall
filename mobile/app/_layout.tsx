@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Animated, AppState, Easing, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
-import { supabase } from '@/lib/supabase';
+import { checkSession, supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
 import { PushNotifications, setPushPath, shownCalls } from '@/lib/push';
 import { UpdateWatcher } from '@/lib/update';
@@ -113,6 +113,20 @@ function AuthLinks() {
   return null;
 }
 
+// Session fermée sur un autre appareil : renouvelée, sinon le téléphone se déconnecte proprement
+// (sans cela, la recherche par photo et les autres services répondaient « non autorisé »)
+function SessionCheck() {
+  const { ready, t } = useApp();
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => checkSession().then((r) => { if (r === 'expired') toast(t('session_expired_sub'), 'info'); });
+    run();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') run(); });
+    return () => sub.remove();
+  }, [ready]);
+  return null;
+}
+
 // Un vendeur qui utilisait l'espace vendeur le retrouve à l'ouverture de l'application
 function SellerResume() {
   const { ready, userId } = useApp();
@@ -144,6 +158,7 @@ function RootStack() {
       <Stack.Screen name="auth" options={{ ...bare, animation: 'fade' }} />
       <Stack.Screen name="verify-email" options={{ ...bare, animation: 'fade_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="call/[id]" options={{ ...bare, presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="referral" options={bare} />
       <Stack.Screen name="photo-search" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="scan" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="product/[id]" options={bare} />
@@ -208,6 +223,7 @@ export default function RootLayout() {
       <PushNotifications />
       <RootStack />
       <AuthLinks />
+      <SessionCheck />
       <SellerResume />
       <UpdateWatcher />
       <ToastHost />

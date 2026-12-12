@@ -49,7 +49,7 @@ const slugify = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().
 
 export async function signOut() {
   const db = await serverClient();
-  await db.auth.signOut();
+  await db.auth.signOut({ scope: 'local' });
   redirect('/connexion');
 }
 
@@ -58,6 +58,14 @@ export async function setStoreStatus(fd) {
   return run(fd, async (db) => {
     changed(await db.from('stores').update({ status: s(fd, 'status'), status_note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
   }, 'Statut de la boutique mis à jour.');
+}
+// Candidatures vendeur : prise de contact ou refus (l'acceptation crée la boutique par « Ajouter un vendeur »)
+export async function reviewApplication(fd) {
+  return run(fd, async (db) => {
+    const status = s(fd, 'status');
+    if (!['contacted', 'rejected', 'pending'].includes(status)) throw new Error('Statut inconnu.');
+    changed(await db.from('seller_applications').update({ status, admin_note: s(fd, 'note') }).eq('id', s(fd, 'id')).select('id'));
+  }, 'Candidature mise à jour : le demandeur est prévenu.');
 }
 export async function reviewKyc(fd) {
   return run(fd, async (db) => {

@@ -40,8 +40,9 @@ function Social({ provider, onPress, busy }: { provider: Provider; onPress: () =
 export default function Login() {
   const { lang } = useApp();
   const L = useL();
-  const params = useLocalSearchParams<{ email?: string; mode?: string }>();
-  const [mode, setModeTab] = useState<'in' | 'up'>(params.mode === 'up' ? 'up' : 'in');
+  const params = useLocalSearchParams<{ email?: string; mode?: string; ref?: string }>();
+  const [mode, setModeTab] = useState<'in' | 'up'>(params.mode === 'up' || params.ref ? 'up' : 'in');
+  const [ref, setRef] = useState((params.ref ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10));
   const [email, setEmail] = useState(params.email ?? '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -77,7 +78,7 @@ export default function Login() {
       }
       return afterSignIn();
     }
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: name.trim(), lang } } });
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: name.trim(), lang, ...(ref.length >= 6 ? { ref } : {}) } } });
     setBusy(null);
     if (error) {
       if (/rate limit/i.test(error.message)) return setErr(L('Trop d’inscriptions en peu de temps. Réessayez dans quelques minutes.', 'Too many sign-ups in a short time. Try again in a few minutes.'));
@@ -140,6 +141,7 @@ export default function Login() {
 
         {mode === 'up' && <FadeIn><Input icon="person-outline" placeholder={L('Nom complet', 'Full name')} value={name} onChangeText={setName} autoComplete="name" textContentType="name" /></FadeIn>}
         <Input icon="mail-outline" placeholder={L('Adresse e-mail', 'Email address')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+        {mode === 'up' && <FadeIn><Input icon="gift-outline" placeholder={L('Code de parrainage (facultatif)', 'Referral code (optional)')} value={ref} onChangeText={(v: string) => setRef(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))} autoCapitalize="characters" autoCorrect={false} /></FadeIn>}
         <Input icon="lock-closed-outline" placeholder={L('Mot de passe (8 caractères minimum)', 'Password (8+ characters)')} value={password} onChangeText={setPassword} secureTextEntry={!show}
           autoComplete={mode === 'in' ? 'password' : 'new-password'} textContentType={mode === 'in' ? 'password' : 'newPassword'} onSubmitEditing={submit} returnKeyType="go"
           right={<Pressable onPress={() => setShow(!show)} hitSlop={10} accessibilityLabel={show ? L('Masquer', 'Hide') : L('Afficher', 'Show')}><Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={C.muted} /></Pressable>} />
