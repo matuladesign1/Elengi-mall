@@ -9,6 +9,10 @@ import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
 import { PushNotifications, setPushPath, shownCalls } from '@/lib/push';
 import { UpdateWatcher } from '@/lib/update';
+import { handleAuthUrl } from '@/lib/oauth';
+import { MODE_KEY, ownsStore } from '@/seller/kit';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
 import { ToastHost, toast } from '@/components';
 import { C, fs, lh } from '@/theme';
 import { Text } from '@/text';
@@ -100,6 +104,29 @@ function IncomingCalls() {
   return null;
 }
 
+// Retour de Google ou Facebook quand l'application est déjà ouverte : la session arrive par l'adresse
+function AuthLinks() {
+  useEffect(() => {
+    const sub = Linking.addEventListener('url', ({ url }) => { handleAuthUrl(url); });
+    return () => sub.remove();
+  }, []);
+  return null;
+}
+
+// Un vendeur qui utilisait l'espace vendeur le retrouve à l'ouverture de l'application
+function SellerResume() {
+  const { ready, userId } = useApp();
+  const path = usePathname();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!ready || done.current) return;
+    done.current = true;
+    if (!userId || (path && path !== '/')) return;
+    AsyncStorage.getItem(MODE_KEY).then(async (m) => { if (m === 'seller' && (await ownsStore(userId))) router.replace('/seller'); });
+  }, [ready, userId]);
+  return null;
+}
+
 function RootStack() {
   const { t } = useApp();
   const title = (key: string) => ({ title: t(key) });
@@ -113,6 +140,9 @@ function RootStack() {
     }}>
       <Stack.Screen name="(tabs)" options={bare} />
       <Stack.Screen name="login" options={{ presentation: 'modal', title: 'Elengi Mall', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="seller" options={{ ...bare, animation: 'fade_from_bottom' }} />
+      <Stack.Screen name="auth" options={{ ...bare, animation: 'fade' }} />
+      <Stack.Screen name="verify-email" options={{ ...bare, animation: 'fade_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="call/[id]" options={{ ...bare, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="photo-search" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="scan" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
@@ -177,6 +207,8 @@ export default function RootLayout() {
       <IncomingCalls />
       <PushNotifications />
       <RootStack />
+      <AuthLinks />
+      <SellerResume />
       <UpdateWatcher />
       <ToastHost />
       <LaunchIntro />

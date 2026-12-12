@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import { Avatar, Badge, Card, GridSkeleton, PressScale, TopTabs } from '@/compon
 import { CARD_SELECT, MoreFooter, ProductCard } from '@/shop';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
+import { ownsStore, setMode } from '@/seller/kit';
 
 const GAP = 8;
 
@@ -70,6 +71,10 @@ export default function Account() {
   }, [source, userId], 20);
 
   const go = (path: any) => { if (requireAuth()) router.push(path); };
+  // Vendeur : accès direct à l'espace vendeur ; sinon « Devenir vendeur » ouvre la création de boutique
+  const [isSeller, setIsSeller] = useState(false);
+  useEffect(() => { ownsStore(userId).then(setIsSeller); }, [userId]);
+  const openSeller = () => { if (!requireAuth()) return; setMode('seller'); router.push(isSeller ? '/seller' : '/seller/open'); };
   const o = sum?.orders ?? {};
   const name = profile?.full_name || session?.user.email?.split('@')[0];
   const tr = sum?.tracking;
@@ -137,6 +142,19 @@ export default function Account() {
         )}
       </Card>
 
+      <PressScale onPress={openSeller} scale={0.98} style={{ marginHorizontal: 12, marginTop: 10, borderRadius: R.lg, overflow: 'hidden' }}>
+        <LinearGradient colors={['#2A0A14', '#A10230']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={isSeller ? 'storefront' : 'briefcase'} size={22} color={C.white} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(16) }}>{isSeller ? (lang === 'en' ? 'Seller center' : 'Espace vendeur') : t('become_seller')}</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: fs(12.5) }} numberOfLines={2}>{isSeller ? (lang === 'en' ? 'Orders, products, messages, calls and customers' : 'Commandes, produits, messages, appels et clients') : (lang === 'en' ? 'Open your store and sell across DR Congo' : 'Ouvrez votre boutique et vendez dans toute la RD Congo')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.white} />
+        </LinearGradient>
+      </PressScale>
+
       <Card title={t('payment_finance')}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           <Tile icon="wallet-outline" label={t('payments')} onPress={() => go('/payments')} />
@@ -154,7 +172,7 @@ export default function Account() {
           <Tile icon="storefront-outline" label={t('followed_stores')} onPress={() => go('/following')} />
           <Tile icon="notifications-outline" label={t('notifications')} onPress={() => go('/notifications')} n={counts.notifications} />
           <Tile icon="headset-outline" label={t('support')} onPress={() => go('/support')} />
-          <Tile icon="briefcase-outline" label={t('become_seller')} onPress={() => Linking.openURL(`${WEB_URL}/vendeur`)} />
+          <Tile icon="briefcase-outline" label={isSeller ? (lang === 'en' ? 'Seller center' : 'Espace vendeur') : t('become_seller')} onPress={openSeller} />
           <Tile icon="chatbox-ellipses-outline" label={t('app_feedback')} onPress={() => go('/feedback')} />
           <Tile icon="settings-outline" label={t('settings')} onPress={() => router.push('/settings')} />
         </View>

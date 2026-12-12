@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Nouveau mot de passe Elengi Mall</title>
+</head>
+<body style="margin:0;padding:0;background:#F6F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F1A1C;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F4F5;padding:28px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #EDE6E9;">
+<tr><td align="center" style="background:linear-gradient(135deg,#C8043B,#E2306A);background-color:#D5053F;padding:30px 24px 26px;">
+<img src="https://elengi-mall-app.vercel.app/icon-192.png" width="72" height="72" alt="Elengi Mall" style="display:block;border:0;border-radius:18px;margin:0 auto 12px;">
+<div style="font-size:22px;font-weight:800;color:#FFFFFF;letter-spacing:0.2px;">Elengi Mall</div>
+<div style="font-size:13px;color:#FFE3EB;margin-top:4px;">Achetez et vendez en toute confiance en RD Congo</div>
+</td></tr>
+<tr><td style="padding:30px 28px 8px;">
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;color:#000000;">Choisissez un nouveau mot de passe</h1>
+<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#3A3236;">Vous avez demandé à changer le mot de passe de votre compte Elengi Mall. Touchez le bouton ci-dessous pour en choisir un nouveau.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 22px;"><tr><td align="center" style="border-radius:999px;background:#D5053F;">
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 34px;font-size:16px;font-weight:800;color:#FFFFFF;text-decoration:none;border-radius:999px;">Choisir un nouveau mot de passe</a>
+</td></tr></table>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#6A5F65;">Le bouton ne marche pas ? Copiez ce lien dans votre navigateur :</p>
+<p style="margin:0 0 22px;font-size:12px;line-height:1.5;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#A10230;">{{ .ConfirmationURL }}</a></p>
+<p style="margin:0 0 24px;font-size:13px;line-height:1.6;color:#6A5F65;">Vous n’avez rien demandé ? Ignorez cet e-mail : votre mot de passe reste le même.</p>
+</td></tr>
+<tr><td style="padding:18px 28px 26px;border-top:1px solid #F0E9EC;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="font-size:12px;line-height:1.6;color:#9A9095;">
+<img src="https://elengi-mall-app.vercel.app/icon-192.png" width="20" height="20" alt="" style="vertical-align:middle;border-radius:5px;margin-right:6px;"><b style="color:#6A5F65;">Elengi Mall</b><br>
+Cet e-mail a été envoyé à {{ .Email }} par Elengi Mall. L’équipe Elengi Mall ne vous demandera jamais votre mot de passe par e-mail, par téléphone ou par message.
+</td></tr></table>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

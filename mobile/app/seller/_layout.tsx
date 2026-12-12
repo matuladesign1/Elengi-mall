@@ -1,0 +1,21 @@
+// Espace vendeur : pile d'écrans propre au vendeur (onglets, fiche produit, appels, clients, ouverture de boutique)
+import { Stack } from 'expo-router';
+import { C, fs } from '@/theme';
+import { useL } from '@/seller/kit';
+
+export default function SellerLayout() {
+  const L = useL();
+  return (
+    <Stack screenOptions={{
+      headerStyle: { backgroundColor: C.white }, headerTintColor: C.ink, headerShadowVisible: false,
+      headerTitleStyle: { fontWeight: '800', fontSize: fs(17) }, contentStyle: { backgroundColor: C.paper },
+      headerBackButtonDisplayMode: 'minimal', animation: 'ios_from_right', gestureEnabled: true,
+    }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="product/[id]" options={{ title: L('Fiche produit', 'Product') }} />
+      <Stack.Screen name="calls" options={{ title: L('Appels', 'Calls') }} />
+      <Stack.Screen name="clients" options={{ title: L('Clients', 'Customers') }} />
+      <Stack.Screen name="open" options={{ title: L('Ouvrir ma boutique', 'Open my store'), presentation: 'modal', animation: 'slide_from_bottom' }} />
+    </Stack>
+  );
+}

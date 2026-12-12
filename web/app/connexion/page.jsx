@@ -12,7 +12,7 @@ function LoginForm() {
   const [msg, setMsg] = useState(null);
   // Lien d'invitation d'un vendeur arrivé ici : la page « Bienvenue » ouvre la session et fait choisir le mot de passe
   useEffect(() => {
-    if (/(^|[#&])type=invite(&|$)/.test(window.location.hash) && /access_token=/.test(window.location.hash)) window.location.replace(`/bienvenue${window.location.hash}`);
+    if (/(^|[#&])type=(invite|recovery)(&|$)/.test(window.location.hash) && /access_token=/.test(window.location.hash)) window.location.replace(`/bienvenue${window.location.hash}`);
   }, []);
 
   async function submit(e) {
