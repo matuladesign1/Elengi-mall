@@ -37,6 +37,7 @@ export const MENU = [
   ] },
   { key: 'sellers', icon: 'briefcase', en: 'Seller Management', fr: 'Vendeurs', items: [
     { en: 'All Sellers', fr: 'Tous les vendeurs', href: '/admin/boutiques', perm: 'sellers.read' },
+    { en: 'Add a Seller', fr: 'Ajouter un vendeur', href: '/admin/boutiques/nouveau', perm: 'sellers.verify' },
     { en: 'Seller Registration', fr: 'Inscriptions', href: M('seller-registrations'), perm: 'sellers.read' },
     { en: 'Seller Verification (KYC)', fr: 'Vérification (KYC)', href: M('kyc'), perm: 'sellers.verify' },
     { en: 'Business Verification', fr: 'Vérification des entreprises', href: '/admin/certifications', perm: 'sellers.verify' },

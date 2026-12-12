@@ -14,7 +14,9 @@ export default async function Stores({ searchParams }) {
   const { data: stores } = await q;
   return (
     <>
-      <PageHead title="Vendeurs et KYC" sub="Vérifiez l’identité et les documents d’entreprise avant d’ouvrir une boutique au public." />
+      <PageHead title="Vendeurs et KYC" sub="Vérifiez l’identité et les documents d’entreprise avant d’ouvrir une boutique au public.">
+        {s.can('sellers.verify') && <a className="btn" href="/admin/boutiques/nouveau">+ Ajouter un vendeur</a>}
+      </PageHead>
       <Flash searchParams={searchParams} />
       <Tabs base="/admin/boutiques" current={statut} items={TABS} />
       {!stores?.length ? <Empty>Aucune boutique dans cette liste.</Empty> : (
