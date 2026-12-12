@@ -7,11 +7,13 @@
 //   sourcing        Mode IA : besoin de l'acheteur → recherches dans le vrai catalogue → réponse qui ne cite que ces produits
 //   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
 //   status          prestataires configurés, pour l'affichage dans l'application
-// Prestataires (secrets Supabase), essayés dans cet ordre (Gemini d'abord), le suivant prenant le relais si l'un ne répond pas :
+// Prestataire principal : DeepSeek (secret DEEPSEEK_API_KEY, ou tout secret dont le nom contient « DEEPSEEK » ; + DEEPSEEK_MODEL).
+// Les autres restent pris en charge s'ils sont ajoutés un jour, après DeepSeek, le suivant prenant le relais si l'un ne répond pas :
 //   GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL), OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL).
-//   AI_PROVIDER_ORDER (facultatif, ex. « anthropic,openai,gemini ») change l'ordre.
+//   AI_PROVIDER_ORDER (facultatif, ex. « deepseek,gemini ») change l'ordre.
 // Traduction : GOOGLE_TRANSLATE_API_KEY (facultatif), sinon le premier prestataire ci-dessus.
-// Messages vocaux : TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper), sinon OPENAI_API_KEY.
+// Messages vocaux : DeepSeek (audio WAV ou Ogg Opus, ce que l'application enregistre désormais) ;
+//   sinon TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper) ou OPENAI_API_KEY.
 // Sans prestataire, l'action répond 503 « *_not_configured » : l'application l'indique, rien n'est simulé.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
@@ -80,7 +82,7 @@ function status() {
   const on = providers().length > 0;
   return {
     translate: on || !!env('GOOGLE_TRANSLATE_API_KEY'),
-    transcribe: !!(env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY')),
+    transcribe: !!(deepseekKey() || whisperKey()),
     vision: on, sourcing: on, assistant: on,
     providers: providers(),
   };
@@ -169,9 +171,9 @@ async function translateFresh(ctx: Ctx, text: string, source: string | null, tar
 }
 
 // ---------------------------------------------------------------- Transcription
+const whisperKey = () => env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY');
 async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
-  const key = env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY');
-  if (!key) throw new Error('transcription_not_configured');
+  if (!deepseekKey() && !whisperKey()) throw new Error('transcription_not_configured');
   let file: Blob;
   let msg: { id: string; translations: Record<string, string> | null } | null = null;
   let lang = typeof b.lang === 'string' ? b.lang : null;
@@ -183,22 +185,89 @@ async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
     const { data: blob } = await ctx.db.storage.from('chat-media').download(m.media_path);
     if (!blob) throw new Fail(404, 'not_found');
     file = blob; msg = m; lang = lang ?? m.lang;
-  } else if (typeof b.audio_base64 === 'string' && b.audio_base64.length > 0 && b.audio_base64.length < 8_000_000) {
-    file = new Blob([Uint8Array.from(atob(b.audio_base64), (c) => c.charCodeAt(0))], { type: String(b.mime || 'audio/m4a') });
+  } else if (typeof b.audio_base64 === 'string' && b.audio_base64.length > 0 && b.audio_base64.length < 12_000_000) {
+    file = new Blob([Uint8Array.from(atob(b.audio_base64), (c) => c.charCodeAt(0))], { type: String(b.mime || 'audio/wav') });
   } else throw new Fail(400, 'invalid_audio');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = audioKind(bytes);
+  let text: string;
+  if (deepseekKey() && kind !== 'other') text = await asrDeepSeek(ctx, bytes, kind);
+  else if (whisperKey()) text = await asrWhisper(ctx, file, lang);
+  else throw new Fail(415, 'audio_format_unsupported'); // ancien message vocal (m4a) : DeepSeek ne lit que WAV et Ogg Opus
+  text = mask(text.trim());
+  if (msg) await admin().from('messages').update({ translations: { ...(msg.translations ?? {}), transcript: text } }).eq('id', msg.id);
+  return { text };
+}
+
+const tag = (b: Uint8Array, at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+function audioKind(b: Uint8Array): 'wav' | 'ogg' | 'other' {
+  if (b.length > 12 && tag(b, 0) === 'RIFF' && tag(b, 8) === 'WAVE') return 'wav';
+  if (b.length > 4 && tag(b, 0) === 'OggS') return 'ogg';
+  return 'other';
+}
+
+// DeepSeek accepte au plus 120 s et 8 Mio par envoi : un long WAV est découpé en morceaux de 110 s
+function wavParts(b: Uint8Array): Uint8Array[] {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let p = 12, fmt: Uint8Array | null = null, byteRate = 0, align = 2, start = -1, size = 0;
+  while (p + 8 <= b.length) {
+    const id = tag(b, p), len = dv.getUint32(p + 4, true);
+    if (id === 'fmt ') { fmt = b.slice(p + 8, p + 8 + len); byteRate = dv.getUint32(p + 16, true); align = dv.getUint16(p + 20, true) || 2; }
+    if (id === 'data') { start = p + 8; size = len > 0 && start + len <= b.length ? len : b.length - start; break; }
+    p += 8 + len + (len & 1);
+  }
+  if (!fmt || start < 0 || !byteRate) return [b];
+  const max = Math.floor(Math.min(byteRate * 110, 7_800_000) / align) * align;
+  const parts: Uint8Array[] = [];
+  for (let o = 0; o < size; o += max) {
+    const data = b.subarray(start + o, start + Math.min(o + max, size));
+    if (data.length < byteRate / 2) continue; // moins d'une demi-seconde : rien à transcrire
+    const out = new Uint8Array(44 + data.length - 16 + fmt.length);
+    const w = new DataView(out.buffer);
+    const put = (at: number, s: string) => { for (let i = 0; i < 4; i++) out[at + i] = s.charCodeAt(i); };
+    put(0, 'RIFF'); w.setUint32(4, out.length - 8, true); put(8, 'WAVE');
+    put(12, 'fmt '); w.setUint32(16, fmt.length, true); out.set(fmt, 20);
+    const d = 20 + fmt.length;
+    put(d, 'data'); w.setUint32(d + 4, data.length, true); out.set(data, d + 8);
+    parts.push(out);
+  }
+  return parts.length ? parts : [b];
+}
+
+async function asrDeepSeek(ctx: Ctx, bytes: Uint8Array, kind: 'wav' | 'ogg') {
+  const parts = kind === 'wav' ? wavParts(bytes) : [bytes];
+  const texts: string[] = [];
+  for (const part of parts) {
+    if (part.length > 8 * 1024 * 1024) throw new Fail(413, 'audio_too_long');
+    const form = new FormData();
+    form.append('file', new Blob([part], { type: kind === 'wav' ? 'audio/wav' : 'audio/ogg' }), kind === 'wav' ? 'audio.wav' : 'audio.ogg');
+    ctx.units++;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 60_000);
+    try {
+      const r = await fetch('https://api.deepseek.com/v1/tools/asr', {
+        method: 'POST', headers: { Authorization: `Bearer ${deepseekKey()}` }, body: form, signal: ctl.signal,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`deepseek_asr: ${d?.error?.message ?? `http_${r.status}`}`);
+      texts.push(String(d.text ?? '').trim());
+    } finally { clearTimeout(timer); }
+  }
+  return texts.filter(Boolean).join(' ');
+}
+
+async function asrWhisper(ctx: Ctx, file: Blob, lang: string | null) {
   const form = new FormData();
-  form.append('file', file, 'audio.m4a');
+  form.append('file', file, file.type.includes('wav') ? 'audio.wav' : 'audio.m4a');
   form.append('model', env('TRANSCRIBE_MODEL') || 'whisper-1');
   if (lang && LANGS[lang]) form.append('language', lang);
   ctx.units++;
   const r = await fetch(env('TRANSCRIBE_API_URL') || 'https://api.openai.com/v1/audio/transcriptions', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form,
+    method: 'POST', headers: { Authorization: `Bearer ${whisperKey()}` }, body: form,
   });
   const d = await r.json();
   if (!r.ok) throw new Error(d?.error?.message ?? 'transcription_failed');
-  const text = mask(String(d.text ?? '').trim());
-  if (msg) await admin().from('messages').update({ translations: { ...(msg.translations ?? {}), transcript: text } }).eq('id', msg.id);
-  return { text };
+  return String(d.text ?? '');
 }
 
 // ---------------------------------------------------------------- Photos
@@ -407,16 +476,28 @@ async function assistant(ctx: Ctx, convId: string) {
 
 // ---------------------------------------------------------------- Prestataires
 // Le contenu est écrit une seule fois (texte et photos au format Anthropic) puis adapté à chaque prestataire.
-type Provider = 'openai' | 'anthropic' | 'gemini';
+type Provider = 'deepseek' | 'openai' | 'anthropic' | 'gemini';
 const geminiKey = () => env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY');
+// Clé DeepSeek : DEEPSEEK_API_KEY, ou le premier secret dont le nom contient « DEEPSEEK » (seul le nom est journalisé)
+let dsName: string | null = null;
+function deepseekKey() {
+  if (dsName === null) {
+    let names: string[] = [];
+    try { names = Object.keys(Deno.env.toObject()); } catch { /* lecture de la liste refusée */ }
+    const found = names.filter((n) => /DEEP.?SEEK/i.test(n) && !/MODEL|URL/i.test(n));
+    dsName = env('DEEPSEEK_API_KEY') ? 'DEEPSEEK_API_KEY' : (found.find((n) => /KEY/i.test(n)) ?? found[0] ?? '');
+    console.log(`[ai:keys] deepseek ← ${dsName || 'aucun secret'}`);
+  }
+  return dsName ? env(dsName).trim() : '';
+}
 const KEY: Record<Provider, () => string> = {
-  openai: () => env('OPENAI_API_KEY'), anthropic: () => env('ANTHROPIC_API_KEY'), gemini: geminiKey,
+  deepseek: deepseekKey, openai: () => env('OPENAI_API_KEY'), anthropic: () => env('ANTHROPIC_API_KEY'), gemini: geminiKey,
 };
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 
 function providers(): Provider[] {
-  const wanted = (env('AI_PROVIDER_ORDER') || 'gemini,openai,anthropic').split(',').map((x) => x.trim().toLowerCase());
-  const order = [...wanted, 'gemini', 'openai', 'anthropic'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
+  const wanted = (env('AI_PROVIDER_ORDER') || 'deepseek').split(',').map((x) => x.trim().toLowerCase());
+  const order = [...wanted, 'deepseek', 'gemini', 'openai', 'anthropic'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
   return order.filter((p) => !!KEY[p]());
 }
 
@@ -438,6 +519,11 @@ const modelGone = (m: string) => /invalid argument|no longer available|not found
 const version = (n: string) => Number((n.match(/(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
 
 async function listModels(p: Provider): Promise<string[]> {
+  if (p === 'deepseek') {
+    const r = await fetch('https://api.deepseek.com/models', { headers: { Authorization: `Bearer ${deepseekKey()}` } });
+    const d = await r.json().catch(() => ({}));
+    return (d.data ?? []).map((m: { id: string }) => String(m.id));
+  }
   if (p === 'openai') {
     const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}` } });
     const d = await r.json().catch(() => ({}));
@@ -455,7 +541,7 @@ async function listModels(p: Provider): Promise<string[]> {
 // Le plus récent des modèles rapides : « mini » chez OpenAI, « flash-lite » (puis « flash ») chez Google
 async function pickModel(p: Provider) {
   const names = await listModels(p);
-  const fast = names.filter((n) => (p === 'openai' ? /-mini$/.test(n) : /lite/.test(n)));
+  const fast = names.filter((n) => (p === 'deepseek' ? /flash/.test(n) : p === 'openai' ? /-mini$/.test(n) : /lite/.test(n)));
   const pool = (fast.length ? fast : names).sort((a, b) => version(b) - version(a));
   if (!pool.length) throw new Error(`${p}_no_model`);
   picked[p] = pool[0];
@@ -472,6 +558,23 @@ async function withModel(p: Provider, fixed: string, fallback: string, call: (mo
     if (!modelGone(msg)) throw e;
     return await call(await pickModel(p));
   }
+}
+
+// DeepSeek (format OpenAI) : réflexion désactivée pour répondre vite ; les photos passent en image_url
+async function callDeepSeek(content: Part[], system: string, maxTokens: number) {
+  const images = content.some((c) => c.type === 'image' && c.source);
+  const user = images
+    ? content.map((c) => c.type === 'image' && c.source
+      ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
+      : { type: 'text', text: c.text ?? '' })
+    : content.map((c) => c.text ?? '').join('\n\n');
+  return await withModel('deepseek', env('DEEPSEEK_MODEL'), 'deepseek-flash', async (model) => {
+    const d = await post('https://api.deepseek.com/chat/completions', { Authorization: `Bearer ${deepseekKey()}` }, {
+      model, max_tokens: maxTokens, thinking: { type: 'disabled' }, stream: false,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    }, images ? 25_000 : 20_000);
+    return String(d.choices?.[0]?.message?.content ?? '').trim();
+  });
 }
 
 async function callOpenAI(content: Part[], system: string, maxTokens: number) {
@@ -528,13 +631,13 @@ async function callGemini(content: Part[], system: string, maxTokens: number) {
 }
 
 const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string>> = {
-  openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini,
+  deepseek: callDeepSeek, openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini,
 };
 
 // Prestataire hors service (crédit épuisé, clé refusée, surcharge) : mis de côté 10 minutes
 const down: Partial<Record<Provider, number>> = {};
 const isDown = (p: Provider) => (down[p] ?? 0) > Date.now();
-const lasting = (m: string) => /credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
+const lasting = (m: string) => /insufficient|credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
 // Limite par minute (offre gratuite de Gemini) : mis de côté seulement le temps indiqué, pas 10 minutes
 const retryIn = (m: string) => {
   if (!/per minute|rate.?limit|retry in|http_429/i.test(m)) return 0;
@@ -583,3 +686,6 @@ function parseJson(s: string): any {
   if (!m) return null;
   try { return JSON.parse(m[0]); } catch { return null; }
 }
+
+// Au démarrage : nom du secret DeepSeek retenu, dans les journaux (jamais sa valeur)
+deepseekKey();

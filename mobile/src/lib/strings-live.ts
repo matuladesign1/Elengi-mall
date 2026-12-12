@@ -1,0 +1,20 @@
+// Textes des appels et de l'alerte de nouvelle version (APK 19)
+export const S4: Record<string, [string, string, string, string]> = {
+  call_ringing: ['Sonnerie…', 'Ringing…', 'Ezali kobeta…', 'Inalia…'],
+  call_calling: ['Appel en cours…', 'Calling…', 'Ezali kobenga…', 'Inapiga…'],
+  call_voice_from: ['Appel vocal de %1', 'Voice call from %1', 'Libenga ya mongongo ewuti na %1', 'Simu ya sauti kutoka kwa %1'],
+  call_video_from: ['Appel vidéo de %1', 'Video call from %1', 'Libenga ya video ewuti na %1', 'Simu ya video kutoka kwa %1'],
+  call_no_answer: ['Pas de réponse', 'No answer', 'Ayanoli te', 'Hakuna jibu'],
+  call_declined_by: ['Appel refusé', 'Call declined', 'Libenga eboyami', 'Simu imekataliwa'],
+  call_finished: ['Appel terminé', 'Call ended', 'Libenga esili', 'Simu imeisha'],
+  call_missed: ['Appel manqué', 'Missed call', 'Libenga ekweyi', 'Simu ambayo haikupokelewa'],
+  call_callback: ['Rappeler', 'Call back', 'Benga lisusu', 'Piga tena'],
+  call_unavailable: ['Les appels ne sont pas encore activés sur Elengi Mall.', 'Calls are not switched on yet on Elengi Mall.', 'Mabenga ebandi naino te na Elengi Mall.', 'Simu bado hazijawashwa kwenye Elengi Mall.'],
+  call_mic_needed: ['Autorisez le micro pour appeler.', 'Allow the microphone to make calls.', 'Pesa nzela na mikro mpo na kobenga.', 'Ruhusu kipaza sauti ili kupiga simu.'],
+  voice_old_format: ['Ce message vocal date d’une ancienne version et ne peut pas être transcrit.', 'This voice message comes from an older version and cannot be transcribed.', 'Mongongo oyo ewuti na version ya kala, ekoki kokomama te.', 'Ujumbe huu wa sauti ni wa toleo la zamani na hauwezi kunakiliwa.'],
+  update_banner: ['Nouvelle version %1 disponible', 'New version %1 available', 'Version ya sika %1 ezali', 'Toleo jipya %1 linapatikana'],
+  update_banner_sub: ['Touchez pour télécharger et installer la mise à jour.', 'Tap to download and install the update.', 'Finá mpo na kokitisa mpe kotia version ya sika.', 'Gusa ili kupakua na kusakinisha sasisho.'],
+  update_notif_title: ['Mise à jour d’Elengi Mall', 'Elengi Mall update', 'Version ya sika ya Elengi Mall', 'Sasisho la Elengi Mall'],
+  update_notif_body: ['La version %1 est prête. Touchez pour l’installer.', 'Version %1 is ready. Tap to install it.', 'Version %1 ezali prêt. Finá mpo na kotia yango.', 'Toleo %1 liko tayari. Gusa ili kulisakinisha.'],
+  update_now: ['Mettre à jour', 'Update', 'Bongola', 'Sasisha'],
+};

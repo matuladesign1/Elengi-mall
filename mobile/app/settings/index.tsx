@@ -9,6 +9,7 @@ import { Alert, Platform, Pressable, ScrollView, Switch, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase, WEB_URL } from '@/lib/supabase';
 import { pick, useApp } from '@/lib/app';
+import { APK_URL, RELEASES } from '@/lib/update';
 import { LANGS } from '@/lib/i18n';
 import { Group, PrimaryButton, Row, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
@@ -16,8 +17,6 @@ import { C, fs } from '@/theme';
 import { Text } from '@/text';
 import { unregisterPushDevice } from '@/lib/push';
 
-const APK_URL = 'https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk';
-const RELEASES = 'https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest';
 
 function Picker({ visible, title, items, value, onPick, onClose }: { visible: boolean; title: string; items: { code: string; label: string; left?: string }[]; value: string; onPick: (v: string) => void; onClose: () => void }) {
   return (

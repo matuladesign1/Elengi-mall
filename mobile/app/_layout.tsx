@@ -8,6 +8,7 @@ import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { installErrorHandler, reportError, setCurrentScreen } from '@/lib/errors';
 import { PushNotifications, setPushPath } from '@/lib/push';
+import { UpdateWatcher } from '@/lib/update';
 import { ToastHost, toast } from '@/components';
 import { C, fs, lh } from '@/theme';
 import { Text } from '@/text';
@@ -123,6 +124,7 @@ export default function RootLayout() {
       <IncomingCalls />
       <PushNotifications />
       <RootStack />
+      <UpdateWatcher />
       <ToastHost />
     </AppProvider>
   );

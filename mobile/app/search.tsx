@@ -1,12 +1,12 @@
 // Recherche : texte, voix (transcription) ou photo ; recherches récentes et tendances ; résultats produits ou
 // fournisseurs avec tri et filtres (promos, personnalisation, certifiés, fabricants, stock local ou mondial, minimum).
 import { router, useLocalSearchParams } from 'expo-router';
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
+import { useVoiceRecorder } from '@/lib/voice';
 import { fileBase64 } from '@/lib/media';
 import { useApp } from '@/lib/app';
 import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
@@ -37,7 +37,7 @@ export default function Search() {
   const [listening, setListening] = useState(false);
   const [working, setWorking] = useState(false);
   const [rfq, setRfq] = useState(false);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const mic = useVoiceRecorder();
   const cols = gridCols(width);
   const cardW = gridW(width, GAP * 2, GAP);
 
@@ -84,20 +84,14 @@ export default function Search() {
   async function voice() {
     if (!requireAuth()) return;
     if (!listening) {
-      const perm = await AudioModule.requestRecordingPermissionsAsync();
-      if (!perm.granted) return;
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      setListening(true);
+      if (await mic.start().catch(() => false)) setListening(true);
       return;
     }
-    await recorder.stop();
+    const clip = await mic.stop();
     setListening(false);
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
-    if (!recorder.uri) return;
+    if (!clip || clip.seconds < 0.6) return;
     setWorking(true);
-    const { data, error } = await callFunction<{ text: string }>('ai', { action: 'transcribe', audio_base64: await fileBase64(recorder.uri), mime: 'audio/m4a', lang });
+    const { data, error } = await callFunction<{ text: string }>('ai', { action: 'transcribe', audio_base64: await fileBase64(clip.uri), mime: 'audio/wav', lang });
     setWorking(false);
     if (error || !data?.text) return Alert.alert('Elengi Mall', error === 'not_configured' ? t('voice_unavailable') : t('error'));
     run(data.text, 'voice');

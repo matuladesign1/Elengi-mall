@@ -4,12 +4,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase } from '@/lib/supabase';
+import { useVoiceRecorder } from '@/lib/voice';
 import { publicUrl, uid, uploadFile } from '@/lib/media';
 import { useApp } from '@/lib/app';
 import { useDebounced } from '@/lib/hooks';
@@ -27,6 +27,7 @@ export default function Chat() {
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<any>(null);
   const [conv, setConv] = useState<any>(null);
+  const [calls, setCalls] = useState<Record<string, any>>({});
   const [msgs, setMsgs] = useState<any[] | null>(null);
   const [products, setProducts] = useState<Record<string, any>>({});
   const [text, setText] = useState('');
@@ -41,9 +42,8 @@ export default function Chat() {
   const [menu, setMenu] = useState<any>(null);
   const [more, setMore] = useState(false);
   const [langSheet, setLangSheet] = useState(false);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const rec = useAudioRecorderState(recorder);
-  const [recording, setRecording] = useState(false);
+  const voice = useVoiceRecorder();
+  const recording = voice.recording;
   const translating = useRef(new Set<string>());
   const assistTimer = useRef<any>(null);
   const draft = useDebounced(text, 700);
@@ -75,6 +75,21 @@ export default function Chat() {
       .subscribe();
     return () => { alive = false; supabase.removeChannel(ch); clearTimeout(assistTimer.current); };
   }, [id, userId]);
+
+  // État des appels affichés dans la conversation (manqué, refusé, durée)
+  useEffect(() => {
+    const ids = (msgs ?? []).filter((m) => m.kind === 'call' && m.call_id && (!calls[m.call_id] || ['ringing', 'active'].includes(calls[m.call_id].status))).map((m) => m.call_id);
+    if (!ids.length) return;
+    supabase.from('calls').select('id, kind, status, caller_id, duration_seconds').in('id', ids)
+      .then(({ data }) => { if (data?.length) setCalls((c) => ({ ...c, ...Object.fromEntries(data.map((x: any) => [x.id, x])) })); });
+  }, [msgs]);
+  useEffect(() => {
+    const ch = supabase.channel(`chat-calls-${id}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls', filter: `conversation_id=eq.${id}` },
+        (p: any) => setCalls((c) => ({ ...c, [p.new.id]: p.new })))
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [id]);
 
   // Traduction automatique des messages reçus dans une autre langue (mise en cache par la base)
   useEffect(() => {
@@ -165,33 +180,32 @@ export default function Chat() {
   }
   async function toggleRecord() {
     if (!recording) {
-      const perm = await AudioModule.requestRecordingPermissionsAsync();
-      if (!perm.granted) return;
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await recorder.prepareToRecordAsync(); recorder.record(); setRecording(true); tap();
+      if (await voice.start().catch(() => false)) tap();
       return;
     }
-    const seconds = (rec.durationMillis ?? 0) / 1000;
-    await recorder.stop(); setRecording(false);
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
-    if (!recorder.uri || seconds < 1) return;
+    const clip = await voice.stop();
+    if (!clip || clip.seconds < 1) return;
     setSending(true);
     try {
-      const path = await uploadFile('chat-media', `${id}/${uid()}.m4a`, recorder.uri, 'audio/m4a');
-      if (await insert({ kind: 'voice', media_path: path, media_mime: 'audio/m4a', media_duration: Math.round(seconds * 10) / 10 })) askAssistant();
+      const path = await uploadFile('chat-media', `${id}/${uid()}.wav`, clip.uri, 'audio/wav');
+      if (await insert({ kind: 'voice', media_path: path, media_mime: 'audio/wav', media_duration: Math.round(clip.seconds * 10) / 10 })) askAssistant();
     } catch (e: any) { Alert.alert('Elengi Mall', e.message); }
     setSending(false);
   }
   async function transcribe(m: any) {
     const { error } = await callFunction('ai', { action: 'transcribe', message_id: m.id });
-    if (error) toast(error === 'not_configured' ? t('voice_unavailable') : t('error'), 'error');
+    if (error) toast(error === 'not_configured' ? t('voice_unavailable') : error === 'audio_format_unsupported' ? t('voice_old_format') : t('error'), 'error');
   }
   async function translateOne(m: any) {
     const { error } = await callFunction('ai', { action: 'translate', message_id: m.id, target: lang });
     if (error) toast(error === 'not_configured' ? t('translation_unavailable') : t('error'), 'error');
   }
   const quote = () => { setPlus(false); router.push(product ? `/rfq/${product.id}` : `/rfq/boutique?store=${store.id}`); };
-  const call = (kind: 'voice' | 'video') => { setPlus(false); setMore(false); router.push(`/call/${id}?kind=${kind}`); };
+  const call = (kind: 'voice' | 'video') => {
+    setPlus(false); setMore(false);
+    const who = info ? (info.role === 'buyer' ? (info.store?.contact_name || info.store?.name || '') : (info.buyer?.name || '')) : '';
+    router.push(`/call/${id}?kind=${kind}&name=${encodeURIComponent(who)}`);
+  };
   async function archive() {
     const col = buyer ? 'buyer_archived' : 'store_archived';
     await supabase.from('conversations').update({ [col]: true }).eq('id', id);
@@ -222,6 +236,29 @@ export default function Chat() {
   const callsOn = store.calls_enabled !== false;
   const chips = buyer ? ['qc_price', 'qc_lead', 'qc_sample', 'qc_custom', 'qc_shipping'] : ['qc_thanks', 'qc_quote_soon', 'qc_details'];
 
+  function CallLine({ c, kindName, mine, fg }: { c?: any; kindName?: string; mine: boolean; fg: string }) {
+    const video = (c?.kind ?? kindName) === 'video';
+    const missed = c && ['missed', 'declined'].includes(c.status);
+    const secs = c?.duration_seconds ?? 0;
+    const label = !c ? t(video ? 'call_video' : 'call_voice')
+      : c.status === 'missed' ? t(mine ? 'call_no_answer' : 'call_missed')
+      : c.status === 'declined' ? t('call_declined_by')
+      : c.status === 'ended' && secs > 0 ? `${t(video ? 'call_video' : 'call_voice')} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+      : t(video ? 'call_video' : 'call_voice');
+    return (
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Ionicons name={video ? 'videocam' : missed ? 'call-outline' : 'call'} size={18} color={missed && !mine ? C.danger : fg} />
+          <Text style={{ color: missed && !mine ? C.danger : fg, fontWeight: '700' }}>{label}</Text>
+        </View>
+        {callsOn && c && !['ringing', 'active'].includes(c.status) && (
+          <Pressable onPress={() => call(video ? 'video' : 'voice')} hitSlop={6}>
+            <Text style={{ color: mine ? C.white : C.deep, fontWeight: '700' }}>{t('call_callback')} ›</Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
   function Bubble({ m }: { m: any }) {
     const mine = m.sender_id === userId;
     if (m.kind === 'system') {
@@ -249,7 +286,7 @@ export default function Chat() {
           {m.kind === 'voice' && <><Voice path={m.media_path} mine={mine} duration={m.media_duration} />{m.translations?.transcript ? <Text style={{ color: fg, fontSize: fs(14.5) }}>{m.translations.transcript}</Text> : null}</>}
           {m.kind === 'image' && <Photo path={m.media_path} lazy={dataSaver} label={t('tap_to_load')} />}
           {m.kind === 'product' && <ProductBubble p={products[m.product_id]} mine={mine} />}
-          {m.kind === 'call' && <Text style={{ color: fg }}>📞 {t(m.body === 'video' ? 'call_video' : 'call_voice')}</Text>}
+          {m.kind === 'call' && <CallLine c={calls[m.call_id]} kindName={m.body} mine={mine} fg={fg} />}
           {m.kind === 'rfq' && (
             <View style={{ gap: 4 }}>
               <Text style={{ color: fg, fontWeight: '800' }}>📝 {t('rfq')}</Text>
@@ -356,7 +393,7 @@ export default function Chat() {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8, backgroundColor: C.white }}>
         <Pressable onPress={() => setPlus(true)} accessibilityLabel={t('more')} style={{ padding: 6 }}><Ionicons name="add-circle-outline" size={28} color={C.ink} /></Pressable>
         {recording ? (
-          <Text style={{ flex: 1, color: C.brand, fontWeight: '700', paddingVertical: 12 }}>● {Math.round((rec.durationMillis ?? 0) / 1000)} s — {t('recording')}</Text>
+          <Text style={{ flex: 1, color: C.brand, fontWeight: '700', paddingVertical: 12 }}>● {Math.round(voice.seconds)} s — {t('recording')}</Text>
         ) : (
           <TextInput value={text} onChangeText={setText} placeholder={t('type_message')} placeholderTextColor={C.muted} multiline maxLength={4000}
             style={{ flex: 1, maxHeight: 120, minHeight: 42, borderRadius: 21, backgroundColor: C.paper, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: fs(16), color: C.ink }} />
