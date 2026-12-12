@@ -7,12 +7,13 @@
 //   sourcing        Mode IA : besoin de l'acheteur → recherches dans le vrai catalogue → réponse qui ne cite que ces produits
 //   assistant       réponse automatique d'une boutique (si elle l'a activée), fondée uniquement sur ses données publiques
 //   status          prestataires configurés, pour l'affichage dans l'application
-// Prestataire principal : DeepSeek (secret DEEPSEEK_API_KEY, ou tout secret dont le nom contient « DEEPSEEK » ; + DEEPSEEK_MODEL).
-// Les autres restent pris en charge s'ils sont ajoutés un jour, après DeepSeek, le suivant prenant le relais si l'un ne répond pas :
-//   GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL), OPENAI_API_KEY (+ OPENAI_MODEL), ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL).
-//   AI_PROVIDER_ORDER (facultatif, ex. « deepseek,gemini ») change l'ordre.
+// Prestataires (secrets Supabase), essayés dans cet ordre, le suivant prenant le relais si l'un ne répond pas :
+//   GROQ_API_KEY (+ GROQ_MODEL ; texte seulement, le plus rapide), GEMINI_API_KEY ou GOOGLE_GEMINI_API_KEY (+ GEMINI_MODEL),
+//   OPENROUTER_API_KEY (+ OPENROUTER_MODEL), DEEPSEEK_API_KEY (+ DEEPSEEK_MODEL), OPENAI_API_KEY (+ OPENAI_MODEL),
+//   ANTHROPIC_API_KEY (+ ANTHROPIC_MODEL). Les photos ne vont qu'aux prestataires qui lisent les images.
+//   AI_PROVIDER_ORDER (facultatif, ex. « gemini,groq ») change l'ordre.
 // Traduction : GOOGLE_TRANSLATE_API_KEY (facultatif), sinon le premier prestataire ci-dessus.
-// Messages vocaux : DeepSeek (audio WAV ou Ogg Opus, ce que l'application enregistre désormais) ;
+// Messages vocaux : Groq (Whisper, tous formats) ; sinon DeepSeek (WAV ou Ogg Opus) ;
 //   sinon TRANSCRIBE_API_KEY (+ TRANSCRIBE_API_URL, TRANSCRIBE_MODEL ; API compatible Whisper) ou OPENAI_API_KEY.
 // Sans prestataire, l'action répond 503 « *_not_configured » : l'application l'indique, rien n'est simulé.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -82,7 +83,7 @@ function status() {
   const on = providers().length > 0;
   return {
     translate: on || !!env('GOOGLE_TRANSLATE_API_KEY'),
-    transcribe: !!(deepseekKey() || whisperKey()),
+    transcribe: !!(groqKey() || deepseekKey() || whisperKey()),
     vision: on, sourcing: on, assistant: on,
     providers: providers(),
   };
@@ -173,7 +174,7 @@ async function translateFresh(ctx: Ctx, text: string, source: string | null, tar
 // ---------------------------------------------------------------- Transcription
 const whisperKey = () => env('TRANSCRIBE_API_KEY') || env('OPENAI_API_KEY');
 async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
-  if (!deepseekKey() && !whisperKey()) throw new Error('transcription_not_configured');
+  if (!groqKey() && !deepseekKey() && !whisperKey()) throw new Error('transcription_not_configured');
   let file: Blob;
   let msg: { id: string; translations: Record<string, string> | null } | null = null;
   let lang = typeof b.lang === 'string' ? b.lang : null;
@@ -190,10 +191,17 @@ async function transcribe(ctx: Ctx, b: Record<string, unknown>) {
   } else throw new Fail(400, 'invalid_audio');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = audioKind(bytes);
-  let text: string;
-  if (deepseekKey() && kind !== 'other') text = await asrDeepSeek(ctx, bytes, kind);
-  else if (whisperKey()) text = await asrWhisper(ctx, file, lang);
-  else throw new Fail(415, 'audio_format_unsupported'); // ancien message vocal (m4a) : DeepSeek ne lit que WAV et Ogg Opus
+  let text = '';
+  const tries: (() => Promise<string>)[] = [];
+  if (groqKey() && bytes.length <= 24 * 1024 * 1024) tries.push(() => asrWhisper(ctx, file, lang, kind, 'groq'));
+  if (deepseekKey() && kind !== 'other') tries.push(() => asrDeepSeek(ctx, bytes, kind));
+  if (whisperKey()) tries.push(() => asrWhisper(ctx, file, lang, kind, 'openai'));
+  if (!tries.length) throw new Fail(415, 'audio_format_unsupported'); // m4a sans Groq ni Whisper : DeepSeek ne lit que WAV et Ogg Opus
+  let lastErr: unknown = null;
+  for (const t of tries) {
+    try { text = await t(); lastErr = null; break; } catch (e) { lastErr = e; console.error('[ai:transcribe]', e instanceof Error ? e.message : String(e)); }
+  }
+  if (lastErr) throw lastErr;
   text = mask(text.trim());
   if (msg) await admin().from('messages').update({ translations: { ...(msg.translations ?? {}), transcript: text } }).eq('id', msg.id);
   return { text };
@@ -256,18 +264,23 @@ async function asrDeepSeek(ctx: Ctx, bytes: Uint8Array, kind: 'wav' | 'ogg') {
   return texts.filter(Boolean).join(' ');
 }
 
-async function asrWhisper(ctx: Ctx, file: Blob, lang: string | null) {
+// API de transcription au format Whisper : Groq (whisper-large-v3-turbo) ou OpenAI / TRANSCRIBE_API_URL
+async function asrWhisper(ctx: Ctx, file: Blob, lang: string | null, kind: string, via: 'groq' | 'openai') {
   const form = new FormData();
-  form.append('file', file, file.type.includes('wav') ? 'audio.wav' : 'audio.m4a');
-  form.append('model', env('TRANSCRIBE_MODEL') || 'whisper-1');
-  if (lang && LANGS[lang]) form.append('language', lang);
+  form.append('file', file, kind === 'wav' ? 'audio.wav' : kind === 'ogg' ? 'audio.ogg' : 'audio.m4a');
+  form.append('model', via === 'groq' ? (env('GROQ_TRANSCRIBE_MODEL') || 'whisper-large-v3-turbo') : (env('TRANSCRIBE_MODEL') || 'whisper-1'));
+  if (lang && LANGS[lang] && lang !== 'zh') form.append('language', lang);
   ctx.units++;
-  const r = await fetch(env('TRANSCRIBE_API_URL') || 'https://api.openai.com/v1/audio/transcriptions', {
-    method: 'POST', headers: { Authorization: `Bearer ${whisperKey()}` }, body: form,
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d?.error?.message ?? 'transcription_failed');
-  return String(d.text ?? '');
+  const url = via === 'groq' ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+    : (env('TRANSCRIBE_API_URL') || 'https://api.openai.com/v1/audio/transcriptions');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60_000);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${via === 'groq' ? groqKey() : whisperKey()}` }, body: form, signal: ctl.signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${via}_asr: ${d?.error?.message ?? `http_${r.status}`}`);
+    return String(d.text ?? '');
+  } finally { clearTimeout(timer); }
 }
 
 // ---------------------------------------------------------------- Photos
@@ -476,8 +489,12 @@ async function assistant(ctx: Ctx, convId: string) {
 
 // ---------------------------------------------------------------- Prestataires
 // Le contenu est écrit une seule fois (texte et photos au format Anthropic) puis adapté à chaque prestataire.
-type Provider = 'deepseek' | 'openai' | 'anthropic' | 'gemini';
-const geminiKey = () => env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY');
+type Provider = 'groq' | 'gemini' | 'openrouter' | 'deepseek' | 'openai' | 'anthropic';
+const geminiKey = () => (env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY')).trim();
+const groqKey = () => env('GROQ_API_KEY').trim();
+const openrouterKey = () => env('OPENROUTER_API_KEY').trim();
+// Prestataires qui lisent les photos (Groq seulement si un modèle d'images est choisi dans GROQ_VISION_MODEL)
+const sees = (p: Provider) => p !== 'groq' || !!env('GROQ_VISION_MODEL');
 // Clé DeepSeek : DEEPSEEK_API_KEY, ou le premier secret dont le nom contient « DEEPSEEK » (seul le nom est journalisé)
 let dsName: string | null = null;
 function deepseekKey() {
@@ -491,13 +508,14 @@ function deepseekKey() {
   return dsName ? env(dsName).trim() : '';
 }
 const KEY: Record<Provider, () => string> = {
-  deepseek: deepseekKey, openai: () => env('OPENAI_API_KEY'), anthropic: () => env('ANTHROPIC_API_KEY'), gemini: geminiKey,
+  groq: groqKey, gemini: geminiKey, openrouter: openrouterKey, deepseek: deepseekKey,
+  openai: () => env('OPENAI_API_KEY'), anthropic: () => env('ANTHROPIC_API_KEY'),
 };
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 
 function providers(): Provider[] {
-  const wanted = (env('AI_PROVIDER_ORDER') || 'deepseek').split(',').map((x) => x.trim().toLowerCase());
-  const order = [...wanted, 'deepseek', 'gemini', 'openai', 'anthropic'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
+  const wanted = (env('AI_PROVIDER_ORDER') || '').split(',').map((x) => x.trim().toLowerCase());
+  const order = [...wanted, 'groq', 'gemini', 'openrouter', 'deepseek', 'openai', 'anthropic'].filter((x, i, a) => x in KEY && a.indexOf(x) === i) as Provider[];
   return order.filter((p) => !!KEY[p]());
 }
 
@@ -519,6 +537,12 @@ const modelGone = (m: string) => /invalid argument|no longer available|not found
 const version = (n: string) => Number((n.match(/(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
 
 async function listModels(p: Provider): Promise<string[]> {
+  if (p === 'groq') {
+    const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${groqKey()}` } });
+    const d = await r.json().catch(() => ({}));
+    return (d.data ?? []).map((m: { id: string }) => String(m.id)).filter((n: string) => /gpt-oss|llama|qwen/.test(n) && !/guard|safeguard/.test(n));
+  }
+  if (p === 'openrouter') return ['google/gemini-2.5-flash-lite', 'google/gemini-2.5-flash', 'openrouter/auto'];
   if (p === 'deepseek') {
     const r = await fetch('https://api.deepseek.com/models', { headers: { Authorization: `Bearer ${deepseekKey()}` } });
     const d = await r.json().catch(() => ({}));
@@ -541,7 +565,8 @@ async function listModels(p: Provider): Promise<string[]> {
 // Le plus récent des modèles rapides : « mini » chez OpenAI, « flash-lite » (puis « flash ») chez Google
 async function pickModel(p: Provider) {
   const names = await listModels(p);
-  const fast = names.filter((n) => (p === 'deepseek' ? /flash/.test(n) : p === 'openai' ? /-mini$/.test(n) : /lite/.test(n)));
+  const fast = names.filter((n) => (p === 'groq' ? /gpt-oss-20b|instant/.test(n) : p === 'openrouter' ? /lite/.test(n)
+    : p === 'deepseek' ? /flash/.test(n) : p === 'openai' ? /-mini$/.test(n) : /lite/.test(n)));
   const pool = (fast.length ? fast : names).sort((a, b) => version(b) - version(a));
   if (!pool.length) throw new Error(`${p}_no_model`);
   picked[p] = pool[0];
@@ -558,6 +583,38 @@ async function withModel(p: Provider, fixed: string, fallback: string, call: (mo
     if (!modelGone(msg)) throw e;
     return await call(await pickModel(p));
   }
+}
+
+// Format OpenAI commun : texte seul en une chaîne, photos en image_url
+const userContent = (content: Part[]) => content.some((c) => c.type === 'image' && c.source)
+  ? content.map((c) => c.type === 'image' && c.source
+    ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
+    : { type: 'text', text: c.text ?? '' })
+  : content.map((c) => c.text ?? '').join('\n\n');
+
+// Groq : très rapide, texte seulement ; gpt-oss réfléchit peu (reasoning_effort low) et ne renvoie que la réponse
+async function callGroq(content: Part[], system: string, maxTokens: number) {
+  const images = content.some((c) => c.type === 'image');
+  const fixed = images ? env('GROQ_VISION_MODEL') : env('GROQ_MODEL');
+  return await withModel('groq', fixed, 'openai/gpt-oss-20b', async (model) => {
+    const oss = /gpt-oss/.test(model);
+    const d = await post('https://api.groq.com/openai/v1/chat/completions', { Authorization: `Bearer ${groqKey()}` }, {
+      model, max_completion_tokens: oss ? Math.max(maxTokens * 2, 1200) : maxTokens,
+      ...(oss ? { reasoning_effort: 'low', include_reasoning: false } : {}),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: userContent(content) }],
+    }, 15_000);
+    return String(d.choices?.[0]?.message?.content ?? '').trim();
+  });
+}
+
+// OpenRouter : un modèle Gemini rapide par défaut, qui lit aussi les photos
+async function callOpenRouter(content: Part[], system: string, maxTokens: number) {
+  return await withModel('openrouter', env('OPENROUTER_MODEL'), 'google/gemini-2.5-flash-lite', async (model) => {
+    const d = await post('https://openrouter.ai/api/v1/chat/completions', {
+      Authorization: `Bearer ${openrouterKey()}`, 'HTTP-Referer': 'https://elengi-mall-admin.vercel.app', 'X-Title': 'Elengi Mall',
+    }, { model, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: userContent(content) }] });
+    return String(d.choices?.[0]?.message?.content ?? '').trim();
+  });
 }
 
 // DeepSeek (format OpenAI) : réflexion désactivée pour répondre vite ; les photos passent en image_url
@@ -631,13 +688,13 @@ async function callGemini(content: Part[], system: string, maxTokens: number) {
 }
 
 const CALL: Record<Provider, (c: Part[], s: string, m: number) => Promise<string>> = {
-  deepseek: callDeepSeek, openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini,
+  groq: callGroq, gemini: callGemini, openrouter: callOpenRouter, deepseek: callDeepSeek, openai: callOpenAI, anthropic: callAnthropic,
 };
 
 // Prestataire hors service (crédit épuisé, clé refusée, surcharge) : mis de côté 10 minutes
 const down: Partial<Record<Provider, number>> = {};
 const isDown = (p: Provider) => (down[p] ?? 0) > Date.now();
-const lasting = (m: string) => /insufficient|credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
+const lasting = (m: string) => /insufficient|requires more|credit|balance|quota|billing|invalid.*key|api key|unauthorized|permission|http_401|http_403|high demand|overloaded|http_429|http_503/i.test(m);
 // Limite par minute (offre gratuite de Gemini) : mis de côté seulement le temps indiqué, pas 10 minutes
 const retryIn = (m: string) => {
   if (!/per minute|rate.?limit|retry in|http_429/i.test(m)) return 0;
@@ -648,7 +705,8 @@ const retryIn = (m: string) => {
 // Premier prestataire disponible ; s'il ne répond pas en 5 secondes, le suivant est lancé en parallèle
 // et la première bonne réponse est retenue. En cas d'erreur, le suivant prend le relais aussitôt.
 async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 1024) {
-  const all = providers();
+  const images = (content as Part[]).some((c) => c.type === 'image');
+  const all = providers().filter((p) => !images || sees(p));
   if (!all.length) throw new Error('ai_not_configured');
   const list = all.filter((p) => !isDown(p));
   const queue = list.length ? list : all;
@@ -664,7 +722,11 @@ async function claude(ctx: Ctx, content: unknown[], system: string, maxTokens = 
       CALL[p](content as Part[], system, maxTokens).then((out) => {
         running--;
         if (done) return;
-        if (out) { done = true; clearTimeout(timer); delete down[p]; resolve(out); return; }
+        if (out) {
+          done = true; clearTimeout(timer); delete down[p];
+          if (ctx.action === 'selftest') console.log(`[ai:selftest] réponse de ${p}`);
+          resolve(out); return;
+        }
         last = `${p}: empty`; launch();
       }, (e) => {
         running--;
@@ -687,5 +749,39 @@ function parseJson(s: string): any {
   try { return JSON.parse(m[0]); } catch { return null; }
 }
 
-// Au démarrage : nom du secret DeepSeek retenu, dans les journaux (jamais sa valeur)
-deepseekKey();
+// Au démarrage : prestataires disponibles, dans les journaux (jamais les clés)
+console.log(`[ai:keys] prestataires : ${providers().join(', ') || 'aucun'}`);
+
+// Essai réel demandé par l'administration (ligne « ai_selftest » de platform_settings, retirée aussitôt) :
+// traduction, Mode IA, photo et vocal passent par le vrai code ; résultats et durées dans les journaux.
+async function selfTest() {
+  const sb = admin();
+  const { data } = await sb.from('platform_settings').delete().eq('key', 'ai_selftest').select('value');
+  if (!data?.length) return;
+  const v = (data[0].value ?? {}) as { image?: string };
+  const ctx: Ctx = { uid: '00000000-0000-0000-0000-000000000000', action: 'selftest', units: 0, db: sb };
+  const step = async (name: string, f: () => Promise<unknown>) => {
+    const t = Date.now();
+    try { const out = await f(); console.log(`[ai:selftest] ${name} OK en ${Date.now() - t} ms · ${JSON.stringify(out).slice(0, 220)}`); }
+    catch (e) { console.log(`[ai:selftest] ${name} ÉCHEC en ${Date.now() - t} ms · ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  await step('traduction', () => translateFresh(ctx, 'Bonjour, je cherche 50 sacs de ciment livrés à Kinshasa.', 'fr', 'en'));
+  await step('mode IA', () => claude(ctx, [{ type: 'text', text: 'Je cherche des panneaux solaires de 300 W pour une boutique.' }],
+    'Reply ONLY with JSON: {"queries": 1 to 3 short French catalogue searches}.', 200));
+  if (v.image) {
+    const [bucket, ...rest] = v.image.split('/');
+    const { data: blob } = await sb.storage.from(bucket).download(rest.join('/'));
+    if (blob) await step('photo', async () => imageSearch(ctx, { image_base64: b64(new Uint8Array(await blob.arrayBuffer())), media_type: blob.type || 'image/jpeg', lang: 'fr' }));
+  }
+  const n = 24000, wav = new Uint8Array(44 + n * 2), w = new DataView(wav.buffer);
+  const put = (at: number, s: string) => { for (let i = 0; i < 4; i++) wav[at + i] = s.charCodeAt(i); };
+  put(0, 'RIFF'); w.setUint32(4, 36 + n * 2, true); put(8, 'WAVE'); put(12, 'fmt '); w.setUint32(16, 16, true); w.setUint16(20, 1, true);
+  w.setUint16(22, 1, true); w.setUint32(24, 16000, true); w.setUint32(28, 32000, true); w.setUint16(32, 2, true); w.setUint16(34, 16, true);
+  put(36, 'data'); w.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) w.setInt16(44 + 2 * i, Math.round(Math.sin((2 * Math.PI * 440 * i) / 16000) * 6000), true);
+  await step('vocal', () => transcribe(ctx, { audio_base64: b64(wav), mime: 'audio/wav', lang: 'fr' }));
+}
+const selfTestRun = selfTest().catch((e) => console.error('[ai:selftest]', e instanceof Error ? e.message : String(e)));
+// deno-lint-ignore no-explicit-any
+(globalThis as any).EdgeRuntime?.waitUntil?.(selfTestRun);

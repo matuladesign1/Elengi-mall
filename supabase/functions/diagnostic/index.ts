@@ -50,33 +50,97 @@ async function run() {
   const sb = admin();
   const { data } = await sb.from('platform_settings').delete().eq('key', 'diagnostic').select('value');
   if (!data?.length) return false;
-  const opts = (data[0].value ?? {}) as { image?: string };
+  const opts = (data[0].value ?? {}) as { image?: string; names_only?: boolean };
   log(`secrets IA : DeepSeek ${deepseekKey() ? 'présent' : 'absent'} · Gemini ${env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY') ? 'présent' : 'absent'} · OpenAI ${env('OPENAI_API_KEY') ? 'présent' : 'absent'} · Anthropic ${env('ANTHROPIC_API_KEY') ? 'présent' : 'absent'}`);
   log(`appels LiveKit : URL ${env('LIVEKIT_URL') ? 'présente' : 'absente'} · clé ${env('LIVEKIT_API_KEY') ? 'présente' : 'absente'} · secret ${env('LIVEKIT_API_SECRET') ? 'présent' : 'absent'}`);
+  // Noms (jamais les valeurs) des secrets ajoutés par l'équipe, hors variables fournies par Supabase
+  const own = Object.keys(Deno.env.toObject()).filter((n) => !/^(SUPABASE_|SB_|DENO_|EDGE_|PATH$|HOME$|HOSTNAME$|PWD$|LANG$|TZ$|NO_COLOR$|EXECUTION_ID$|VERBOSE$|PORT$)/.test(n)).sort();
+  log(`noms des secrets ajoutés : ${own.join(', ') || 'aucun'}`);
   const stripe = Object.keys(Deno.env.toObject()).filter((n) => /STRIPE/i.test(n));
   log(`paiements : secrets Stripe ${stripe.length ? stripe.join(', ') : 'aucun'} · CinetPay ${env('CINETPAY_API_KEY') ? 'présent' : 'absent'}`);
-  if (!deepseekKey()) return true;
-  await timed('texte', () => chat('Translate into English: « Bonjour, je cherche 50 sacs de ciment livrés à Kinshasa. »'));
+  if (opts.names_only) return true;
+  let img: { type: string; data: string } | null = null;
   if (opts.image) {
     const [bucket, ...rest] = opts.image.split('/');
     const { data: blob } = await sb.storage.from(bucket).download(rest.join('/'));
-    if (blob) {
-      const type = blob.type || 'image/jpeg';
-      const data64 = b64(new Uint8Array(await blob.arrayBuffer()));
-      await timed('photo', () => chat([
-        { type: 'image_url', image_url: { url: `data:${type};base64,${data64}` } },
-        { type: 'text', text: 'Name the main product in this photo in at most 6 French words.' },
-      ]));
-    } else log('photo : image introuvable');
+    if (blob) img = { type: blob.type || 'image/jpeg', data: b64(new Uint8Array(await blob.arrayBuffer())) };
   }
-  await timed('vocal', async () => {
-    const form = new FormData();
-    form.append('file', new Blob([tone()], { type: 'audio/wav' }), 'audio.wav');
-    const r = await fetch('https://api.deepseek.com/v1/tools/asr', { method: 'POST', headers: { Authorization: `Bearer ${deepseekKey()}` }, body: form });
+  const TXT = 'Translate into English: « Bonjour, je cherche 50 sacs de ciment livrés à Kinshasa. »';
+  const PIC = 'Name the main product in this photo in at most 6 French words.';
+  const pic = () => [{ type: 'image_url', image_url: { url: `data:${img!.type};base64,${img!.data}` } }, { type: 'text', text: PIC }];
+  // Prestataires au format OpenAI : liste des modèles, puis essais réels
+  const compat = async (name: string, base: string, key: string, text: string, vision: string, extra: Record<string, string> = {}) => {
+    const h = { 'content-type': 'application/json', Authorization: `Bearer ${key}`, ...extra };
+    const go = async (model: string, content: unknown) => {
+      const r = await fetch(`${base}/chat/completions`, { method: 'POST', headers: h,
+        body: JSON.stringify({ model, max_tokens: 120, messages: [{ role: 'system', content: 'Reply briefly.' }, { role: 'user', content }] }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
+      return `${d.model ?? model} → ${String(d.choices?.[0]?.message?.content ?? '').trim()}`;
+    };
+    await timed(`${name} texte (${text})`, () => go(text, TXT));
+    if (img && vision) await timed(`${name} photo (${vision})`, () => go(vision, pic()));
+  };
+  const models = async (base: string, key: string) => {
+    const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
-    return `durée ${d.duration_ms ?? '?'} ms, texte « ${String(d.text ?? '')} »`;
-  });
+    return (d.data ?? []).map((m: { id: string }) => String(m.id)) as string[];
+  };
+
+  const groq = env('GROQ_API_KEY').trim();
+  if (groq) {
+    const base = 'https://api.groq.com/openai/v1';
+    let ids: string[] = [];
+    try { ids = await models(base, groq); log(`groq modèles : ${ids.sort().join(', ')}`); } catch (e) { log(`groq modèles : ÉCHEC · ${(e as Error).message}`); }
+    const text = ids.find((n) => /llama-3\.1-8b-instant/.test(n)) ?? ids.find((n) => /gpt-oss-20b/.test(n)) ?? ids.find((n) => /llama/.test(n)) ?? 'llama-3.1-8b-instant';
+    const vision = ids.find((n) => /llama-4-scout/.test(n)) ?? ids.find((n) => /llama-4|vision|maverick/.test(n)) ?? '';
+    await compat('groq', base, groq, text, vision);
+    const asr = ids.find((n) => /whisper-large-v3-turbo/.test(n)) ?? ids.find((n) => /whisper/.test(n)) ?? 'whisper-large-v3-turbo';
+    await timed(`groq vocal (${asr})`, async () => {
+      const form = new FormData();
+      form.append('file', new Blob([tone()], { type: 'audio/wav' }), 'audio.wav');
+      form.append('model', asr);
+      const r = await fetch(`${base}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${groq}` }, body: form });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
+      return `texte « ${String(d.text ?? '')} »`;
+    });
+  }
+
+  const orKey = env('OPENROUTER_API_KEY').trim();
+  if (orKey) {
+    const base = 'https://openrouter.ai/api/v1';
+    await timed('openrouter compte', async () => {
+      const r = await fetch(`${base}/key`, { headers: { Authorization: `Bearer ${orKey}` } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
+      const k = d.data ?? {};
+      return `offre gratuite ${k.is_free_tier} · limite ${k.limit} · restant ${k.limit_remaining} · utilisé ${k.usage}`;
+    });
+    let ids: string[] = [];
+    try { ids = await models(base, orKey); } catch (e) { log(`openrouter modèles : ÉCHEC · ${(e as Error).message}`); }
+    const free = ids.filter((n) => n.endsWith(':free'));
+    log(`openrouter : ${ids.length} modèles, gratuits : ${free.slice(0, 40).join(', ')}`);
+    const text = ids.find((n) => n === 'google/gemini-2.5-flash-lite') ?? ids.find((n) => /gemini.*flash-lite/.test(n) && !n.endsWith(':free')) ?? 'openrouter/auto';
+    await compat('openrouter', base, orKey, text, text, { 'HTTP-Referer': 'https://elengi-mall-admin.vercel.app', 'X-Title': 'Elengi Mall' });
+  }
+
+  const gem = env('GEMINI_API_KEY').trim() || env('GOOGLE_GEMINI_API_KEY').trim();
+  if (gem) {
+    const go = async (parts: unknown[]) => {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gem },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 300, thinkingConfig: { thinkingLevel: 'minimal' } } }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error?.message ?? `http_${r.status}`);
+      return (d.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? '').join('').trim();
+    };
+    await timed('gemini texte', () => go([{ text: TXT }]));
+    if (img) await timed('gemini photo', () => go([{ inline_data: { mime_type: img!.type, data: img!.data } }, { text: PIC }]));
+  }
+  if (deepseekKey()) await timed('deepseek texte', () => chat(TXT));
   return true;
 }
 
