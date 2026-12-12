@@ -69,6 +69,16 @@
           "defaultChannel": "general"
         }
       ]
-    ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png",
+      "name": "Elengi Mall",
+      "shortName": "Elengi Mall",
+      "lang": "fr",
+      "themeColor": "#D5053F",
+      "backgroundColor": "#FFFFFF"
+    }
   }
 }

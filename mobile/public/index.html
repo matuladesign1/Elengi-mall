@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>Elengi Mall</title>
+    <meta name="description" content="Achetez auprès de fournisseurs vérifiés, en toute sécurité." />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Elengi Mall" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <style id="expo-reset">
+      html, body { height: 100%; background: #FFFFFF; -webkit-text-size-adjust: 100%; }
+      body { overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+      #root { display: flex; height: 100%; flex: 1; }
+      input, textarea { font-size: 16px; }
+    </style>
+  </head>
+  <body>
+    <noscript>Activez JavaScript pour utiliser Elengi Mall.</noscript>
+    <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+    </script>
+  </body>
+</html>

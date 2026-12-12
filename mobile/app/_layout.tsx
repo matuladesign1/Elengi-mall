@@ -2,7 +2,7 @@ import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getLocales } from 'expo-localization';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Animated, AppState, Easing, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
@@ -27,6 +27,20 @@ const FAILED: Record<string, string> = {
   ln: 'Likambo yango esalemi te. Meka lisusu.', sw: 'Kitendo hicho hakikufaulu. Jaribu tena.',
 };
 installErrorHandler(() => toast(FAILED[deviceLang] ?? FAILED.fr, 'error'));
+
+// Version web : les fenêtres de confirmation du téléphone deviennent celles du navigateur
+if (Platform.OS === 'web') {
+  (Alert as any).alert = (title?: string, message?: string, buttons?: { text?: string; style?: string; onPress?: () => void }[]) => {
+    const text = [title, message].filter(Boolean).join('\n\n');
+    const w = globalThis as any;
+    if (!buttons || buttons.length <= 1) { w.alert?.(text); buttons?.[0]?.onPress?.(); return; }
+    const cancel = buttons.find((b) => b.style === 'cancel');
+    const others = buttons.filter((b) => b !== cancel);
+    if (others.length === 1) { if (w.confirm?.(text)) others[0].onPress?.(); else cancel?.onPress?.(); return; }
+    const pick = Number(w.prompt?.(`${text}\n\n${others.map((b, i) => `${i + 1}. ${b.text}`).join('\n')}`, '1')) - 1;
+    if (others[pick]) others[pick].onPress?.(); else cancel?.onPress?.();
+  };
+}
 
 // Écran affiché à la place d'une page qui a rencontré une erreur, au lieu de fermer l'application
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {

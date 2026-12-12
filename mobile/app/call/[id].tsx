@@ -6,10 +6,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { AudioModule, createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Vibration, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { ActivityIndicator, Platform, Pressable, Vibration, View } from 'react-native';
+import { CallRoom } from '@/call-room';
 import { Ionicons } from '@expo/vector-icons';
-import { callFunction, supabase, WEB_URL } from '@/lib/supabase';
+import { callFunction, supabase } from '@/lib/supabase';
 import { useApp } from '@/lib/app';
 import { Avatar, toast } from '@/components';
 import { C, fs } from '@/theme';
@@ -106,9 +106,11 @@ export default function Call() {
   async function start(body: object) {
     stopSound();
     setState('loading');
-    const mic = await AudioModule.requestRecordingPermissionsAsync();
-    if (kind === 'video') await ImagePicker.requestCameraPermissionsAsync();
-    if (!mic.granted) { setState('mic'); return; }
+    if (Platform.OS !== 'web') {
+      const mic = await AudioModule.requestRecordingPermissionsAsync();
+      if (kind === 'video') await ImagePicker.requestCameraPermissionsAsync();
+      if (!mic.granted) { setState('mic'); return; }
+    }
     const { data, error } = await callFunction<any>('call-token', body);
     if (error) {
       if (error === 'call_finished') { close(t('call_missed')); return; }
@@ -131,19 +133,11 @@ export default function Call() {
   };
 
   if (creds) {
-    const inject = `window.ELENGI_CALL=${JSON.stringify({ ...creds, lang })};true;`;
     return (
       <View style={{ flex: 1, backgroundColor: '#1A0009' }}>
-        <WebView source={{ uri: `${WEB_URL}/appel` }} style={{ flex: 1, backgroundColor: '#1A0009' }}
-          injectedJavaScriptBeforeContentLoaded={inject} javaScriptEnabled originWhitelist={['https://*']}
-          mediaPlaybackRequiresUserAction={false} allowsInlineMediaPlayback mediaCapturePermissionGrantType="grant"
-          onMessage={(e) => {
-            let msg: any = {};
-            try { msg = JSON.parse(e.nativeEvent.data || '{}'); } catch { /* message inconnu */ }
-            if (msg.type === 'ended' || msg.type === 'error') end();
-          }} />
+        <CallRoom creds={creds} lang={lang} onEnd={end} />
         {!answered && !incoming && (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 70, left: 0, right: 0, alignItems: 'center', gap: 6 }}>
+          <View pointerEvents="none" style={{ position: 'absolute', top: 70, left: 0, right: 0, alignItems: 'center', gap: 6, zIndex: 20 }}>
             {name ? <Text style={{ color: C.white, fontSize: fs(22), fontWeight: '800' }}>{name}</Text> : null}
             <Text style={{ color: '#FFD6E0', fontSize: fs(15) }}>{t('call_ringing')}</Text>
           </View>

@@ -4,7 +4,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Pressable, View, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
@@ -90,7 +90,19 @@ export default function SecurePay() {
           <View style={{ width: 26 }}>{loading ? <ActivityIndicator color={C.brand} /> : null}</View>
         </View>
       </View>
-      {failed ? (
+      {Platform.OS === 'web' ? (
+        // Version web : la page du prestataire s'ouvre dans un nouvel onglet ; au retour, la commande est vérifiée
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}>
+          <Text style={{ color: C.ink, fontSize: fs(16), textAlign: 'center' }}>{t('secure_page')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => { try { (globalThis as any).open?.(page.url, '_blank', 'noopener'); } catch { /* fenêtre bloquée */ } }}
+            style={{ backgroundColor: C.brand, borderRadius: 999, paddingHorizontal: 26, paddingVertical: 13 }}>
+            <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(16) }}>{host || t('secure_page')} ›</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => done({ etat: 'closed' })} hitSlop={10}>
+            <Text style={{ color: C.deep, fontWeight: '700', fontSize: fs(15) }}>{t('close')}</Text>
+          </Pressable>
+        </View>
+      ) : failed ? (
         <EmptyState icon="cloud-offline-outline" title={t('error')} text={t('secure_load_error')} action={t('retry')}
           onAction={() => { setFailed(false); setLoading(true); setAttempt((n) => n + 1); }} />
       ) : (

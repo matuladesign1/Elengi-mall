@@ -4,7 +4,7 @@
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Share, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,6 +35,12 @@ const SERVICE_ICONS: Record<string, any> = {
 
 function VideoPlayer({ uri, size }: { uri: string; size: number }) {
   const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}</style></head><body><video src="${encodeURI(uri)}" controls playsinline autoplay></video></body></html>`;
+  // Version web : le navigateur lit la vidéo lui-même
+  if (Platform.OS === 'web') {
+    return <View style={{ width: size, height: size, backgroundColor: '#000' }}>
+      {(<video src={uri} controls playsInline autoPlay style={{ width: '100%', height: '100%', objectFit: 'contain' }} />) as any}
+    </View>;
+  }
   return (
     <WebView source={{ html }} style={{ width: size, height: size, backgroundColor: '#000' }} originWhitelist={['*']}
       allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} allowsFullscreenVideo />
