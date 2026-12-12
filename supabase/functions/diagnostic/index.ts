@@ -46,11 +46,59 @@ async function chat(content: unknown, maxTokens = 120) {
   return `${d.model ?? '?'} → ${String(d.choices?.[0]?.message?.content ?? '').trim()}`;
 }
 
+// Jeton LiveKit signé avec le secret du projet (même méthode que la fonction call-token)
+async function lkToken(grants: Record<string, unknown>, sub = 'diagnostic') {
+  const enc = new TextEncoder();
+  const u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const t = Math.floor(Date.now() / 1000);
+  const head = u(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const claims = u(enc.encode(JSON.stringify({ iss: env('LIVEKIT_API_KEY').trim(), sub, name: 'Diagnostic', nbf: t - 10, exp: t + 600, video: grants })));
+  const key = await crypto.subtle.importKey('raw', enc.encode(env('LIVEKIT_API_SECRET').trim()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return `${head}.${claims}.${u(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`${head}.${claims}`))))}`;
+}
+// Essai réel de LiveKit : la clé et le secret ouvrent l'API des salles, et un jeton d'appel est accepté par le serveur
+async function livekit() {
+  const raw = env('LIVEKIT_URL').trim();
+  if (!raw || !env('LIVEKIT_API_KEY') || !env('LIVEKIT_API_SECRET')) { log('livekit : secrets incomplets'); return; }
+  let host = '';
+  try { host = new URL(raw.replace(/^wss?:/i, 'https:')).host; } catch { log('livekit : LIVEKIT_URL illisible'); return; }
+  log(`livekit : adresse en ${raw.split(':')[0]}, serveur LiveKit Cloud ${/\.livekit\.cloud$/i.test(host) ? 'oui' : 'non'}, espaces ${raw !== env('LIVEKIT_URL') ? 'autour (retirés)' : 'aucun'}`);
+  log(`livekit : clé ${/^API[A-Za-z0-9]+$/.test(env('LIVEKIT_API_KEY').trim()) ? 'au bon format' : 'format inhabituel'} · espaces clé ${env('LIVEKIT_API_KEY') !== env('LIVEKIT_API_KEY').trim() ? 'oui' : 'non'} · espaces secret ${env('LIVEKIT_API_SECRET') !== env('LIVEKIT_API_SECRET').trim() ? 'oui' : 'non'}`);
+  await timed('livekit salles', async () => {
+    const r = await fetch(`https://${host}/twirp/livekit.RoomService/ListRooms`, {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${await lkToken({ roomList: true, roomCreate: true })}` }, body: '{}',
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${r.status} ${d?.msg ?? d?.code ?? ''}`);
+    return `${(d.rooms ?? []).length} salle(s) ouverte(s)`;
+  });
+  await timed('livekit création de salle', async () => {
+    const r = await fetch(`https://${host}/twirp/livekit.RoomService/CreateRoom`, {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${await lkToken({ roomCreate: true })}` },
+      body: JSON.stringify({ name: 'diagnostic-elengi', empty_timeout: 60 }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${r.status} ${d?.msg ?? d?.code ?? ''}`);
+    return `salle ${d.name ?? '?'} prête`;
+  });
+  await timed('livekit jeton d\'appel', async () => {
+    const tok = await lkToken({ room: 'diagnostic-elengi', roomJoin: true, canPublish: true, canSubscribe: true }, 'diagnostic-user');
+    const r = await fetch(`https://${host}/rtc/validate?access_token=${tok}&auto_subscribe=1&protocol=15`);
+    const txt = (await r.text()).slice(0, 80);
+    if (!r.ok) throw new Error(`${r.status} ${txt}`);
+    return `accepté (${txt.trim() || r.status})`;
+  });
+  await fetch(`https://${host}/twirp/livekit.RoomService/DeleteRoom`, {
+    method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${await lkToken({ roomCreate: true })}` },
+    body: JSON.stringify({ room: 'diagnostic-elengi' }),
+  }).catch(() => undefined);
+}
+
 async function run() {
   const sb = admin();
   const { data } = await sb.from('platform_settings').delete().eq('key', 'diagnostic').select('value');
   if (!data?.length) return false;
-  const opts = (data[0].value ?? {}) as { image?: string; names_only?: boolean };
+  const opts = (data[0].value ?? {}) as { image?: string; names_only?: boolean; livekit?: boolean };
   log(`secrets IA : DeepSeek ${deepseekKey() ? 'présent' : 'absent'} · Gemini ${env('GEMINI_API_KEY') || env('GOOGLE_GEMINI_API_KEY') ? 'présent' : 'absent'} · OpenAI ${env('OPENAI_API_KEY') ? 'présent' : 'absent'} · Anthropic ${env('ANTHROPIC_API_KEY') ? 'présent' : 'absent'}`);
   log(`appels LiveKit : URL ${env('LIVEKIT_URL') ? 'présente' : 'absente'} · clé ${env('LIVEKIT_API_KEY') ? 'présente' : 'absente'} · secret ${env('LIVEKIT_API_SECRET') ? 'présent' : 'absent'}`);
   // Noms (jamais les valeurs) des secrets ajoutés par l'équipe, hors variables fournies par Supabase
@@ -58,6 +106,7 @@ async function run() {
   log(`noms des secrets ajoutés : ${own.join(', ') || 'aucun'}`);
   const stripe = Object.keys(Deno.env.toObject()).filter((n) => /STRIPE/i.test(n));
   log(`paiements : secrets Stripe ${stripe.length ? stripe.join(', ') : 'aucun'} · CinetPay ${env('CINETPAY_API_KEY') ? 'présent' : 'absent'}`);
+  if (opts.livekit) { await livekit(); return true; }
   if (opts.names_only) return true;
   let img: { type: string; data: string } | null = null;
   if (opts.image) {
