@@ -17,10 +17,14 @@ export const G = {
   ai: ['#8B5CF6', '#D5053F'] as const,
 };
 
-export const R = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 };
+export const R = { sm: 10, md: 14, lg: 18, xl: 24, pill: 999 };
 
 export const shadow = {
-  elevation: 2, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
+  elevation: 3, shadowColor: '#2A0A14', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 },
+};
+// Ombre des surfaces flottantes (barre d'onglets, messages éphémères)
+export const float = {
+  elevation: 10, shadowColor: '#2A0A14', shadowOpacity: 0.14, shadowRadius: 22, shadowOffset: { width: 0, height: 8 },
 };
 
 // Tailles réelles, comme sur les grandes applications d'achat (Alibaba, AliExpress) :

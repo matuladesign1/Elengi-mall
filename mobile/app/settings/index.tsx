@@ -38,7 +38,7 @@ export default function Settings() {
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const version = Constants.expoConfig?.version ?? '1.0.0';
+  const version = Constants.expoConfig?.version ?? '5.0.0';
 
   useEffect(() => {
     supabase.from('currencies').select('code').eq('enabled', true).order('code').then(({ data }) => setCurrencies((data ?? []).map((c: any) => c.code)));

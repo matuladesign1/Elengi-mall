@@ -1,8 +1,8 @@
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getLocales } from 'expo-localization';
-import { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppProvider, useApp } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
@@ -79,10 +79,11 @@ function RootStack() {
     <Stack screenOptions={{
       headerStyle: { backgroundColor: C.white }, headerTintColor: C.ink, headerShadowVisible: false,
       headerTitleStyle: { fontWeight: '800', fontSize: fs(17) }, contentStyle: { backgroundColor: C.paper }, headerBackButtonDisplayMode: 'minimal',
-      animation: 'slide_from_right',
+      // Version 5.0 : glissement à la façon d'iOS (la page précédente recule un peu) et retour par glissement du doigt
+      animation: 'ios_from_right', gestureEnabled: true, fullScreenGestureEnabled: true,
     }}>
       <Stack.Screen name="(tabs)" options={bare} />
-      <Stack.Screen name="login" options={{ presentation: 'modal', title: 'Elengi Mall' }} />
+      <Stack.Screen name="login" options={{ presentation: 'modal', title: 'Elengi Mall', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="call/[id]" options={{ ...bare, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="photo-search" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="scan" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
@@ -116,6 +117,29 @@ function RootStack() {
   );
 }
 
+// Ouverture de la version 5.0 : le logo grandit en douceur puis l'écran d'accueil apparaît par un fondu
+function LaunchIntro() {
+  const [done, setDone] = useState(false);
+  const a = useRef(new Animated.Value(0)).current;
+  const out = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.sequence([
+      Animated.spring(a, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 8 }),
+      Animated.delay(140),
+      Animated.timing(out, { toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+    ]).start(() => setDone(true));
+  }, []);
+  if (done) return null;
+  const scale = Animated.multiply(a.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }), out.interpolate({ inputRange: [0, 1], outputRange: [1.12, 1] }));
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', opacity: out, zIndex: 1000 }]}>
+      <Animated.View style={{ opacity: a, transform: [{ scale }] }}>
+        <Image source={require('../assets/splash-icon.png')} style={{ width: 160, height: 160 }} resizeMode="contain" />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 export default function RootLayout() {
   return (
     <AppProvider>
@@ -126,6 +150,7 @@ export default function RootLayout() {
       <RootStack />
       <UpdateWatcher />
       <ToastHost />
+      <LaunchIntro />
     </AppProvider>
   );
 }

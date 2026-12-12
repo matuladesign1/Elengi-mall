@@ -9,6 +9,7 @@ import { C, fs, lh, sz } from './theme';
 import { pick, unitLabel, useApp } from './lib/app';
 import { publicUrl } from './lib/media';
 import { Text } from './text';
+import { FadeIn, PressScale } from './components';
 
 // Bleu réservé à la vérification : l'œil l'associe aux fournisseurs contrôlés par l'équipe
 export const BLUE = '#1B5FD9';
@@ -99,7 +100,8 @@ export const ProductCard = memo(function ProductCard({ p, width, onLongPress }: 
   const s = p.stores;
   const rr = repeatRate(s);
   return (
-    <Pressable onPress={() => router.push(`/product/${p.id}`)} onLongPress={onLongPress} delayLongPress={350} style={({ pressed }) => [st.card, { width, opacity: pressed ? 0.92 : 1 }]} accessibilityRole="button" accessibilityLabel={p.title}>
+    <FadeIn>
+    <PressScale onPress={() => router.push(`/product/${p.id}`)} onLongPress={onLongPress} scale={0.97} style={[st.card, { width }]} label={p.title}>
       <View>
         <Image source={publicUrl('product-media', firstImage(p))} style={{ width: '100%', aspectRatio: 1, backgroundColor: C.paper }} contentFit="cover"
           transition={dataSaver ? 0 : 160} priority={dataSaver ? 'low' : 'normal'} recyclingKey={p.id} cachePolicy="memory-disk" />
@@ -126,7 +128,8 @@ export const ProductCard = memo(function ProductCard({ p, width, onLongPress }: 
         {rr != null && <Text style={st.small} numberOfLines={1}>{t('repeat_rate', pctLabel(rr, lang))}</Text>}
         {certified && <View style={{ alignSelf: 'flex-start', marginTop: 2 }}><Tag text={t('certified')} tone="green" icon="ribbon-outline" /></View>}
       </View>
-    </Pressable>
+    </PressScale>
+    </FadeIn>
   );
 });
 
@@ -335,7 +338,7 @@ export function MoreFooter({ loading, end, text }: { loading: boolean; end: bool
 export const st = StyleSheet.create({
   head: { fontSize: fs(18), fontWeight: '800', color: C.ink, flexShrink: 1 },
   block: { backgroundColor: C.white, paddingHorizontal: 16, paddingVertical: 16, gap: 12, marginTop: 8 },
-  card: { backgroundColor: C.white, borderRadius: 10, overflow: 'hidden' },
+  card: { backgroundColor: C.white, borderRadius: 14, overflow: 'hidden' },
   cardTitle: { fontSize: fs(13.5), color: C.ink, lineHeight: lh(18), minHeight: 36 },
   cardPrice: { fontSize: fs(16.5), color: C.ink, fontWeight: '800' },
   verified: { color: BLUE, fontWeight: '800', fontSize: fs(12), fontStyle: 'italic' },

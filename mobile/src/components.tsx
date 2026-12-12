@@ -8,7 +8,7 @@ import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { C, G, R, shadow, fs, lh } from './theme';
+import { C, G, R, float, shadow, fs, lh } from './theme';
 import { useApp } from './lib/app';
 import { Text, TextInput } from './text';
 
@@ -394,6 +394,7 @@ export function ToastHost() {
     let hide: any;
     const on = (m: ToastMsg) => {
       setMsg(m); clearTimeout(hide);
+      if (Platform.OS !== 'web') Haptics.notificationAsync(m.kind === 'error' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       Animated.spring(y, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 8 }).start();
       hide = setTimeout(() => Animated.timing(y, { toValue: -120, duration: 220, useNativeDriver: true }).start(), 2300);
     };
@@ -404,7 +405,7 @@ export function ToastHost() {
   const icon = msg.kind === 'ok' ? 'checkmark-circle' : msg.kind === 'error' ? 'alert-circle' : 'information-circle';
   return (
     <Animated.View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, zIndex: 999, transform: [{ translateY: y }] }}>
-      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(24,16,20,0.94)', borderRadius: R.md, paddingHorizontal: 14, paddingVertical: 12 }, shadow]}>
+      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(24,16,20,0.94)', borderRadius: R.xl, paddingHorizontal: 16, paddingVertical: 12 }, float]}>
         <Ionicons name={icon} size={22} color={msg.kind === 'error' ? '#FF8FA6' : msg.kind === 'ok' ? '#7EE2A8' : C.white} />
         <Text style={{ color: C.white, fontSize: fs(15), fontWeight: '600', flex: 1 }}>{msg.text}</Text>
       </View>
