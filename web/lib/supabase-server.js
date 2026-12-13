@@ -43,12 +43,12 @@ export const getSession = cache(async () => {
   };
 });
 
-// Page de la console réservée à une permission ; sinon retour au tableau de bord
+// Page de la console réservée à une permission (ou à l'une d'une liste) ; sinon retour au tableau de bord
 export async function staffPage(perm) {
   const { redirect } = await import('next/navigation');
   const s = await getSession();
   if (!s.user) redirect('/connexion?suite=/admin');
-  if (!s.can(perm)) redirect(`/admin?err=${encodeURIComponent('Votre rôle ne donne pas accès à cette page.')}`);
+  if (!(Array.isArray(perm) ? perm.some((p) => s.can(p)) : s.can(perm))) redirect(`/admin?err=${encodeURIComponent('Votre rôle ne donne pas accès à cette page.')}`);
   return s;
 }
 

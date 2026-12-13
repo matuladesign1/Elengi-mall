@@ -13,6 +13,7 @@ import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Chips, EmptyState, GridSkeleton, ListSkeleton, PrimaryButton, SearchBar, TopTabs, sx } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, Sheet, StoreCard } from '@/shop';
 import { RfqSheet } from '@/rfq';
+import { AdBanner, SponsoredStrip } from '@/ads';
 import { C, R, fs } from '@/theme';
 import { Text, TextInput } from '@/text';
 
@@ -184,6 +185,9 @@ export default function Search() {
         <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
           columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingVertical: GAP }}
           onEndReached={products.more} onEndReachedThreshold={0.7} keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={query ? <SponsoredStrip placement="search" query={query} /> : params.category ? (
+            <View><AdBanner placement="category_banner" category={params.category} /><SponsoredStrip placement="category" category={params.category} /></View>
+          ) : null}
           ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (
             <EmptyState icon="search-outline" title={t('no_results')} text={t('no_results_rfq')} action={t('rfq_multi_short')} onAction={() => (requireAuth() ? setRfq(true) : undefined)} />
           )}

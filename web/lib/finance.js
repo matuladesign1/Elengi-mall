@@ -11,12 +11,12 @@ export const RULE_STATE = { active: ['En vigueur', 'good'], scheduled: ['Program
 export const TX_KINDS = {
   order_payment: 'Paiement de commande', payout_releasable: 'Livraison : montant disponible', payout_paid: 'Versement au vendeur',
   payout_cancelled: 'Versement annulé', dispute_block: 'Litige : montant bloqué', dispute_unblock: 'Fin de litige', refund: 'Remboursement',
-  subscription: 'Abonnement', ads: 'Elengi Ads', logistics: 'Livraison', adjustment: 'Correction', opening: 'Reprise',
+  subscription: 'Abonnement', ads: 'Elengi Ads', ads_topup: 'Recharge Elengi Ads', logistics: 'Livraison', adjustment: 'Correction', opening: 'Reprise',
 };
 export const ACCOUNTS = {
   platform_cash: 'Trésorerie de la plateforme', commission_revenue: 'Revenus : commissions', subscription_revenue: 'Revenus : abonnements',
   ads_revenue: 'Revenus : Elengi Ads', logistics_revenue: 'Revenus : livraison', refunds_payable: 'Remboursements dus aux acheteurs',
-  seller_pending: 'Vendeur : en attente', seller_available: 'Vendeur : disponible', seller_blocked: 'Vendeur : bloqué',
+  seller_pending: 'Vendeur : en attente', seller_available: 'Vendeur : disponible', seller_blocked: 'Vendeur : bloqué', seller_ads_credit: 'Vendeur : crédit publicitaire',
   courier_pending: 'Livreur : en attente', courier_available: 'Livreur : disponible', suspense: 'Compte d’attente',
 };
 export const PLAN_FEATURES = {
@@ -37,3 +37,12 @@ export const PAY_METHODS = {
   orange_money: 'Orange Money', afrimoney: 'Afrimoney', card: 'Carte', other: 'Autre',
 };
 export const BANK_LABELS = { beneficiary: 'Bénéficiaire', bank: 'Banque', account: 'Compte', iban: 'IBAN', swift: 'SWIFT/BIC', branch: 'Agence', currency: 'Devise' };
+// Elengi Ads (migration 0025)
+export const AD_BILLING = { cpc: 'Au clic (CPC)', cpm: 'Pour 1 000 affichages (CPM)', daily: 'Forfait par jour', weekly: 'Forfait par semaine', monthly: 'Forfait par mois' };
+export const AD_STATUS = {
+  draft: ['Brouillon', 'neutral'], pending: ['À valider', 'wait'], active: ['Active', 'good'], paused: ['En pause', 'wait'],
+  ended: ['Terminée', 'neutral'], rejected: ['Refusée', 'bad'],
+};
+export const AD_END = { date: 'date de fin', budget: 'budget atteint', stopped: 'arrêtée', removed: 'retirée par l’équipe' };
+export const AD_FORMAT = { product: 'Produit', store: 'Boutique', banner: 'Bannière' };
+export const ctr = (clicks, imp) => (Number(imp) > 0 ? `${(Math.round((Number(clicks) / Number(imp)) * 10000) / 100).toLocaleString('fr-FR')} %` : '—');

@@ -13,6 +13,7 @@ import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
+import { AdBanner, FeaturedStores, SponsoredStrip } from '@/ads';
 import { RfqSheet } from '@/rfq';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
@@ -185,7 +186,11 @@ export default function Home() {
         ) : (
           <View>
             <QuickActions onRfq={() => (requireAuth() ? setRfq(true) : undefined)} onCustom={() => setChip('custom')} />
+            <AdBanner placement="home_banner" />
             {userId ? <Shortcuts data={shortcuts} /> : null}
+            <SponsoredStrip placement="home_products" />
+            <FeaturedStores />
+            <SponsoredStrip placement="promotions" title={t('special_offers')} />
             <Chips items={chips} value={chip} onChange={setChip} />
           </View>
         )}

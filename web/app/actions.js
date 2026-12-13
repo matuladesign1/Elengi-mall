@@ -739,3 +739,73 @@ export async function confirmSubscriptionPayment(fd) {
     must(await db.rpc('confirm_subscription_payment', { p_invoice: s(fd, 'invoice_id'), p_reference: s(fd, 'reference'), p_amount: amount, p_method: method }));
   }, 'Paiement enregistré : la formule de la boutique est active.');
 }
+
+// ===================== Elengi Ads (migration 0025) =====================
+// Crédit prépayé : rien n'est prélevé ici ; les montants et tarifs sont contrôlés par la base.
+export async function requestAdTopup(fd) {
+  return run(fd, async (db) => {
+    const amount = n(fd, 'amount');
+    if (amount == null) throw new Error('Saisissez le montant de la recharge.');
+    const r = must(await db.rpc('ads_topup_request', { p_store: s(fd, 'store_id'), p_amount: amount, p_currency: 'USD' }));
+    return { ok: `Recharge ${r.number} créée. Le crédit est ajouté dès que l’équipe Elengi Mall a reçu le paiement.` };
+  });
+}
+export async function voidAdTopup(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('ads_topup_void', { p_topup: s(fd, 'topup_id'), p_reason: s(fd, 'reason') }));
+  }, 'Recharge annulée.');
+}
+export async function confirmAdTopup(fd) {
+  return run(fd, async (db) => {
+    const method = SUB_METHODS.includes(s(fd, 'method')) ? s(fd, 'method') : 'bank_transfer';
+    const amount = n(fd, 'amount');
+    if (amount == null) throw new Error('Saisissez le montant reçu.');
+    must(await db.rpc('ads_topup_confirm', { p_topup: s(fd, 'topup_id'), p_reference: s(fd, 'reference'), p_amount: amount, p_method: method }));
+  }, 'Paiement enregistré : le crédit publicitaire de la boutique est ajouté.');
+}
+export async function saveAdCampaign(fd) {
+  return run(fd, async (db) => {
+    const billing = s(fd, 'billing');
+    const flat = ['daily', 'weekly', 'monthly'].includes(billing);
+    const keywords = String(fd.get('keywords') || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+    const id = must(await db.rpc('ads_campaign_save', {
+      p_id: s(fd, 'id'), p_store: s(fd, 'store_id'), p_placement: s(fd, 'placement'), p_billing: billing,
+      p_starts: dt(fd, 'starts_at'), p_ends: dt(fd, 'ends_at'),
+      p_budget: flat ? null : n(fd, 'budget'), p_bid: flat ? null : n(fd, 'bid'), p_daily_budget: flat ? null : n(fd, 'daily_budget'),
+      p_product: s(fd, 'product_id'), p_category: s(fd, 'category_id'), p_keywords: keywords,
+      p_title: s(fd, 'title'), p_image_path: s(fd, 'image_path'), p_name: s(fd, 'name'),
+    }));
+    if (fd.get('submit') === '1') must(await db.rpc('ads_campaign_submit', { p_id: id }));
+    return { ok: fd.get('submit') === '1' ? 'Campagne envoyée : l’équipe Elengi Mall la valide avant diffusion. Son budget est réservé sur votre crédit.' : 'Brouillon enregistré.' };
+  });
+}
+export async function submitAdCampaign(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('ads_campaign_submit', { p_id: s(fd, 'id') }));
+  }, 'Campagne envoyée : l’équipe Elengi Mall la valide avant diffusion.');
+}
+export async function setAdCampaign(fd) {
+  const action = s(fd, 'action');
+  const msg = { pause: 'Campagne en pause.', resume: 'Campagne relancée.', end: 'Campagne arrêtée : le budget non dépensé revient au crédit publicitaire.' }[action] ?? 'Modification enregistrée.';
+  return run(fd, async (db) => {
+    must(await db.rpc('ads_campaign_set', { p_id: s(fd, 'id'), p_action: action, p_reason: s(fd, 'reason') }));
+  }, msg);
+}
+export async function reviewAdCampaign(fd) {
+  const approve = fd.get('decision') === 'approve';
+  return run(fd, async (db) => {
+    must(await db.rpc('ads_campaign_review', { p_id: s(fd, 'id'), p_approve: approve, p_reason: s(fd, 'reason') }));
+  }, approve ? 'Campagne acceptée : elle est diffusée entre ses dates.' : 'Campagne refusée : le vendeur est prévenu.');
+}
+export async function saveAdPlacement(fd) {
+  return run(fd, async (db) => {
+    const billing = ['cpc', 'cpm', 'daily', 'weekly', 'monthly'].filter((b) => fd.get(`b_${b}`) === 'on');
+    const int = (k) => { const v = n(fd, k); if (v != null && (!Number.isInteger(v) || v < 1)) throw new Error('Saisissez un nombre entier positif.'); return v; };
+    must(await db.rpc('ad_placement_save', {
+      p_key: s(fd, 'key'), p_name_fr: s(fd, 'name_fr'), p_billing: billing,
+      p_min_cpc: n(fd, 'min_cpc'), p_min_cpm: n(fd, 'min_cpm'), p_rate_daily: n(fd, 'rate_daily'), p_rate_weekly: n(fd, 'rate_weekly'),
+      p_rate_monthly: n(fd, 'rate_monthly'), p_max_slots: int('max_slots'), p_per_request: int('per_request'),
+      p_is_active: fd.get('is_active') === 'on', p_description: s(fd, 'description'),
+    }));
+  }, 'Emplacement enregistré.');
+}

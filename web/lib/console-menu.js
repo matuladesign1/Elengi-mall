@@ -127,6 +127,8 @@ export const MENU = [
     { en: 'Commission Settings', fr: 'Paramètres des commissions', href: '/admin/monetisation/commissions', perm: 'payments.read' },
     { en: 'Seller Plans', fr: 'Plans vendeurs', href: '/admin/monetisation/formules', perm: 'payments.read' },
     { en: 'Seller Subscriptions', fr: 'Abonnements vendeurs', href: '/admin/monetisation/abonnements', perm: 'payments.read' },
+    { en: 'Elengi Ads', fr: 'Elengi Ads', href: '/admin/monetisation/publicite', perm: 'payments.read' },
+    { en: 'Ad Placements & Pricing', fr: 'Emplacements et tarifs pub', href: '/admin/monetisation/emplacements', perm: 'payments.read' },
   ] },
   { key: 'gateway', icon: 'card', en: 'Payment Gateway', fr: 'Moyens de paiement', items: [
     { en: 'Payment Methods', fr: 'Moyens acceptés', href: M('payment-methods'), perm: 'settings.manage' },
@@ -159,7 +161,7 @@ export const MENU = [
   ] },
   { key: 'marketing', icon: 'megaphone', en: 'Marketing & Advertising', fr: 'Marketing et publicité', items: [
     { en: 'Marketing Overview', fr: 'Vue marketing', href: M('marketing'), perm: 'marketing.manage' },
-    { en: 'Advertising Campaigns', fr: 'Campagnes publicitaires', href: M('campaigns'), perm: 'marketing.manage' },
+    { en: 'Advertising Campaigns', fr: 'Campagnes publicitaires', href: '/admin/monetisation/publicite', perm: 'marketing.manage' },
     { en: 'Sponsored Products', fr: 'Produits sponsorisés', href: M('sponsored'), perm: 'marketing.manage' },
     { en: 'Homepage Banners', fr: 'Bannières de l’accueil', href: M('banners'), perm: 'marketing.manage' },
     { en: 'Promotional Campaigns', fr: 'Campagnes promotionnelles', href: M('promotions'), perm: 'marketing.manage' },

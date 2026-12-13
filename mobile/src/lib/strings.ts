@@ -34,6 +34,8 @@ export const S2: Record<string, [string, string, string, string]> = {
   global_empty: ['Aucun fournisseur étranger n’a encore publié de produit.', 'No overseas supplier has published products yet.', 'Moteki ya mboka mosusu atiaki naino eloko te.', 'Bado hakuna muuzaji wa nje aliyechapisha bidhaa.'],
   feed_empty: ['Les produits des fournisseurs vérifiés apparaîtront ici.', 'Products from verified suppliers will appear here.', 'Biloko ya bateki bandimami ekomonana awa.', 'Bidhaa za wauzaji waliothibitishwa zitaonekana hapa.'],
   sponsored: ['Sponsorisé', 'Sponsored', 'Promo', 'Imefadhiliwa'],
+  sponsored_products: ['Produits sponsorisés', 'Sponsored products', 'Biloko ya promo', 'Bidhaa zilizofadhiliwa'],
+  featured_stores: ['Boutiques à la une', 'Featured stores', 'Bibombelo ya liboso', 'Maduka yaliyoangaziwa'],
   new_short: ['Nouveau', 'New', 'Ya sika', 'Mpya'],
   yrs_n: ['%1 ans', '%1 yrs', 'Mbula %1', 'Miaka %1'],
   repeat_rate: ['Taux de réachat %1', 'Reorder rate %1', 'Bazongaka kosomba %1', 'Wanaonunua tena %1'],

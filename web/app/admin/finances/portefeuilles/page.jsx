@@ -36,7 +36,7 @@ export default async function Wallets({ searchParams }) {
           <Stats items={[
             { label: 'Trésorerie encaissée', value: fmtMoney(w.cash, w.currency), sub: 'Chez les prestataires et en banque' },
             { label: 'Revenus de la plateforme', value: fmtMoney(w.platform_revenue, w.currency), sub: `Commissions ${fmtMoney(w.commission_revenue, w.currency)} · Abonnements ${fmtMoney(w.subscription_revenue, w.currency)} · Pub ${fmtMoney(w.ads_revenue, w.currency)} · Livraison ${fmtMoney(w.logistics_revenue, w.currency)}` },
-            { label: 'Dû aux vendeurs', value: fmtMoney(Number(w.sellers_pending) + Number(w.sellers_available) + Number(w.sellers_blocked), w.currency), sub: `Disponible ${fmtMoney(w.sellers_available, w.currency)} · En attente ${fmtMoney(w.sellers_pending, w.currency)} · Bloqué ${fmtMoney(w.sellers_blocked, w.currency)}` },
+            { label: 'Dû aux vendeurs', value: fmtMoney(Number(w.sellers_pending) + Number(w.sellers_available) + Number(w.sellers_blocked) + Number(w.sellers_ads_credit ?? 0), w.currency), sub: `Disponible ${fmtMoney(w.sellers_available, w.currency)} · En attente ${fmtMoney(w.sellers_pending, w.currency)} · Bloqué ${fmtMoney(w.sellers_blocked, w.currency)} · Crédit publicitaire ${fmtMoney(w.sellers_ads_credit ?? 0, w.currency)}` },
             { label: 'Dû aux livreurs et acheteurs', value: fmtMoney(Number(w.couriers_owed) + Number(w.refunds_owed), w.currency), sub: `Livreurs ${fmtMoney(w.couriers_owed, w.currency)} · Remboursements ${fmtMoney(w.refunds_owed, w.currency)}` },
           ]} />
         </section>
