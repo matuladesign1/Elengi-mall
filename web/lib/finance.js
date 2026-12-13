@@ -11,13 +11,13 @@ export const RULE_STATE = { active: ['En vigueur', 'good'], scheduled: ['Program
 export const TX_KINDS = {
   order_payment: 'Paiement de commande', payout_releasable: 'Livraison : montant disponible', payout_paid: 'Versement au vendeur',
   payout_cancelled: 'Versement annulé', dispute_block: 'Litige : montant bloqué', dispute_unblock: 'Fin de litige', refund: 'Remboursement',
-  subscription: 'Abonnement', ads: 'Elengi Ads', ads_topup: 'Recharge Elengi Ads', logistics: 'Livraison', adjustment: 'Correction', opening: 'Reprise',
+  subscription: 'Abonnement', ads: 'Elengi Ads', ads_topup: 'Recharge Elengi Ads', logistics: 'Livraison', delivery_release: 'Course : montant disponible', courier_payout: 'Retrait livreur', adjustment: 'Correction', opening: 'Reprise',
 };
 export const ACCOUNTS = {
   platform_cash: 'Trésorerie de la plateforme', commission_revenue: 'Revenus : commissions', subscription_revenue: 'Revenus : abonnements',
   ads_revenue: 'Revenus : Elengi Ads', logistics_revenue: 'Revenus : livraison', refunds_payable: 'Remboursements dus aux acheteurs',
   seller_pending: 'Vendeur : en attente', seller_available: 'Vendeur : disponible', seller_blocked: 'Vendeur : bloqué', seller_ads_credit: 'Vendeur : crédit publicitaire',
-  courier_pending: 'Livreur : en attente', courier_available: 'Livreur : disponible', suspense: 'Compte d’attente',
+  courier_pending: 'Livreur : en attente', courier_available: 'Livreur : disponible', delivery_held: 'Livraison encaissée, à effectuer', suspense: 'Compte d’attente',
 };
 export const PLAN_FEATURES = {
   shop: 'Création d’une boutique', products_limited: 'Produits en nombre limité', more_products: 'Plus de produits', unlimited_products: 'Produits sans limite',
@@ -46,3 +46,11 @@ export const AD_STATUS = {
 export const AD_END = { date: 'date de fin', budget: 'budget atteint', stopped: 'arrêtée', removed: 'retirée par l’équipe' };
 export const AD_FORMAT = { product: 'Produit', store: 'Boutique', banner: 'Bannière' };
 export const ctr = (clicks, imp) => (Number(imp) > 0 ? `${(Math.round((Number(clicks) / Number(imp)) * 10000) / 100).toLocaleString('fr-FR')} %` : '—');
+
+// Livraison Elengi (migration 0026)
+export const DELIVERY_SERVICE = { standard: 'Standard', express: 'Express', international: 'International' };
+export const PARTNER_KIND = { courier: 'Livreur indépendant', company: 'Société de livraison' };
+export const WITHDRAWAL_STATUS = { requested: ['En attente du paiement', 'wait'], paid: ['Payé', 'good'], cancelled: ['Annulé', 'neutral'] };
+// Coût du transporteur : stocké en fraction (0,8) pour un pourcentage, affiché en % (80)
+export const costLabel = (mode, value, cur) => (mode == null ? '—' : mode === 'percent'
+  ? `${(Math.round(Number(value) * 10000) / 100).toLocaleString('fr-FR')} % du prix` : fmtMoney(value, cur));

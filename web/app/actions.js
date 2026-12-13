@@ -809,3 +809,102 @@ export async function saveAdPlacement(fd) {
     }));
   }, 'Emplacement enregistré.');
 }
+
+// ============ Livraison Elengi (migration 0026) ============
+const csv = (fd, k) => (s(fd, k) ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+
+export async function saveDeliverySettings(fd) {
+  return run(fd, async (db) => {
+    const days = n(fd, 'release_days');
+    if (days == null || !Number.isInteger(days)) throw new Error('Indiquez un nombre de jours entier.');
+    must(await db.rpc('delivery_settings_save', { p_enabled: fd.get('enabled') === 'on', p_release_days: days }));
+  }, 'Réglages de livraison enregistrés.');
+}
+
+export async function saveDeliveryZone(fd) {
+  return run(fd, async (db) => {
+    if (!s(fd, 'name')) throw new Error('Donnez un nom à la zone.');
+    must(await db.rpc('delivery_zone_save', {
+      p_id: s(fd, 'id'), p_country: s(fd, 'country') ?? 'CD', p_city: s(fd, 'city'), p_commune: s(fd, 'commune'),
+      p_name: s(fd, 'name'), p_distance_km: n(fd, 'distance_km') ?? 0, p_is_active: fd.get('is_active') === 'on', p_sort: n(fd, 'sort') ?? 0,
+    }));
+  }, 'Zone enregistrée.');
+}
+
+export async function saveDeliveryRate(fd) {
+  return run(fd, async (db) => {
+    if (n(fd, 'base_price') == null) throw new Error('Indiquez le prix de base.');
+    if (n(fd, 'cost_value') == null) throw new Error('Indiquez le coût du transporteur.');
+    must(await db.rpc('delivery_rate_save', {
+      p_id: s(fd, 'id'), p_zone: s(fd, 'zone_id'), p_service: s(fd, 'service'), p_currency: s(fd, 'currency'),
+      p_base: n(fd, 'base_price'), p_per_kg: n(fd, 'per_kg') ?? 0, p_per_km: n(fd, 'per_km') ?? 0, p_min: n(fd, 'min_price') ?? 0,
+      p_max_weight: n(fd, 'max_weight_kg'), p_cost_mode: s(fd, 'cost_mode'), p_cost_value: n(fd, 'cost_value'),
+      p_lead_min: n(fd, 'lead_min_days') ?? 0, p_lead_max: n(fd, 'lead_max_days') ?? 1, p_is_active: fd.get('is_active') === 'on',
+    }));
+  }, 'Tarif enregistré.');
+}
+
+export async function saveDeliveryPartner(fd) {
+  return run(fd, async (db) => {
+    const services = ['standard', 'express', 'international'].filter((k) => fd.get(`svc_${k}`) === 'on');
+    const mode = s(fd, 'cost_mode');
+    must(await db.rpc('delivery_partner_save', {
+      p_id: s(fd, 'id'), p_kind: s(fd, 'kind'), p_name: s(fd, 'name'), p_email: s(fd, 'email'), p_phone: s(fd, 'phone'),
+      p_cities: csv(fd, 'cities'), p_services: services, p_status: s(fd, 'status') ?? 'active',
+      p_cost_mode: mode || null, p_cost_value: mode ? n(fd, 'cost_value') : null, p_note: s(fd, 'note'),
+    }));
+  }, 'Partenaire enregistré.');
+}
+
+export async function assignDelivery(fd) {
+  return run(fd, async (db) => {
+    if (!s(fd, 'partner_id')) throw new Error('Choisissez un livreur.');
+    must(await db.rpc('delivery_assign', { p_order: s(fd, 'order_id'), p_partner: s(fd, 'partner_id') }));
+  }, 'Course confiée au livreur.');
+}
+
+// Étape de course (livreur affecté). La photo de remise est envoyée avant, depuis le navigateur.
+export async function deliveryStep(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('delivery_update', {
+      p_shipment: s(fd, 'shipment_id'), p_status: s(fd, 'status'), p_note: s(fd, 'note'), p_location: s(fd, 'location'),
+      p_proof_path: s(fd, 'proof_path'),
+    }));
+  }, 'Course mise à jour.');
+}
+
+export async function addDeliveryAccount(fd) {
+  return run(fd, async (db) => {
+    const kind = s(fd, 'kind');
+    if (kind === 'mobile_money' && !['mpesa', 'airtel_money', 'orange_money', 'afrimoney'].includes(s(fd, 'operator'))) {
+      throw new Error('Choisissez l’opérateur Mobile Money.');
+    }
+    must(await db.rpc('delivery_payout_account_add', {
+      p_kind: kind, p_holder: s(fd, 'holder'), p_bank_name: s(fd, 'bank_name'), p_account_number: s(fd, 'account_number'),
+      p_operator: s(fd, 'operator'), p_phone: s(fd, 'phone'), p_currency: s(fd, 'currency'),
+    }));
+  }, 'Compte ajouté : il sera utilisable dans 72 heures.');
+}
+
+export async function removeDeliveryAccount(fd) {
+  return run(fd, async (db) => { must(await db.rpc('delivery_payout_account_remove', { p_account: s(fd, 'account_id') })); }, 'Compte retiré.');
+}
+
+export async function requestDeliveryWithdrawal(fd) {
+  return run(fd, async (db) => {
+    const r = must(await db.rpc('delivery_withdrawal_request', { p_account: s(fd, 'account_id'), p_currency: s(fd, 'currency') }));
+    return { ok: `Demande de retrait envoyée : ${r.amount} ${r.currency}.` };
+  });
+}
+
+export async function cancelDeliveryWithdrawal(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('delivery_withdrawal_cancel', { p_withdrawal: s(fd, 'withdrawal_id'), p_note: s(fd, 'note') }));
+  }, 'Demande de retrait annulée.');
+}
+
+export async function payDeliveryWithdrawal(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('delivery_withdrawal_pay', { p_withdrawal: s(fd, 'withdrawal_id'), p_reference: s(fd, 'reference') }));
+  }, 'Retrait enregistré comme payé.');
+}

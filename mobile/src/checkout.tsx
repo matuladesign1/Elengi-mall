@@ -50,6 +50,8 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
   const [coupons, setCoupons] = useState<any[]>([]);
   const [choice, setChoice] = useState<Record<string, string | null>>({});
   const [busy, setBusy] = useState(false);
+  const [opts, setOpts] = useState<any>(null);
+  const [svc, setSvc] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible || !userId) return;
@@ -74,11 +76,32 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
     : { ...form, country_code: country };
   const ready = !!(address.full_name?.trim() && address.phone?.trim() && address.city?.trim());
   const methods: string[] = Array.isArray(settings?.accepted_payment_methods) ? settings.accepted_payment_methods : [];
+  // Livraison Elengi : prix calculés par la base pour l'adresse choisie ; proposée seulement si chaque boutique la permet
+  const itemIds = groups.flatMap((g) => g.rows.map((r) => r.id));
+  const addrKey = `${address.country_code ?? ''}|${address.city ?? ''}|${address.commune ?? ''}`;
+  useEffect(() => {
+    if (!visible || !address.city?.trim()) { setOpts(null); return; }
+    let live = true;
+    const h = setTimeout(() => {
+      supabase.rpc('delivery_options', { p_items: itemIds, p_address: address }).then(({ data }) => { if (live) setOpts(data ?? null); });
+    }, 400);
+    return () => { live = false; clearTimeout(h); };
+  }, [visible, addrKey, itemIds.join(',')]);
+  const storesOpts: any[] = opts?.enabled ? (opts.stores ?? []) : [];
+  const services = (['standard', 'express', 'international'] as const).filter((k) =>
+    storesOpts.length > 0 && storesOpts.length === groups.length && storesOpts.every((st: any) => (st.options ?? []).some((o: any) => o.service === k)));
+  useEffect(() => { if (svc && !services.includes(svc as any)) setSvc(null); }, [services.join(',')]);
+  const feeOf = (storeId: string) => {
+    if (!svc) return null;
+    const o = storesOpts.find((st: any) => st.store_id === storeId)?.options?.find((x: any) => x.service === svc);
+    return o ?? null;
+  };
   const totals = useMemo(() => groups.map((g) => {
     const c = coupons.find((x) => x.claim_id === choice[g.store.id]);
     const d = discountOf(c, g.subtotal);
-    return { g, c, d, total: g.subtotal - d };
-  }), [groups, coupons, choice]);
+    const fee = feeOf(g.store.id);
+    return { g, c, d, fee, total: g.subtotal - d + (fee ? Number(fee.price) : 0) };
+  }), [groups, coupons, choice, svc, opts]);
 
   async function confirm() {
     setBusy(true);
@@ -87,7 +110,9 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
     }
     const items = groups.flatMap((g) => g.rows.map((r) => r.id));
     const p_coupons = Object.fromEntries(Object.entries(choice).filter(([, v]) => !!v));
-    const { data, error } = await supabase.rpc('checkout_cart', { p_items: items, p_address: address, p_coupons });
+    const { data, error } = await supabase.rpc('checkout_cart', svc
+      ? { p_items: items, p_address: address, p_coupons, p_delivery: svc }
+      : { p_items: items, p_address: address, p_coupons });
     setBusy(false);
     if (error) { toast(error.message, 'error'); return; }
     onDone(data ?? []);
@@ -122,7 +147,27 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
       )}
 
       <Text style={[sx.h2, { marginTop: 6 }]}>{t('summary')}</Text>
-      {totals.map(({ g, c, d, total }) => {
+      {services.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={[sx.h2, { marginTop: 6 }]}>{t('delivery_choice')}</Text>
+          {[null, ...services].map((k) => {
+            const on = svc === k;
+            const first = k ? storesOpts[0]?.options?.find((o: any) => o.service === k) : null;
+            return (
+              <Pressable key={k ?? 'seller'} onPress={() => setSvc(k)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.mist : C.white }}>
+                <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? C.brand : C.muted} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontWeight: '800', color: C.ink }}>{k ? t('delivery_elengi', t(`delivery_${k}`)) : t('delivery_by_seller')}</Text>
+                  {first ? <Text style={sx.small}>{t('delivery_days', first.lead_min_days, first.lead_max_days)}{storesOpts.length === 1 ? ` · ${money(first.price, first.currency)}` : ''}</Text> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {totals.map(({ g, c, d, fee, total }) => {
         const usable = coupons.filter((x) => x.store_id === g.store.id && (!x.currency || x.currency === g.currency));
         return (
           <View key={g.store.id} style={{ borderRadius: R.md, backgroundColor: C.paper, padding: 12, gap: 8 }}>
@@ -155,6 +200,12 @@ export function CheckoutSheet({ visible, groups, onClose, onDone }: { visible: b
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: C.good }}>{t('discount')}</Text>
                 <Text style={{ color: C.good }}>- {money(d, g.currency)}</Text>
+              </View>
+            )}
+            {fee && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: C.text }}>{t('delivery_fee')}</Text>
+                <Text style={{ color: C.text }}>{money(fee.price, fee.currency)}</Text>
               </View>
             )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

@@ -39,7 +39,7 @@ export default function SellerOrders() {
 
   const load = useCallback(async () => {
     if (!store) return;
-    let q = supabase.from('orders').select('id, number, buyer_id, total, currency, commission_amount, status, created_at, paid_at, shipping_address, order_items(description, quantity), shipments(carrier, tracking_number, status, shipment_events(id, status, note, location, created_at))')
+    let q = supabase.from('orders').select('id, number, buyer_id, total, currency, commission_amount, shipping_fee, delivery_mode, status, created_at, paid_at, shipping_address, order_items(description, quantity), shipments(carrier, tracking_number, status, shipment_events(id, status, note, location, created_at))')
       .eq('store_id', store.id).order('created_at', { ascending: false }).limit(100);
     const f = FILTERS[filter];
     if (f) q = q.in('status', f);
@@ -110,14 +110,15 @@ export default function SellerOrders() {
         <Text style={{ color: C.text, fontSize: fs(14) }} numberOfLines={3}>{(o.order_items ?? []).map((i: any) => `${i.quantity} × ${i.description}`).join('\n')}</Text>
         <View style={{ flexDirection: 'row', backgroundColor: C.paper, borderRadius: R.md, padding: 10 }}>
           <View style={{ flex: 1 }}><Text style={textMuted}>{L('Total', 'Total')}</Text><Text style={{ fontWeight: '900', color: C.ink }}>{money(o.total, o.currency)}</Text></View>
-          <View style={{ flex: 1 }}><Text style={textMuted}>{L('Vous recevez', 'You receive')}</Text><Text style={{ fontWeight: '900', color: C.good }}>{money(Number(o.total) - Number(o.commission_amount || 0), o.currency)}</Text></View>
+          <View style={{ flex: 1 }}><Text style={textMuted}>{L('Vous recevez', 'You receive')}</Text><Text style={{ fontWeight: '900', color: C.good }}>{money(Number(o.total) - Number(o.commission_amount || 0) - (o.delivery_mode === 'elengi' ? Number(o.shipping_fee || 0) : 0), o.currency)}</Text></View>
         </View>
         {o.shipments?.tracking_number ? <Text style={textMuted}>{L('Suivi', 'Tracking')} : {o.shipments.carrier} {o.shipments.tracking_number}</Text> : null}
         {events[0] ? <Text style={textMuted}>{L('Dernière étape', 'Last step')} : {STEPS[events[0].status] ? L(...STEPS[events[0].status]) : events[0].status}{events[0].location ? ` · ${events[0].location}` : ''}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {o.status === 'paid' && <Button title={L('Commencer la préparation', 'Start preparing')} icon="cube-outline" busy={busy} onPress={() => setStatus(o, 'preparing')} style={{ flex: 1 }} />}
-          {o.status === 'preparing' && <Button title={L('Marquer expédiée', 'Mark shipped')} icon="airplane-outline" onPress={() => { setForm({ ...form, carrier: '', tracking: '' }); setShip(o); }} style={{ flex: 1 }} />}
-          {['preparing', 'shipped'].includes(o.status) && <Button kind="ghost" title={L('Étape de suivi', 'Tracking step')} icon="navigate-outline" onPress={() => { setForm({ ...form, status: o.status === 'preparing' ? 'ready' : 'in_transit', location: '', note: '' }); setStep(o); }} style={{ flex: 1 }} />}
+          {o.status === 'preparing' && o.delivery_mode === 'elengi' && <Text style={{ flex: 1, color: C.muted }}>{L('Livraison Elengi : un livreur viendra prendre le colis.', 'Elengi delivery: a courier will pick up the parcel.')}</Text>}
+          {o.status === 'preparing' && o.delivery_mode !== 'elengi' && <Button title={L('Marquer expédiée', 'Mark shipped')} icon="airplane-outline" onPress={() => { setForm({ ...form, carrier: '', tracking: '' }); setShip(o); }} style={{ flex: 1 }} />}
+          {o.delivery_mode !== 'elengi' && ['preparing', 'shipped'].includes(o.status) && <Button kind="ghost" title={L('Étape de suivi', 'Tracking step')} icon="navigate-outline" onPress={() => { setForm({ ...form, status: o.status === 'preparing' ? 'ready' : 'in_transit', location: '', note: '' }); setStep(o); }} style={{ flex: 1 }} />}
           {o.status === 'pending_payment' && <Button kind="danger" title={L('Annuler', 'Cancel')} icon="close-circle-outline" onPress={() => Alert.alert(L('Annuler la commande ?', 'Cancel this order?'), L(`La commande ${o.number} sera annulée et le client prévenu.`, `Order ${o.number} will be cancelled and the buyer notified.`), [{ text: L('Non', 'No'), style: 'cancel' }, { text: L('Annuler la commande', 'Cancel order'), style: 'destructive', onPress: () => setStatus(o, 'cancelled') }])} style={{ flex: 1 }} />}
         </View>
       </FadeIn>

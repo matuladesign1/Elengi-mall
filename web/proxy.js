@@ -3,7 +3,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 
-const PRIVATE = ['/admin', '/vendeur'];
+const PRIVATE = ['/admin', '/vendeur', '/livreur'];
 
 export async function proxy(request) {
   const path = request.nextUrl.pathname;
