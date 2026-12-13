@@ -52,6 +52,7 @@ export function sellerMenu(store, c = {}) {
     ] },
     { key: 'finance', icon: 'wallet', fr: 'Finances', en: 'Finance', items: [
       { fr: 'Mes revenus', en: 'My earnings', href: '/vendeur/revenus' },
+      { fr: 'Mon abonnement', en: 'My plan', href: '/vendeur/abonnement' },
       { fr: 'Reversements', en: 'Payouts', href: '/vendeur/reversements', n: c.available },
     ] },
   ];

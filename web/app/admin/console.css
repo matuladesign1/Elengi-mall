@@ -296,7 +296,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .c-side, .c-chev, .g-kpi { transition: none; } }
 @media print {
-  .c-side, .c-top, .m-actions, .m-toolbar, .m-pager, .c-scrim { display: none !important; }
+  .c-side, .c-top, .m-actions, .m-toolbar, .m-pager, .c-scrim, .no-print { display: none !important; }
   .console { display: block; background: #fff; color: #000; }
   .m-tablewrap { box-shadow: none; border-color: #ccc; }
 }

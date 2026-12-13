@@ -126,6 +126,7 @@ export const MENU = [
   { key: 'monetization', icon: 'tag', en: 'Monetization', fr: 'Monétisation', items: [
     { en: 'Commission Settings', fr: 'Paramètres des commissions', href: '/admin/monetisation/commissions', perm: 'payments.read' },
     { en: 'Seller Plans', fr: 'Plans vendeurs', href: '/admin/monetisation/formules', perm: 'payments.read' },
+    { en: 'Seller Subscriptions', fr: 'Abonnements vendeurs', href: '/admin/monetisation/abonnements', perm: 'payments.read' },
   ] },
   { key: 'gateway', icon: 'card', en: 'Payment Gateway', fr: 'Moyens de paiement', items: [
     { en: 'Payment Methods', fr: 'Moyens acceptés', href: M('payment-methods'), perm: 'settings.manage' },

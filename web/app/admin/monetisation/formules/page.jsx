@@ -1,6 +1,6 @@
 // Monétisation · Formules vendeurs (Free, Premium, Business) : prix, limites, avantages, et formule de chaque boutique.
-// Le paiement des abonnements arrive avec le module suivant ; ici la formule d'une boutique peut être fixée à la main
-// (contrat négocié), et chaque changement est journalisé.
+// Les abonnements payés se suivent dans « Abonnements vendeurs » ; ici la formule d'une boutique peut aussi être fixée
+// à la main (contrat négocié), sans échéance, et chaque changement est journalisé.
 import { staffPage } from '@/lib/supabase-server';
 import { Flash } from '@/components/ui';
 import { fmtMoney, PLAN_FEATURES } from '@/lib/finance';

@@ -27,3 +27,13 @@ export const PLAN_FEATURES = {
   stock_management: 'Gestion avancée des stocks', business_reports: 'Rapports commerciaux', team: 'Gestion des équipes', b2b_tools: 'Outils B2B',
   priority_visibility: 'Priorité dans certains emplacements',
 };
+// Abonnements (migration 0024)
+export const PERIODS = { month: 'mois', year: 'an' };
+export const SUB_STATUS = { active: ['Active', 'good'], expired: ['Expirée', 'neutral'], cancelled: ['Annulée', 'neutral'], replaced: ['Remplacée', 'neutral'] };
+export const INVOICE_STATUS = { open: ['À payer', 'wait'], paid: ['Payée', 'good'], void: ['Annulée', 'neutral'], expired: ['Expirée', 'neutral'] };
+export const INVOICE_KIND = { new: 'Souscription', renewal: 'Renouvellement', change: 'Changement de formule' };
+export const PAY_METHODS = {
+  bank_transfer: 'Virement bancaire', mobile_money: 'Mobile Money', mpesa: 'M-Pesa', airtel_money: 'Airtel Money',
+  orange_money: 'Orange Money', afrimoney: 'Afrimoney', card: 'Carte', other: 'Autre',
+};
+export const BANK_LABELS = { beneficiary: 'Bénéficiaire', bank: 'Banque', account: 'Compte', iban: 'IBAN', swift: 'SWIFT/BIC', branch: 'Agence', currency: 'Devise' };

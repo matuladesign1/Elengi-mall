@@ -54,6 +54,7 @@ export default function SellerMore() {
 
       <Group title={L('Ventes et argent', 'Sales and money')}>
         <Row icon="cash-outline" label={L('Mes revenus', 'My earnings')} sub={L('Disponible, en attente, commissions, historique', 'Available, pending, commissions, history')} onPress={() => router.push('/seller/revenus')} />
+        <Row icon="ribbon-outline" label={L('Mon abonnement', 'My plan')} sub={L('Free, Premium, Business · factures', 'Free, Premium, Business · invoices')} onPress={() => router.push('/seller/abonnement')} />
         <Row icon="document-text-outline" label={L('Demandes de devis', 'Quote requests')} onPress={() => web('/vendeur/demandes')} />
         <Row icon="wallet-outline" label={L('Reversements et retraits', 'Payouts and withdrawals')} onPress={() => web('/vendeur/reversements')} />
         <Row icon="pricetags-outline" label={L('Coupons', 'Coupons')} onPress={() => web('/vendeur/coupons')} />

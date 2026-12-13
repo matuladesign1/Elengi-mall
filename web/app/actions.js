@@ -705,3 +705,37 @@ export async function setStorePlan(fd) {
     must(await db.rpc('store_set_plan', { p_store: s(fd, 'store_id'), p_plan: s(fd, 'plan_key'), p_note: s(fd, 'note') }));
   }, 'Formule de la boutique modifiée.');
 }
+
+// ===================== Abonnements des vendeurs (migration 0024) =====================
+// Le prix vient toujours de la formule, côté base ; aucune action ici ne prélève d'argent.
+export async function subscribePlan(fd) {
+  return run(fd, async (db) => {
+    const period = s(fd, 'period') === 'year' ? 'year' : 'month';
+    const r = must(await db.rpc('subscribe_plan', { p_store: s(fd, 'store_id'), p_plan: s(fd, 'plan_key'), p_period: period }));
+    return { ok: `Facture ${r.number} créée. Votre formule s’active dès que l’équipe Elengi Mall a reçu le paiement.` };
+  });
+}
+export async function cancelSubscription(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('cancel_subscription', { p_store: s(fd, 'store_id') }));
+  }, 'Abonnement annulé : votre formule reste active jusqu’à la fin de la période payée.');
+}
+export async function resumeSubscription(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('resume_subscription', { p_store: s(fd, 'store_id') }));
+  }, 'Abonnement repris : il sera renouvelé à l’échéance après paiement.');
+}
+export async function voidSubscriptionInvoice(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('void_subscription_invoice', { p_invoice: s(fd, 'invoice_id'), p_reason: s(fd, 'reason') }));
+  }, 'Facture annulée.');
+}
+const SUB_METHODS = ['bank_transfer', 'mobile_money', 'mpesa', 'airtel_money', 'orange_money', 'afrimoney', 'other'];
+export async function confirmSubscriptionPayment(fd) {
+  return run(fd, async (db) => {
+    const method = SUB_METHODS.includes(s(fd, 'method')) ? s(fd, 'method') : 'bank_transfer';
+    const amount = n(fd, 'amount');
+    if (amount == null) throw new Error('Saisissez le montant reçu.');
+    must(await db.rpc('confirm_subscription_payment', { p_invoice: s(fd, 'invoice_id'), p_reference: s(fd, 'reference'), p_amount: amount, p_method: method }));
+  }, 'Paiement enregistré : la formule de la boutique est active.');
+}
