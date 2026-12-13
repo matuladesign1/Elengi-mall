@@ -44,6 +44,8 @@ const firstKey = (raw: string) => {
 const anonKey = () => env('SUPABASE_ANON_KEY') || firstKey(env('SUPABASE_PUBLISHABLE_KEYS'));
 const serviceKey = () => env('SUPABASE_SERVICE_ROLE_KEY') || firstKey(env('SUPABASE_SECRET_KEYS'));
 const RETURN = env('PAYMENT_RETURN_URL') || 'https://elengi-mall-admin.vercel.app/paiement/retour';
+const WEB = (() => { try { return new URL(RETURN).origin; } catch { return 'https://elengi-mall-admin.vercel.app'; } })();
+const RETURN_PAGES: Record<string, string> = { abonnement: '/vendeur/abonnement', publicite: '/vendeur/publicite' };
 const MOBILE = ['mpesa', 'airtel_money', 'orange_money', 'afrimoney', 'mobile_money'];
 const STRIPE_VERSION = '2024-06-20';
 
@@ -146,11 +148,19 @@ async function confirm(admin: SupabaseClient, attemptId: string, ref: string, am
     p_attempt: attemptId, p_provider_ref: ref, p_amount: amount, p_currency: currency.toUpperCase(), p_method: method, p_payload: payload,
   });
   if (error) throw new PayError(error.message, 'confirm_failed', 500);
+  // Un vrai paiement relu chez le prestataire vient d'être confirmé : le connecteur est vérifié de bout en bout
+  const provider = /^(pi|cs|ch)_/.test(ref) ? 'stripe' : 'cinetpay';
+  if (data !== -1) await report(admin, provider, 'verified', { mode: provider === 'stripe' ? ((payload as any)?.livemode === true ? 'live' : (payload as any)?.livemode === false ? 'test' : stripeMode()) : null });
   return data === -1 ? 'attention' : 'succeeded';
 }
 const close = (admin: SupabaseClient, id: string, status: string, reason?: string) =>
   admin.rpc('close_online_payment', { p_attempt: id, p_status: status, p_reason: reason ?? null });
-const slimPi = (pi: any) => ({ id: pi.id, status: pi.status, amount: pi.amount, amount_received: pi.amount_received, currency: pi.currency,
+// État des prestataires vu par le serveur : jamais de valeur de clé, seulement présence et mode
+const report = (admin: SupabaseClient, provider: string, event: string, info: Record<string, unknown> = {}) =>
+  admin.rpc('provider_status_report', { p_provider: provider, p_event: event, p_info: info }).then(() => null, () => null);
+const stripeMode = () => { const k = stripeSecret()?.value ?? ''; return /^(sk|rk)_live_/.test(k) ? 'live' : /^(sk|rk)_test_/.test(k) ? 'test' : null; };
+const touch = (admin: SupabaseClient, id: string) => admin.from('payment_attempts').update({ checked_at: new Date().toISOString() }).eq('id', id).then(() => null, () => null);
+const slimPi = (pi: any) => ({ id: pi.id, livemode: pi.livemode, status: pi.status, amount: pi.amount, amount_received: pi.amount_received, currency: pi.currency,
   card: pi.payment_method?.card ? { brand: pi.payment_method.card.brand, last4: pi.payment_method.card.last4 } : undefined });
 
 export async function settleIntent(admin: SupabaseClient, att: any, pi: any) {
@@ -173,6 +183,7 @@ export async function settleIntent(admin: SupabaseClient, att: any, pi: any) {
 async function check(admin: SupabaseClient, att: any) {
   if (att.status === 'succeeded') return { status: 'succeeded', attempt_id: att.id };
   if (!att.provider_ref) return { status: att.status, attempt_id: att.id };
+  await touch(admin, att.id);
   if (att.provider === 'stripe') {
     if (att.provider_ref.startsWith('cs_')) {
       const s = await stripe(`checkout/sessions/${att.provider_ref}?expand[]=payment_intent.payment_method`);
@@ -200,6 +211,8 @@ async function check(admin: SupabaseClient, att: any) {
 async function providerConfig(admin: SupabaseClient) {
   const { data } = await admin.rpc('public_settings');
   const accepted: string[] = Array.isArray(data?.accepted_payment_methods) ? data.accepted_payment_methods : [];
+  await report(admin, 'stripe', 'config', { key_present: !!stripeSecret(), webhook_secret_present: !!webhookSecret(), mode: stripeMode() });
+  await report(admin, 'cinetpay', 'config', { key_present: !!(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')), webhook_secret_present: !!env('CINETPAY_SECRET_KEY') });
   return {
     card: !!(stripeSecret()?.value ?? '') && accepted.includes('card'),
     mobile: !!(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')) && accepted.some((m) => MOBILE.includes(m)),
@@ -207,6 +220,83 @@ async function providerConfig(admin: SupabaseClient) {
     cinetpay_ready: !!(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')),
     accepted, return_url: RETURN,
   };
+}
+
+// ---------- Facture d'abonnement ou recharge publicitaire ----------
+async function payPurpose(admin: SupabaseClient, db: SupabaseClient, me: User, body: any, lang: string) {
+  const purpose = body.purpose === 'subscription' ? 'subscription' : body.purpose === 'ads_topup' ? 'ads_topup' : null;
+  if (!purpose || typeof body.id !== 'string') throw new PayError('Facture inconnue');
+  const channel = body.channel === 'card' ? 'card' : body.channel === 'mobile' ? 'mobile' : null;
+  if (!channel) throw new PayError('Choisissez la carte ou le mobile money');
+  const back = `${WEB}${RETURN_PAGES[body.return_to] ?? (purpose === 'subscription' ? '/vendeur/abonnement' : '/vendeur/publicite')}`;
+  const { data: att, error } = await db.rpc('start_purpose_payment', { p_purpose: purpose, p_id: body.id, p_provider: channel === 'card' ? 'stripe' : 'cinetpay' });
+  if (error) throw new PayError(error.message);
+  const currency = String(att.currency);
+  const label = `Elengi Mall · ${(att.numbers ?? []).join(', ')}`;
+  if (channel === 'card') {
+    const customer = await customerFor(admin, me);
+    const s = await stripe('checkout/sessions', {
+      mode: 'payment', customer, payment_method_types: ['card'], locale: stripeLocale(lang),
+      line_items: [{ quantity: 1, price_data: { currency: currency.toLowerCase(), unit_amount: minor(Number(att.amount), currency), product_data: { name: label } } }],
+      payment_intent_data: { description: label, metadata: { attempt_id: att.id, purpose } },
+      metadata: { attempt_id: att.id, purpose },
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+      success_url: `${back}?paiement=${att.id}`, cancel_url: `${back}?paiement=${att.id}&annule=1`,
+    }, { idem: `checkout-${att.id}` });
+    await admin.from('payment_attempts').update({ provider_ref: s.id }).eq('id', att.id);
+    await close(admin, att.id, 'requires_action');
+    return { status: 'redirect', url: s.url, attempt_id: att.id };
+  }
+  const tx = String(att.id).replaceAll('-', '');
+  const { data: prof } = await admin.from('profiles').select('full_name').eq('id', me.id).maybeSingle();
+  const [first, ...rest] = String(prof?.full_name ?? 'Client Elengi').split(' ');
+  const d = await cinetpay('payment', {
+    transaction_id: tx, amount: Number(att.amount), currency,
+    description: label.replace(/[#/$_&·]/g, ' '),
+    notify_url: `${env('SUPABASE_URL')}/functions/v1/cinetpay-notify`,
+    return_url: `${back}?paiement=${att.id}`,
+    channels: 'MOBILE_MONEY', lang: lang === 'en' ? 'en' : 'fr', metadata: att.id,
+    customer_name: rest.join(' ') || first, customer_surname: first,
+    ...(typeof body.phone === 'string' && /^\+?[0-9 ]{9,16}$/.test(body.phone) ? { customer_phone_number: body.phone.replace(/\s/g, '') } : {}),
+  });
+  if (d?.code !== '201' || !d?.data?.payment_url) {
+    await close(admin, att.id, 'failed', d?.description ?? d?.message ?? 'Initialisation refusée');
+    await report(admin, 'cinetpay', 'check_error', { error: String(d?.description ?? d?.message ?? d?.code ?? 'Initialisation refusée') });
+    throw new PayError(d?.description ?? 'Le paiement mobile money n’a pas pu démarrer. Réessayez dans un instant.', 'cinetpay', 502);
+  }
+  await admin.from('payment_attempts').update({ provider_ref: tx }).eq('id', att.id);
+  await close(admin, att.id, 'requires_action');
+  return { status: 'redirect', url: d.data.payment_url, attempt_id: att.id };
+}
+
+// ---------- Relance : relit chez le prestataire les paiements restés ouverts ----------
+async function reconcile(admin: SupabaseClient, me: User) {
+  const { data: allowed } = await admin.rpc('can_manage_payments', { p_user: me.id });
+  if (allowed !== true) throw new PayError('Permission refusée', 'forbidden', 403);
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data: rows } = await admin.from('payment_attempts').select('*').in('status', ['pending', 'requires_action'])
+    .not('provider_ref', 'is', null).gte('created_at', since).order('created_at', { ascending: true }).limit(40);
+  const out = { checked: 0, confirmed: 0, closed: 0, still_pending: 0, errors: 0, details: [] as unknown[] };
+  for (const att of rows ?? []) {
+    out.checked++;
+    try {
+      const r: any = await check(admin, att);
+      if (r.status === 'succeeded' || r.status === 'attention') out.confirmed++;
+      else if (['failed', 'cancelled', 'expired'].includes(r.status)) out.closed++;
+      else out.still_pending++;
+      out.details.push({ attempt_id: att.id, provider: att.provider, result: r.status });
+    } catch (e) {
+      out.errors++;
+      out.details.push({ attempt_id: att.id, provider: att.provider, error: String((e as Error).message).slice(0, 200) });
+    }
+  }
+  // Contrôle des clés Stripe : une lecture du solde suffit, rien n'est payé ni modifié
+  if (stripeSecret()) {
+    try { await stripe('balance'); await report(admin, 'stripe', 'check_ok', { mode: stripeMode() }); }
+    catch (e) { await report(admin, 'stripe', 'check_error', { error: String((e as Error).message) }); }
+  }
+  await admin.rpc('reconciliation_run_record', { p_by: me.id, p_result: out });
+  return out;
 }
 
 // ---------- Point d'entrée ----------
@@ -330,6 +420,12 @@ Deno.serve(async (req) => {
         await close(admin, att.id, 'requires_action');
         return json({ status: 'redirect', url: d.data.payment_url, attempt_id: att.id, return_url: RETURN });
       }
+
+      case 'pay_purpose':
+        return json(await payPurpose(admin, db, me, body, lang));
+
+      case 'reconcile':
+        return json(await reconcile(admin, me));
 
       case 'check': {
         const { data: att } = await admin.from('payment_attempts').select('*').eq('id', body.attempt_id).eq('payer_id', me.id).maybeSingle();

@@ -7,6 +7,10 @@ import AdCampaignForm from '@/components/ads/AdCampaignForm';
 import { fmtMoney, AD_BILLING, AD_STATUS, AD_END, INVOICE_STATUS, ctr } from '@/lib/finance';
 import { dateTime } from '@/lib/console-i18n';
 import { requestAdTopup, voidAdTopup, saveAdCampaign, submitAdCampaign, setAdCampaign } from '@/app/actions';
+import PayOnline from '@/components/payments/PayOnline';
+import PaymentReturn from '@/components/payments/PaymentReturn';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata = { title: 'Elengi Ads' };
 export const dynamic = 'force-dynamic';
@@ -18,10 +22,11 @@ export default async function SellerAds({ searchParams }) {
   const s = await getSession();
   const b = await myStore(s);
   if (!b) redirect('/vendeur');
-  const [{ data: d, error }, { data: products }, { data: cats }] = await Promise.all([
+  const [{ data: d, error }, { data: products }, { data: cats }, { data: pay }] = await Promise.all([
     s.supabase.rpc('seller_ads', { p_store: b.id }),
     s.supabase.from('products').select('id, title').eq('store_id', b.id).eq('status', 'published').order('title').limit(500),
     s.supabase.from('categories').select('id, slug, name').eq('is_active', true).order('sort').limit(500),
+    s.supabase.functions.invoke('payments', { body: { action: 'config' } }).catch(() => ({ data: null })),
   ]);
   const cur = d?.currency ?? 'USD';
   const placements = d?.placements ?? [];
@@ -36,6 +41,7 @@ export default async function SellerAds({ searchParams }) {
         <p>Faites voir vos produits et votre boutique. La publicité se paie d’avance : rechargez votre crédit, puis lancez des campagnes. Chaque campagne est validée par l’équipe Elengi Mall, porte la mention « Sponsorisé », et ne dépense jamais plus que son budget. Seuls les vrais affichages et clics d’acheteurs sont comptés, jamais ceux de votre équipe.</p>
       </div></div>
       <Flash searchParams={sp} />
+      {UUID.test(String(sp.paiement ?? '')) ? <PaymentReturn attempt={sp.paiement} cancelled={!!sp.annule} /> : null}
       {error ? <p className="w-warn">{error.message}</p> : null}
       {d && !d.verified ? <p className="w-warn">Votre boutique doit être vérifiée pour faire de la publicité.</p> : null}
 
@@ -56,6 +62,7 @@ export default async function SellerAds({ searchParams }) {
               {d?.is_owner && <form action={voidAdTopup}><input type="hidden" name="_back" value={here} /><input type="hidden" name="topup_id" value={open.id} />
                 <input type="hidden" name="reason" value="Annulée par le vendeur" /><button className="m-btn" type="submit">Annuler</button></form>}
             </div>
+            {d?.is_owner ? <PayOnline purpose="ads_topup" id={open.id} card={!!pay?.card} mobile={!!pay?.mobile} returnTo="publicite" /> : null}
           </div>
         ) : d?.is_owner ? (
           <form action={requestAdTopup} className="m-inline">

@@ -83,33 +83,54 @@ async function saveCard(admin: SupabaseClient, userId: string, pm: any) {
   }, { onConflict: 'provider_method' });
 }
 
-async function settle(admin: SupabaseClient, attemptId: string | undefined, pi: any) {
-  if (!attemptId) return;
+const report = (admin: SupabaseClient, event: string, info: Record<string, unknown> = {}) =>
+  admin.rpc('provider_status_report', { p_provider: 'stripe', p_event: event, p_info: info }).then(() => null, () => null);
+
+// Renvoie l'identifiant de la tentative concernée, ou null si le message ne concerne aucune tentative connue
+async function settle(admin: SupabaseClient, attemptId: string | undefined, pi: any): Promise<string | null> {
+  if (!attemptId) return null;
   const { data: att } = await admin.from('payment_attempts').select('id, payer_id, currency, status').eq('id', attemptId).maybeSingle();
-  if (!att || att.status === 'succeeded') return;
+  if (!att) return null;
+  if (att.status === 'succeeded') return att.id;
   if (pi.status === 'succeeded') {
-    await admin.rpc('confirm_online_payment', {
+    const { data, error } = await admin.rpc('confirm_online_payment', {
       p_attempt: att.id, p_provider_ref: pi.id, p_amount: major(pi.amount_received ?? pi.amount, pi.currency), p_currency: String(pi.currency).toUpperCase(),
-      p_method: 'card', p_payload: { id: pi.id, status: pi.status, amount_received: pi.amount_received, currency: pi.currency, source: 'webhook' },
+      p_method: 'card', p_payload: { id: pi.id, livemode: pi.livemode, status: pi.status, amount_received: pi.amount_received, currency: pi.currency, source: 'webhook' },
     });
+    if (error) throw new Error(error.message);
+    if (data !== -1) await report(admin, 'verified', { mode: pi.livemode ? 'live' : 'test' });
     if (pi.setup_future_usage && pi.payment_method && typeof pi.payment_method === 'object') await saveCard(admin, att.payer_id, pi.payment_method);
   } else if (pi.status === 'canceled') {
     await admin.rpc('close_online_payment', { p_attempt: att.id, p_status: 'cancelled', p_reason: pi.cancellation_reason ?? null });
   } else if (pi.status === 'requires_payment_method' && pi.last_payment_error) {
     await admin.rpc('close_online_payment', { p_attempt: att.id, p_status: 'failed', p_reason: pi.last_payment_error.message ?? 'Paiement refusé' });
   }
+  return att.id;
 }
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
   const payload = await req.text();
+  const admin = createClient(env('SUPABASE_URL'), serviceKey(), { auth: { persistSession: false } });
   if (!(await verify(payload, req.headers.get('stripe-signature'), (webhookSecret()?.value ?? '')))) {
+    // Rien n'est enregistré d'un message non signé, sauf le compteur de refus
+    await report(admin, 'webhook_rejected');
     return new Response('signature invalide', { status: 400 });
   }
   const ev = JSON.parse(payload);
   const obj = ev.data?.object ?? {};
-  const admin = createClient(env('SUPABASE_URL'), serviceKey(), { auth: { persistSession: false } });
+  // Journal : un même événement Stripe n'est traité qu'une fois, même s'il est renvoyé
+  const { data: log } = await admin.rpc('webhook_begin', {
+    p_provider: 'stripe', p_event_id: String(ev.id ?? ''), p_type: String(ev.type ?? ''), p_signature: 'valid', p_livemode: !!ev.livemode,
+    p_payload: { id: ev.id, type: ev.type, object: obj.object, object_id: obj.id, attempt_id: obj.metadata?.attempt_id ?? null, created: ev.created },
+  });
+  await report(admin, 'webhook_ok', { mode: ev.livemode ? 'live' : 'test' });
+  if (log?.duplicate) return new Response('ok');
+  const finish = (status: string, attempt: string | null = null, error: string | null = null) =>
+    log?.id ? admin.rpc('webhook_finish', { p_id: log.id, p_status: status, p_attempt: attempt, p_error: error }) : Promise.resolve(null);
   try {
+    let attempt: string | null = null;
+    let handled = true;
     switch (ev.type) {
       case 'checkout.session.completed':
       case 'checkout.session.async_payment_succeeded': {
@@ -119,28 +140,35 @@ Deno.serve(async (req) => {
           if (userId && si.status === 'succeeded') await saveCard(admin, userId, si.payment_method);
         } else if (obj.mode === 'payment' && obj.payment_intent) {
           const pi = await stripe(`payment_intents/${obj.payment_intent}?expand[]=payment_method`);
-          await settle(admin, obj.metadata?.attempt_id ?? pi.metadata?.attempt_id, pi);
+          attempt = await settle(admin, obj.metadata?.attempt_id ?? pi.metadata?.attempt_id, pi);
         }
         break;
       }
       case 'checkout.session.expired': {
-        if (obj.metadata?.attempt_id) await admin.rpc('close_online_payment', { p_attempt: obj.metadata.attempt_id, p_status: 'expired', p_reason: 'Page de paiement expirée' });
+        if (obj.metadata?.attempt_id) {
+          await admin.rpc('close_online_payment', { p_attempt: obj.metadata.attempt_id, p_status: 'expired', p_reason: 'Page de paiement expirée' });
+          attempt = obj.metadata.attempt_id;
+        }
         break;
       }
       case 'payment_intent.succeeded':
       case 'payment_intent.payment_failed':
       case 'payment_intent.canceled': {
         const pi = await stripe(`payment_intents/${obj.id}?expand[]=payment_method`);
-        await settle(admin, pi.metadata?.attempt_id, pi);
+        attempt = await settle(admin, pi.metadata?.attempt_id, pi);
         break;
       }
       case 'payment_method.detached': {
         await admin.from('payment_cards').delete().eq('provider_method', obj.id);
         break;
       }
+      default:
+        handled = false;
     }
+    await finish(handled ? 'processed' : 'ignored', attempt);
   } catch (e) {
-    // Stripe renverra le message : rien n'est perdu
+    // Stripe renverra le message : il sera retraité, le journal garde l'erreur
+    await finish('failed', null, (e as Error).message);
     return new Response(`erreur : ${(e as Error).message}`, { status: 500 });
   }
   return new Response('ok');

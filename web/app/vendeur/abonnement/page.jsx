@@ -6,6 +6,10 @@ import { getSession, myStore } from '@/lib/supabase-server';
 import { Flash } from '@/components/ui';
 import { fmtMoney, fmtRate, PERIODS, INVOICE_STATUS, INVOICE_KIND, PLAN_FEATURES } from '@/lib/finance';
 import { subscribePlan, cancelSubscription, resumeSubscription, voidSubscriptionInvoice } from '@/app/actions';
+import PayOnline from '@/components/payments/PayOnline';
+import PaymentReturn from '@/components/payments/PaymentReturn';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata = { title: 'Mon abonnement' };
 export const dynamic = 'force-dynamic';
@@ -18,7 +22,10 @@ export default async function Subscription({ searchParams }) {
   const s = await getSession();
   const b = await myStore(s);
   if (!b) redirect('/vendeur');
-  const { data: d, error } = await s.supabase.rpc('seller_subscription', { p_store: b.id });
+  const [{ data: d, error }, { data: pay }] = await Promise.all([
+    s.supabase.rpc('seller_subscription', { p_store: b.id }),
+    s.supabase.functions.invoke('payments', { body: { action: 'config' } }).catch(() => ({ data: null })),
+  ]);
   const plans = d?.plans ?? [];
   const current = plans.find((p) => p.key === d?.plan_key);
   const sub = d?.subscription;
@@ -33,6 +40,7 @@ export default async function Subscription({ searchParams }) {
         <p>Choisissez la formule de votre boutique. Rien n’est prélevé automatiquement : chaque période se paie par facture, et la formule s’active dès que le paiement est confirmé. Sans paiement à l’échéance, la boutique repasse en Free, sans perdre ses produits ni ses commandes.</p>
       </div></div>
       <Flash searchParams={sp} />
+      {UUID.test(String(sp.paiement ?? '')) ? <PaymentReturn attempt={sp.paiement} cancelled={!!sp.annule} /> : null}
       {error ? <p className="w-warn">{error.message}</p> : null}
 
       <section className="g-card">
@@ -66,7 +74,8 @@ export default async function Subscription({ searchParams }) {
             <h2>Facture à payer · {open.number}</h2>
             <span className="g-sub">{INVOICE_KIND[open.kind]} · {tr(plans.find((p) => p.key === open.plan_key)?.name) || open.plan_key} · 1 {PERIODS[open.period]} · à payer avant le {day(open.due_at)}</span>
           </div><b>{fmtMoney(open.amount, open.currency)}</b></div>
-          <p className="g-note">Payez par virement ou mobile money en indiquant {open.number} en motif ; les coordonnées figurent sur la facture. La formule s’active dès que le paiement est constaté.</p>
+          <p className="g-note">{pay?.card || pay?.mobile ? `Payez en ligne ci-dessous, ou par virement en indiquant ${open.number} en motif ; les coordonnées figurent sur la facture.` : `Payez par virement ou mobile money en indiquant ${open.number} en motif ; les coordonnées figurent sur la facture.`} La formule s’active dès que le paiement est confirmé.</p>
+          {owner ? <PayOnline purpose="subscription" id={open.id} card={!!pay?.card} mobile={!!pay?.mobile} returnTo="abonnement" /> : null}
           <div className="m-actions">
             <a className="m-btn primary" href={`${here}/facture/${open.id}`}>Voir et imprimer la facture</a>
             {owner && (
