@@ -15,6 +15,7 @@ export default function SellerLayout() {
       <Stack.Screen name="product/[id]" options={{ title: L('Fiche produit', 'Product') }} />
       <Stack.Screen name="calls" options={{ title: L('Appels', 'Calls') }} />
       <Stack.Screen name="clients" options={{ title: L('Clients', 'Customers') }} />
+      <Stack.Screen name="revenus" options={{ title: L('Mes revenus', 'My earnings') }} />
       <Stack.Screen name="apply" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
       <Stack.Screen name="open" options={{ title: L('Ouvrir ma boutique', 'Open my store'), presentation: 'modal', animation: 'slide_from_bottom' }} />
     </Stack>

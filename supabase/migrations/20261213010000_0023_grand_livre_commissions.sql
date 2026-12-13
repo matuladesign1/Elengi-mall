@@ -758,6 +758,33 @@ begin
     group by a.currency) x), '[]'::jsonb);
 end $$;
 
+-- Portefeuilles des boutiques (finance) : soldes par boutique et par devise, calculés sur le grand livre
+create or replace function public.admin_store_wallets(p_currency text default null, p_search text default null, p_limit int default 50, p_offset int default 0)
+returns table (store_id uuid, store_name text, plan_key text, currency text, available numeric, pending numeric, blocked numeric,
+               earned numeric, withdrawn numeric, refunded numeric, last_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.has_permission('payments.read') then raise exception 'Permission refusée' using errcode = '42501'; end if;
+  return query
+    select s.id, s.name, s.plan_key, a.currency,
+      coalesce(-sum(e.amount) filter (where a.kind = 'seller_available'), 0),
+      coalesce(-sum(e.amount) filter (where a.kind = 'seller_pending'), 0),
+      coalesce(-sum(e.amount) filter (where a.kind = 'seller_blocked'), 0),
+      coalesce(-sum(e.amount) filter (where t.kind = 'order_payment'), 0),
+      coalesce(sum(e.amount) filter (where t.kind = 'payout_paid'), 0),
+      coalesce(sum(e.amount) filter (where t.kind = 'refund'), 0),
+      max(t.created_at)
+    from public.fin_accounts a
+    join public.stores s on s.id = a.store_id
+    join public.fin_entries e on e.account_id = a.id
+    join public.fin_transactions t on t.id = e.transaction_id
+    where (p_currency is null or a.currency = p_currency)
+      and (p_search is null or s.name ilike '%' || p_search || '%')
+    group by s.id, s.name, s.plan_key, a.currency
+    order by max(t.created_at) desc
+    limit least(greatest(coalesce(p_limit, 50), 1), 200) offset greatest(coalesce(p_offset, 0), 0);
+end $$;
+
 -- Grand livre consultable par la finance
 create or replace function public.admin_ledger(p_currency text default null, p_kind text default null, p_store uuid default null,
   p_order uuid default null, p_limit int default 100, p_offset int default 0)
@@ -928,7 +955,7 @@ end $$;
 do $$ declare f text; begin
   foreach f in array array[
     'public.seller_wallet(uuid)', 'public.seller_wallet_history(uuid, text, int, int)', 'public.admin_platform_wallet()',
-    'public.admin_ledger(text, text, uuid, uuid, int, int)', 'public.admin_trial_balance()', 'public.admin_commission_rules(boolean)',
+    'public.admin_ledger(text, text, uuid, uuid, int, int)', 'public.admin_store_wallets(text, text, int, int)', 'public.admin_trial_balance()', 'public.admin_commission_rules(boolean)',
     'public.commission_rule_save(text, text, numeric, timestamptz, timestamptz, int, boolean, boolean, text, text, uuid)',
     'public.commission_rule_end(uuid, timestamptz)', 'public.store_commission_rates(uuid)', 'public.commission_preview(uuid, numeric, uuid, boolean)',
     'public.seller_plan_save(text, jsonb, numeric, numeric, text, jsonb, jsonb, boolean, boolean, int, int)', 'public.store_set_plan(uuid, text, text)'] loop

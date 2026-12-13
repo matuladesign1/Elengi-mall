@@ -105,6 +105,8 @@ export const MENU = [
   ] },
   { key: 'finance', icon: 'wallet', en: 'Financial Management', fr: 'Finances', items: [
     { en: 'Financial Overview', fr: 'Vue financière', href: M('finance'), perm: 'payments.read' },
+    { en: 'Wallets', fr: 'Portefeuilles', href: '/admin/finances/portefeuilles', perm: 'payments.read' },
+    { en: 'General Ledger', fr: 'Grand livre (comptabilité)', href: '/admin/finances/grand-livre', perm: 'payments.read' },
     { en: 'Treasury', fr: 'Trésorerie', href: M('treasury'), perm: 'payments.read' },
     { en: 'All Transactions', fr: 'Toutes les transactions', href: M('transactions'), perm: 'payments.read' },
     { en: 'Incoming Payments', fr: 'Paiements reçus', href: M('payments-in'), perm: 'payments.read' },
@@ -120,6 +122,10 @@ export const MENU = [
     { en: 'Accounting Reports', fr: 'Rapports comptables', href: M('accounting'), perm: 'payments.read' },
     { en: 'Tax Management', fr: 'Taxes', href: M('taxes'), perm: 'settings.manage' },
     { en: 'Financial Audit', fr: 'Audit financier', href: M('finance-audit'), perm: 'audit.read' },
+  ] },
+  { key: 'monetization', icon: 'tag', en: 'Monetization', fr: 'Monétisation', items: [
+    { en: 'Commission Settings', fr: 'Paramètres des commissions', href: '/admin/monetisation/commissions', perm: 'payments.read' },
+    { en: 'Seller Plans', fr: 'Plans vendeurs', href: '/admin/monetisation/formules', perm: 'payments.read' },
   ] },
   { key: 'gateway', icon: 'card', en: 'Payment Gateway', fr: 'Moyens de paiement', items: [
     { en: 'Payment Methods', fr: 'Moyens acceptés', href: M('payment-methods'), perm: 'settings.manage' },

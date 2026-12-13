@@ -654,3 +654,54 @@ export async function resolvePaymentAttention(fd) {
     must(await db.rpc('resolve_payment_attention', { p_attempt: s(fd, 'id'), p_note: s(fd, 'note') }));
   }, 'Vérification notée : elle reste visible dans le journal d’audit.');
 }
+
+// ===================== Monétisation (migration 0023) =====================
+// Taux saisis en pourcentage dans la console, enregistrés en fraction (5 % → 0,05) par la base, sans flottant côté serveur.
+const pctToRate = (fd, k) => {
+  const v = n(fd, k);
+  if (v == null) throw new Error('Saisissez le taux en pourcentage.');
+  if (v < 0 || v > 50) throw new Error('Le taux doit être entre 0 et 50 %.');
+  return Number((v / 100).toFixed(5));
+};
+const dt = (fd, k) => {
+  const v = s(fd, k);
+  if (!v) return null;
+  const d = new Date(`${v}${v.length <= 16 ? ':00' : ''}+01:00`);  // saisie à l'heure de Kinshasa
+  if (Number.isNaN(d.getTime())) throw new Error('Date invalide.');
+  return d.toISOString();
+};
+export async function saveCommissionRule(fd) {
+  return run(fd, async (db) => {
+    const scope = s(fd, 'scope');
+    const target = scope === 'plan' ? s(fd, 'plan_key') : scope === 'category' ? s(fd, 'category_id')
+      : scope === 'store' ? s(fd, 'store_id') : scope === 'product' ? s(fd, 'product_id') : null;
+    if (scope !== 'b2b' && !target) throw new Error('Choisissez à quoi s’applique la règle.');
+    must(await db.rpc('commission_rule_save', {
+      p_scope: scope, p_target: target, p_rate: pctToRate(fd, 'rate'), p_starts_at: dt(fd, 'starts_at'), p_ends_at: dt(fd, 'ends_at'),
+      p_priority: n(fd, 'priority'), p_b2b_only: fd.get('b2b_only') === 'on', p_is_promo: fd.get('is_promo') === 'on',
+      p_label: s(fd, 'label'), p_contract_ref: s(fd, 'contract_ref'), p_replaces: s(fd, 'replaces'),
+    }));
+  }, 'Règle de commission enregistrée. Les commandes déjà payées gardent leur taux.');
+}
+export async function endCommissionRule(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('commission_rule_end', { p_rule: s(fd, 'id'), p_at: dt(fd, 'at') }));
+  }, 'Règle terminée. Elle reste dans l’historique.');
+}
+export async function saveSellerPlan(fd) {
+  return run(fd, async (db) => {
+    const int = (k) => { const v = n(fd, k); if (v != null && (!Number.isInteger(v) || v < 0)) throw new Error('Saisissez un nombre entier positif.'); return v; };
+    const features = String(fd.get('features') || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    must(await db.rpc('seller_plan_save', {
+      p_key: s(fd, 'key'), p_name: { fr: s(fd, 'name_fr'), en: s(fd, 'name_en') || s(fd, 'name_fr') },
+      p_price_month: n(fd, 'price_month') ?? 0, p_price_year: n(fd, 'price_year'), p_currency: s(fd, 'currency') || 'USD',
+      p_limits: { max_products: int('max_products'), max_team: int('max_team') }, p_features: features,
+      p_is_public: fd.get('is_public') === 'on', p_is_active: fd.get('is_active') === 'on', p_tier: int('tier'), p_sort: int('sort'),
+    }));
+  }, 'Formule enregistrée.');
+}
+export async function setStorePlan(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('store_set_plan', { p_store: s(fd, 'store_id'), p_plan: s(fd, 'plan_key'), p_note: s(fd, 'note') }));
+  }, 'Formule de la boutique modifiée.');
+}

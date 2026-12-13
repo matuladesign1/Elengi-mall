@@ -223,7 +223,8 @@ union all select 'trésorerie = dû vendeurs + dû acheteurs + revenus',
    from jsonb_array_elements(admin_platform_wallet()) w)
 union all select 'commission gagnée sur o1 visible (10,93)',
   (select coalesce(sum(credit), 0) - coalesce(sum(debit), 0) = 10.93 from admin_ledger(p_order := :'o1') where account = 'commission_revenue')
-union all select 'grand livre consultable par la finance', (select count(*) > 0 from admin_ledger());
+union all select 'grand livre consultable par la finance', (select count(*) > 0 from admin_ledger())
+union all select 'portefeuilles des boutiques listés', (select count(*) > 0 from admin_store_wallets(p_currency := 'USD'));
 reset role;
 select 'reprise : commandes payées avant 0023 présentes au grand livre' as t,
   (select count(*) = 0 from payments p where p.status = 'confirmed'
