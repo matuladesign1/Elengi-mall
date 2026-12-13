@@ -75,7 +75,7 @@ update payouts set status = 'releasable' where order_id in (:'a1', :'a2');
 select set_config('request.jwt.claim.sub', :'seller', false), set_config('request.jwt.claim.role', 'authenticated', false); set role authenticated;
 select (request_withdrawal(:'acc', 'USD')) ->> 'id' as req \gset
 select set_config('test.req', :'req', false);
-select 'demande : tout le disponible en USD' as t, (select amount = 1500 and cardinality(payout_ids) = 2 from withdrawal_requests where id = :'req') as ok
+select 'demande : tout le disponible en USD (1 500 moins la commission, 0023)' as t, (select amount = (select sum(amount) from payouts where order_id in (:'a1', :'a2')) and cardinality(payout_ids) = 2 from withdrawal_requests where id = :'req') as ok
 union all select 'menu : disponible hors demande', (select (seller_badges(:'store_id') ->> 'available')::int =
   (select count(*) from payouts p where p.store_id = :'store_id' and p.status = 'releasable'
      and not exists (select 1 from withdrawal_requests w where p.id = any(w.payout_ids) and w.status in ('requested', 'awaiting_approval'))));
