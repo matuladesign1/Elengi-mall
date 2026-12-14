@@ -171,6 +171,7 @@ export default function ChatThread({ conversationId, me, buyerId, lang = 'fr' })
                 {m.kind === 'quote' && <><p className="bubble-title">Devis {m.body}</p><a href={`/vendeur/devis/${m.quote_id}`}>Ouvrir le devis</a></>}
                 {m.kind === 'call' && <p>Appel {m.body === 'video' ? 'vidéo' : 'vocal'}{m.call_id && <CallAnswer supabase={supabase} callId={m.call_id} me={me} />}</p>}
                 {m.kind === 'product' && <p>Produit partagé</p>}
+                {m.kind === 'payment_link' && <><p className="bubble-title">{m.body || 'Commande'}</p><p className="muted">Lien de paiement envoyé au client</p><a href="/vendeur/liens">Voir mes liens</a></>}
                 {['image', 'voice', 'document'].includes(m.kind) && m.media_path && <Attachment supabase={supabase} m={m} />}
                 {m.kind === 'voice' && m.translations?.transcript && <p>{showTr ? tr : m.translations.transcript}</p>}
                 <div className="bubble-meta">

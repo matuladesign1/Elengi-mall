@@ -16,6 +16,7 @@ import { useDebounced } from '@/lib/hooks';
 import { Avatar, ListSkeleton, TypingDots, tap, toast } from '@/components';
 import { ActionSheet, Sheet } from '@/shop';
 import { Photo, ProductBubble, Voice, WelcomeCard, localTime, responseLabel } from '@/chat-parts';
+import { PayLinkCard } from '@/paylink';
 import { C, R, fs, lh } from '@/theme';
 import { Text, TextInput } from '@/text';
 
@@ -296,6 +297,7 @@ export default function Chat() {
           {m.kind === 'voice' && <><Voice path={m.media_path} mine={mine} duration={m.media_duration} />{m.translations?.transcript ? <Text style={{ color: fg, fontSize: fs(14.5) }}>{m.translations.transcript}</Text> : null}</>}
           {m.kind === 'image' && <Photo path={m.media_path} lazy={dataSaver} label={t('tap_to_load')} />}
           {m.kind === 'product' && <ProductBubble p={products[m.product_id]} mine={mine} />}
+          {m.kind === 'payment_link' && m.payment_link_id && <PayLinkCard linkId={m.payment_link_id} />}
           {m.kind === 'call' && <CallLine c={calls[m.call_id]} kindName={m.body} mine={mine} fg={fg} />}
           {m.kind === 'rfq' && (
             <View style={{ gap: 4 }}>
@@ -426,6 +428,7 @@ export default function Chat() {
             ['images-outline', t('photo'), () => sendImage(false)],
             ['camera-outline', t('camera'), () => sendImage(true)],
             ...(product && buyer ? [['cube-outline', t('send_product'), sendProduct]] : []),
+            ...(!buyer && store.id ? [['receipt-outline', t('pl_send_link'), () => { setPlus(false); router.push({ pathname: '/seller/payment-link', params: { conv: id, store: store.id } }); }]] : []),
             ['document-text-outline', t('request_quote'), quote],
             ...(callsOn ? [['call-outline', t('call_voice'), () => call('voice')], ['videocam-outline', t('call_video'), () => call('video')]] : []),
           ] as [string, string, () => void][]).map(([icon, label, fn]) => (

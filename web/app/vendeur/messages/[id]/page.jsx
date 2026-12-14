@@ -39,6 +39,11 @@ export default async function Thread({ params, searchParams }) {
             {c.products && <p style={{ marginTop: 12 }}>Produit : <a href={`/vendeur/produits/${c.products.id}`}>{c.products.title}</a></p>}
           </section>
           <section className="card">
+            <h2>Commande pour ce client</h2>
+            <p className="muted">Préparez la commande (articles, votre prix, livraison, bureaux de retrait) : elle arrive dans cette discussion sous forme de carte avec le bouton « Effectuer le paiement ».</p>
+            <a className="btn small" href={`/vendeur/liens?discussion=${id}#nouveau`}>Préparer une commande</a>
+          </section>
+          <section className="card">
             <h2>Demandes de devis</h2>
             {!rfqs?.length ? <p className="muted">Aucune demande dans cette conversation.</p> : rfqs.map((r) => (
               <div key={r.id} className="side-item">

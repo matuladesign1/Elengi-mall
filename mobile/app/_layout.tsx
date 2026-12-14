@@ -179,6 +179,7 @@ function RootStack() {
       <Stack.Screen name="support/[id]" options={title('support')} />
       <Stack.Screen name="orders" options={title('my_orders')} />
       <Stack.Screen name="order/[id]" options={title('order_details')} />
+      <Stack.Screen name="paylink/[token]" options={title('pl_details')} />
       <Stack.Screen name="pay" options={title('payment')} />
       <Stack.Screen name="payments" options={title('payments')} />
       <Stack.Screen name="payment-methods" options={title('payment_methods')} />

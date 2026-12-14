@@ -27,7 +27,9 @@ export default async function PaymentLinkPage({ params, searchParams }) {
   const mine = v.my_order;
   const pending = mine?.status === 'pending_payment';
   const paid = mine && !['pending_payment', 'cancelled'].includes(mine.status);
-  const choosing = s.user && v.status === 'active' && (!pending || sp.changer === '1');
+  const other = !!s.user && !v.is_seller && v.for_me === false;
+  const choosing = s.user && !other && v.status === 'active' && (!pending || sp.changer === '1');
+  const shipLine = v.ship_days == null ? null : Number(v.ship_days) === 0 ? 'Expédition le jour du paiement' : `Expédition sous ${v.ship_days} jour${Number(v.ship_days) > 1 ? 's' : ''} après le paiement`;
   let pay = null;
   if (s.user && pending) {
     const { data } = await s.supabase.functions.invoke('payments', { body: { action: 'config' } }).catch(() => ({ data: null }));
@@ -44,6 +46,7 @@ export default async function PaymentLinkPage({ params, searchParams }) {
       </header>
       <Flash searchParams={searchParams} />
       {UUID.test(String(sp.paiement ?? '')) ? <PaymentReturn attempt={sp.paiement} cancelled={!!sp.annule} /> : null}
+      {other ? <p className="flash err">Cette commande a été préparée pour un autre client. Écrivez au vendeur pour recevoir la vôtre.</p> : null}
 
       <section className="card">
         <table><thead><tr><th>Article</th><th className="num">Qté</th><th className="num">Prix</th><th className="num">Total</th></tr></thead>
@@ -53,6 +56,13 @@ export default async function PaymentLinkPage({ params, searchParams }) {
           <tfoot><tr><th colSpan={3}>Sous-total</th><th className="num">{money(v.subtotal, cur)}</th></tr></tfoot>
         </table>
         {v.note ? <p><b>Message du vendeur :</b> {v.note}</p> : null}
+        <dl className="kv">
+          {shipLine ? <><dt>Expédition</dt><dd>{shipLine}</dd></> : null}
+          {v.shipping_method ? <><dt>Mode de livraison</dt><dd>{v.shipping_method}</dd></> : null}
+          <dt>Expédié depuis</dt><dd>{[v.store?.city, v.store?.country_code].filter(Boolean).join(', ') || '—'}</dd>
+          <dt>{mine?.number ? 'N° de commande' : 'Référence'}</dt><dd>{mine?.number ?? v.reference}</dd>
+          <dt>Envoyée le</dt><dd>{day(v.created_at)}</dd>
+        </dl>
         <p className="muted">
           {[v.pickup ? 'Retrait gratuit à un bureau du vendeur' : null, v.delivery ? `Livraison : ${money(v.delivery.fee, cur)}` : null].filter(Boolean).join(' · ')}
           {v.status === 'active' ? ` · Valable jusqu’au ${day(v.expires_at)}` : ''}
@@ -133,6 +143,15 @@ export default async function PaymentLinkPage({ params, searchParams }) {
           </form>
         </section>
       ) : null}
+      <section className="card">
+        <h2>Protection Elengi Mall</h2>
+        <ul className="stack" style={{ paddingLeft: 18 }}>
+          <li><b>Paiement sécurisé :</b> vous payez sur la page sécurisée du prestataire (carte ou mobile money) ; Elengi Mall ne voit pas votre numéro de carte.</li>
+          <li><b>Argent protégé :</b> le vendeur n’est payé qu’après la réception de votre commande.</li>
+          <li><b>Litiges et remboursements :</b> en cas de problème, ouvrez un litige depuis la commande ; l’équipe examine et peut vous rembourser.</li>
+          <li><b>Assistance :</b> notre équipe vous répond depuis l’Assistance de l’application Elengi Mall.</li>
+        </ul>
+      </section>
     </main>
   );
 }

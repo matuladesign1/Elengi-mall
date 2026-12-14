@@ -16,7 +16,7 @@ import { ActionSheet, Sheet } from '@/shop';
 import { C, R, fs } from '@/theme';
 import { Text, TextInput } from '@/text';
 
-const KIND_KEY: Record<string, string> = { voice: 'voice', image: 'photo', document: 'photo', product: 'chat', call: 'call_voice', rfq: 'rfq', quote: 'quote' };
+const KIND_KEY: Record<string, string> = { voice: 'voice', image: 'photo', document: 'photo', product: 'chat', call: 'call_voice', rfq: 'rfq', quote: 'quote', payment_link: 'pl_order' };
 
 export default function Messages() {
   const { t, lang, userId, counts, refreshCounts } = useApp();

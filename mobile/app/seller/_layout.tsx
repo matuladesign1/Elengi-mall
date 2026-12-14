@@ -14,6 +14,7 @@ export default function SellerLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="product/[id]" options={{ title: L('Fiche produit', 'Product') }} />
       <Stack.Screen name="calls" options={{ title: L('Appels', 'Calls') }} />
+      <Stack.Screen name="payment-link" options={{ title: L('Lien de paiement', 'Payment link') }} />
       <Stack.Screen name="clients" options={{ title: L('Clients', 'Customers') }} />
       <Stack.Screen name="revenus" options={{ title: L('Mes revenus', 'My earnings') }} />
       <Stack.Screen name="abonnement" options={{ title: L('Mon abonnement', 'My plan') }} />

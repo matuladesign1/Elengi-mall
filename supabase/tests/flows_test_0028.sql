@@ -97,7 +97,7 @@ reset role;
 select 'vue publique : articles, livraison, bureau' as t,
   jsonb_array_length(:'v'::jsonb -> 'items') = 2 and (:'v'::jsonb #>> '{delivery,fee}')::numeric = 7
   and jsonb_array_length(:'v'::jsonb -> 'offices') = 1 and (:'v'::jsonb ->> 'status') = 'active' as ok
-union all select 'vue publique : aucun prix vendeur', position('seller' in :'v') = 0
+union all select 'vue publique : aucun prix vendeur', position('seller_unit' in :'v') = 0 and position('seller_subtotal' in :'v') = 0
 union all select 'jeton invalide : rien', payment_link_view('nimportequoi') is null
 union all select 'anon ne peut pas accepter', not has_function_privilege('anon', 'payment_link_accept(text, text, uuid, jsonb)', 'execute')
 union all select 'anon ne lit pas les liens', not has_table_privilege('anon', 'payment_links', 'select');

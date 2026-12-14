@@ -4,7 +4,7 @@ import { date } from '@/lib/format';
 import LiveRefresh from '@/components/LiveRefresh';
 
 export const metadata = { title: 'Messages' };
-const KIND = { voice: 'Message vocal', image: 'Photo', document: 'Document', call: 'Appel', product: 'Produit partagé', quote: 'Devis', rfq: 'Demande de devis' };
+const KIND = { voice: 'Message vocal', image: 'Photo', document: 'Document', call: 'Appel', product: 'Produit partagé', quote: 'Devis', rfq: 'Demande de devis', payment_link: 'Commande' };
 const flag = (cc) => (cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 
 export default async function Inbox({ searchParams }) {

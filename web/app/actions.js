@@ -947,12 +947,28 @@ export async function createPaymentLink(fd) {
     const deliver = fd.get('deliver') === '1';
     const fee = deliver ? n(fd, 'delivery_fee') : null;
     if (deliver && (fee == null || fee < 0)) throw new Error('Indiquez le prix de la livraison calculé pour ce client (0 si offerte).');
+    const sd = s(fd, 'ship_days');
+    if (sd != null && !/^\d{1,3}$/.test(sd)) throw new Error('Délai d’expédition : un nombre de jours, de 0 à 120.');
+    const shipDays = sd == null ? null : Number(sd);
+    const conv = s(fd, 'conversation_id');
+    if (conv && !/^[0-9a-f-]{36}$/i.test(conv)) throw new Error('Discussion invalide.');
     const r = must(await db.rpc('payment_link_create', {
       p_store: s(fd, 'store_id'), p_items: items, p_delivery_fee: fee, p_pickup: fd.get('pickup') === '1',
       p_offices: fd.getAll('office_id').map(String).filter(Boolean), p_note: s(fd, 'note'),
       p_days: Number(s(fd, 'days') ?? 7), p_currency: s(fd, 'currency'),
+      p_ship_days: shipDays, p_shipping_method: s(fd, 'shipping_method'), p_conversation: conv,
     }));
+    if (conv) return { go: `/vendeur/messages/${conv}?ok=${encodeURIComponent('Commande envoyée dans la discussion : le client peut payer depuis la carte.')}` };
     return { go: `/vendeur/liens?ok=${encodeURIComponent('Lien de paiement créé : copiez-le et envoyez-le à votre client.')}&lien=${r.token}` };
+  });
+}
+
+export async function sendPaymentLink(fd) {
+  return run(fd, async (db) => {
+    const conv = s(fd, 'conversation_id');
+    if (!conv) throw new Error('Choisissez la discussion du client.');
+    must(await db.rpc('payment_link_send', { p_link: s(fd, 'id'), p_conversation: conv }));
+    return { go: `/vendeur/messages/${conv}?ok=${encodeURIComponent('Commande envoyée dans la discussion.')}` };
   });
 }
 
