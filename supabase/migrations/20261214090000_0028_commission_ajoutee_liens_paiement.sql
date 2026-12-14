@@ -124,6 +124,8 @@ create trigger platform_settings_reprice after insert or update on public.platfo
   for each row execute function private.reprice_on_settings();
 
 -- Prix déjà en ligne : ils deviennent les prix des vendeurs, et le prix affiché inclut la commission
+-- (écriture interne : sans ce drapeau, le déclencheur ci-dessus garderait l'ancien prix vendeur vide)
+select set_config('elengi.finance', 'on', true);
 update public.price_tiers set seller_unit_price = unit_price where seller_unit_price is null;
 update public.product_variants set seller_price = price where seller_price is null and price is not null;
 select private.reprice_products(null);
