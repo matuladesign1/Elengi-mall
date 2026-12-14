@@ -41,6 +41,7 @@ export function sellerMenu(store, c = {}) {
     { key: 'sales', icon: 'cart', fr: 'Ventes', en: 'Sales', items: [
       { fr: 'Demandes et devis', en: 'Requests and quotes', href: '/vendeur/demandes', n: (c.rfqs ?? 0) + (c.quoteChanges ?? 0) },
       { fr: 'Commandes', en: 'Orders', href: '/vendeur/commandes', n: (c.prepare ?? 0) + (c.ship ?? 0) },
+      { fr: 'Liens de paiement', en: 'Payment links', href: '/vendeur/liens' },
       { fr: 'Coupons', en: 'Coupons', href: '/vendeur/coupons' },
     ] },
     { key: 'customers', icon: 'users', fr: 'Clients', en: 'Customers', items: [

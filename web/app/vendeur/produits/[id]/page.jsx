@@ -13,7 +13,7 @@ export default async function EditProduct({ params, searchParams }) {
   const { id } = await params;
   const here = `/vendeur/produits/${id}`;
   const { data: p } = await s.supabase.from('products')
-    .select('*, product_media(id, path, sort, kind), price_tiers(id, min_qty, unit_price), product_variants(id, name, price, stock, sku, created_at)')
+    .select('*, product_media(id, path, sort, kind), price_tiers(id, min_qty, unit_price, seller_unit_price), product_variants(id, name, price, stock, sku, created_at)')
     .eq('id', id).maybeSingle();
   if (!p) notFound();
   const [{ data: cats }, { data: currencies }, { data: certs }] = await Promise.all([
@@ -73,16 +73,18 @@ export default async function EditProduct({ params, searchParams }) {
         <section className="card">
           <h2>Prix par quantité</h2>
           {!tiers.length ? <Empty>Aucun prix : ajoutez au moins un palier.</Empty> : (
-            <table><thead><tr><th>À partir de</th><th className="num">Prix unitaire</th><th></th></tr></thead>
+            <table><thead><tr><th>À partir de</th><th className="num">Vous recevez</th><th className="num">Prix client</th><th></th></tr></thead>
               <tbody>{tiers.map((t) => (
-                <tr key={t.id}><td>{t.min_qty} {UNITS[p.unit]}</td><td className="num">{money(t.unit_price, p.currency)}</td>
+                <tr key={t.id}><td>{t.min_qty} {UNITS[p.unit]}</td><td className="num">{money(t.seller_unit_price ?? t.unit_price, p.currency)}</td>
+                  <td className="num">{money(t.unit_price, p.currency)}</td>
                   <td><form action={deleteTier}><input type="hidden" name="id" value={t.id} /><Back to={here} /><button className="linkish">Retirer</button></form></td></tr>
               ))}</tbody></table>
           )}
+          <p className="muted">Saisissez le prix que vous voulez recevoir. Le prix client ajoute la commission d’Elengi Mall (5 % en formule Free, 3 % en Premium et Business) ; à la vente, vous recevez exactement votre prix.</p>
           <form action={addTier} className="row" style={{ marginTop: 12 }}>
             <input type="hidden" name="product_id" value={p.id} /><Back to={here} />
             <label>Quantité minimale<input name="min_qty" type="number" min="1" required /></label>
-            <label>Prix unitaire ({p.currency})<input name="unit_price" inputMode="decimal" required /></label>
+            <label>Votre prix unitaire ({p.currency})<input name="unit_price" inputMode="decimal" required /></label>
             <button className="btn ghost">Ajouter</button>
           </form>
           <h3 className="h3" style={{ marginTop: 18 }}>Options (couleur, taille, conditionnement…)</h3>

@@ -1,4 +1,6 @@
 -- Parcours complets joués avec les vrais rôles (RLS active) : ./run_local.sh flows_test.sql
+-- Ces tests datent d’avant la commission ajoutée (module 6) : ils vérifient le mode « commission déduite ».
+update platform_settings set value = '"deducted"'::jsonb where key = 'commission_mode';
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \set admin '00000000-0000-0000-0000-00000000000a'

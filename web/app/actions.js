@@ -908,3 +908,68 @@ export async function payDeliveryWithdrawal(fd) {
     must(await db.rpc('delivery_withdrawal_pay', { p_withdrawal: s(fd, 'withdrawal_id'), p_reference: s(fd, 'reference') }));
   }, 'Retrait enregistré comme payé.');
 }
+
+// ---------- Bureaux de retrait et liens de paiement (migration 0028) ----------
+export async function saveOffice(fd) {
+  return run(fd, async (db) => {
+    const row = {
+      name: s(fd, 'name'), city: s(fd, 'city'), commune: s(fd, 'commune'), street: s(fd, 'street'),
+      details: s(fd, 'details'), phone: s(fd, 'phone'), hours: s(fd, 'hours'), updated_at: new Date().toISOString(),
+    };
+    if (!row.name || !row.city || !row.street) throw new Error('Nom, ville et adresse du bureau sont requis.');
+    const id = s(fd, 'id');
+    if (id) changed(await db.from('store_offices').update(row).eq('id', id).select('id'));
+    else must(await db.from('store_offices').insert({ ...row, store_id: s(fd, 'store_id') }));
+  }, 'Bureau enregistré.');
+}
+
+export async function setOfficeActive(fd) {
+  return run(fd, async (db) => {
+    changed(await db.from('store_offices').update({ is_active: s(fd, 'active') === '1', updated_at: new Date().toISOString() })
+      .eq('id', s(fd, 'id')).select('id'));
+  }, 'Bureau mis à jour.');
+}
+
+export async function createPaymentLink(fd) {
+  return run(fd, async (db) => {
+    const products = fd.getAll('product_id'); const qtys = fd.getAll('quantity'); const prices = fd.getAll('price'); const descs = fd.getAll('description');
+    const items = [];
+    for (let i = 0; i < qtys.length; i++) {
+      const pid = String(products[i] ?? '').trim(); const desc = String(descs[i] ?? '').trim();
+      const qty = String(qtys[i] ?? '').trim(); const price = String(prices[i] ?? '').trim().replace(/\s/g, '').replace(',', '.');
+      if (!pid && !desc) continue;
+      if (!/^\d{1,7}$/.test(qty) || Number(qty) < 1) throw new Error(`Ligne ${i + 1} : quantité invalide.`);
+      if (price && !/^\d{1,10}(\.\d{1,2})?$/.test(price)) throw new Error(`Ligne ${i + 1} : prix invalide.`);
+      if (!pid && !price) throw new Error(`Ligne ${i + 1} : indiquez votre prix pour un article hors catalogue.`);
+      items.push({ ...(pid ? { product_id: pid } : {}), ...(desc ? { description: desc } : {}), quantity: Number(qty), ...(price ? { price } : {}) });
+    }
+    if (!items.length) throw new Error('Ajoutez au moins un article.');
+    const deliver = fd.get('deliver') === '1';
+    const fee = deliver ? n(fd, 'delivery_fee') : null;
+    if (deliver && (fee == null || fee < 0)) throw new Error('Indiquez le prix de la livraison calculé pour ce client (0 si offerte).');
+    const r = must(await db.rpc('payment_link_create', {
+      p_store: s(fd, 'store_id'), p_items: items, p_delivery_fee: fee, p_pickup: fd.get('pickup') === '1',
+      p_offices: fd.getAll('office_id').map(String).filter(Boolean), p_note: s(fd, 'note'),
+      p_days: Number(s(fd, 'days') ?? 7), p_currency: s(fd, 'currency'),
+    }));
+    return { go: `/vendeur/liens?ok=${encodeURIComponent('Lien de paiement créé : copiez-le et envoyez-le à votre client.')}&lien=${r.token}` };
+  });
+}
+
+export async function cancelPaymentLink(fd) {
+  return run(fd, async (db) => { must(await db.rpc('payment_link_cancel', { p_link: s(fd, 'id') })); }, 'Lien annulé.');
+}
+
+export async function acceptPaymentLink(fd) {
+  return run(fd, async (db) => {
+    const token = s(fd, 'token');
+    if (!/^[0-9a-f]{32}$/.test(token ?? '')) throw new Error('Lien invalide.');
+    const choice = s(fd, 'choice');
+    must(await db.rpc('payment_link_accept', {
+      p_token: token, p_choice: choice, p_office: choice === 'pickup' ? s(fd, 'office_id') : null,
+      p_address: { full_name: s(fd, 'full_name'), phone: s(fd, 'phone'), city: s(fd, 'city'), commune: s(fd, 'commune'),
+                   street: s(fd, 'street'), details: s(fd, 'details') },
+    }));
+    return { go: `/lien/${token}?ok=${encodeURIComponent('Commande prête : choisissez votre moyen de paiement.')}` };
+  });
+}

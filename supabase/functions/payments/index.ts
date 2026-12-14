@@ -46,6 +46,12 @@ const serviceKey = () => env('SUPABASE_SERVICE_ROLE_KEY') || firstKey(env('SUPAB
 const RETURN = env('PAYMENT_RETURN_URL') || 'https://elengi-mall-admin.vercel.app/paiement/retour';
 const WEB = (() => { try { return new URL(RETURN).origin; } catch { return 'https://elengi-mall-admin.vercel.app'; } })();
 const RETURN_PAGES: Record<string, string> = { abonnement: '/vendeur/abonnement', publicite: '/vendeur/publicite' };
+// Commande ouverte depuis un lien de paiement (web) : retour sur la page du lien, sinon page de retour vers l'application
+function orderReturn(body: any): { ok: string; cancel: string } | null {
+  const m = typeof body?.return_to === 'string' ? /^lien:([0-9a-f]{32})$/.exec(body.return_to) : null;
+  if (!m) return null;
+  return { ok: `${WEB}/lien/${m[1]}?paiement=`, cancel: `${WEB}/lien/${m[1]}?annule=1&paiement=` };
+}
 const MOBILE = ['mpesa', 'airtel_money', 'orange_money', 'afrimoney', 'mobile_money'];
 const STRIPE_VERSION = '2024-06-20';
 
@@ -359,6 +365,7 @@ Deno.serve(async (req) => {
       case 'pay_card': {
         const { data: att, error } = await db.rpc('start_online_payment', { p_orders: body.orders, p_provider: 'stripe' });
         if (error) throw new PayError(error.message);
+        const back = orderReturn(body);
         const attempt = { ...att, payer_id: me.id, provider: 'stripe' };
         const customer = await customerFor(admin, me);
         const currency = String(att.currency);
@@ -390,7 +397,8 @@ Deno.serve(async (req) => {
           payment_intent_data: { description, metadata: { attempt_id: att.id }, ...(body.save ? { setup_future_usage: 'on_session' } : {}) },
           metadata: { attempt_id: att.id },
           expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-          success_url: `${RETURN}?etat=ok&attempt=${att.id}`, cancel_url: `${RETURN}?etat=annule&attempt=${att.id}`,
+          success_url: back ? `${back.ok}${att.id}` : `${RETURN}?etat=ok&attempt=${att.id}`,
+          cancel_url: back ? `${back.cancel}${att.id}` : `${RETURN}?etat=annule&attempt=${att.id}`,
         }, { idem: `checkout-${att.id}` });
         await admin.from('payment_attempts').update({ provider_ref: s.id }).eq('id', att.id);
         await close(admin, att.id, 'requires_action');
@@ -400,6 +408,7 @@ Deno.serve(async (req) => {
       case 'pay_mobile': {
         const { data: att, error } = await db.rpc('start_online_payment', { p_orders: body.orders, p_provider: 'cinetpay' });
         if (error) throw new PayError(error.message);
+        const back = orderReturn(body);
         const tx = String(att.id).replaceAll('-', '');
         const { data: prof } = await admin.from('profiles').select('full_name').eq('id', me.id).maybeSingle();
         const [first, ...rest] = String(prof?.full_name ?? 'Client Elengi').split(' ');
@@ -407,7 +416,7 @@ Deno.serve(async (req) => {
           transaction_id: tx, amount: Number(att.amount), currency: att.currency,
           description: `Elengi Mall ${(att.numbers ?? []).join(' ')}`.replace(/[#/$_&]/g, ' '),
           notify_url: `${env('SUPABASE_URL')}/functions/v1/cinetpay-notify`,
-          return_url: `${RETURN}?etat=ok&attempt=${att.id}`,
+          return_url: back ? `${back.ok}${att.id}` : `${RETURN}?etat=ok&attempt=${att.id}`,
           channels: 'MOBILE_MONEY', lang: lang === 'en' ? 'en' : 'fr', metadata: att.id,
           customer_name: rest.join(' ') || first, customer_surname: first,
           ...(typeof body.phone === 'string' && /^\+?[0-9 ]{9,16}$/.test(body.phone) ? { customer_phone_number: body.phone.replace(/\s/g, '') } : {}),
