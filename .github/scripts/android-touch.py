@@ -25,7 +25,7 @@ def say(msg):
 
 def adb(*args, timeout=60):
     try:
-        return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout).stdout
+        return subprocess.run(['adb', *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout).stdout
     except subprocess.TimeoutExpired:
         return ''
 
