@@ -1,6 +1,7 @@
 // L'essentiel des graphiques : ce qu'il faut retenir, calculé sur les mêmes données qu'eux
 // (fonctions admin_overview et seller_overview). Fonctions pures, sans accès à la base, vérifiées par
 // insights.test.mjs. Rien n'est estimé : quand il y a trop peu de données pour conclure, la phrase le dit.
+// Même fichier dans web/lib (consoles) et mobile/src (espace vendeur de l'application) : le test le vérifie.
 
 const LOC = { fr: 'fr-FR', en: 'en-US' };
 const N = (v) => Number(v) || 0;
@@ -34,7 +35,12 @@ export function formats(lang) {
       return `${new Intl.NumberFormat(loc, { maximumFractionDigits: d }).format(shown)}${en ? '' : NB}%`;
     },
     day: (d) => df({ weekday: 'long', day: 'numeric', month: 'long' }).format(at(d)),
-    range: (a, b) => df({ day: 'numeric', month: 'long' }).formatRange(at(a), at(b)),
+    // Écrit à la main : le moteur JavaScript d'Android ne connaît pas formatRange
+    range: (a, b) => {
+      const d = (x) => Number(x.slice(8)), m = (x) => df({ month: 'long' }).format(at(x)), one = (x) => (en ? `${m(x)} ${d(x)}` : `${d(x)} ${m(x)}`);
+      if (a.slice(0, 7) !== b.slice(0, 7)) return `${one(a)} – ${one(b)}`;
+      return en ? `${m(a)} ${d(a)}–${d(b)}` : `${d(a)}–${d(b)} ${m(a)}`;
+    },
     month: (m) => df({ month: 'long' }).format(at(`${m}-15`)),
     period: (days) => (days === 365 ? (en ? '12 months' : '12 mois') : `${days} ${en ? 'days' : 'jours'}`),
   };
@@ -373,6 +379,6 @@ export function sellerInsights(o, { lang = 'fr', days = 30 } = {}) {
 // Texte à partager (message, e-mail) : le même contenu que l'écran
 export function shareText({ name, days, lang = 'fr', items, date = new Date() }) {
   const f = formats(lang);
-  const when = new Intl.DateTimeFormat(LOC[lang] ?? LOC.fr, { dateStyle: 'long', timeZone: 'Africa/Kinshasa' }).format(date);
+  const when = new Intl.DateTimeFormat(LOC[lang] ?? LOC.fr, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Kinshasa' }).format(date);
   return [`${name} · ${f.en ? 'Key points' : 'L’essentiel'} (${f.period(days)}, ${when})`, ...items.map((x) => `• ${x.title}. ${x.text}`)].join('\n');
 }

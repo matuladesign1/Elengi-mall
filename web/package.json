@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test lib/insights.test.mjs lib/releases.test.mjs"
+    "test": "node --test lib/insights.test.mjs lib/releases.test.mjs lib/call-session.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

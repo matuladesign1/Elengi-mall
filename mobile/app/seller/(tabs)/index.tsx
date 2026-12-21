@@ -2,7 +2,7 @@
 // recalculée à chaque ouverture et en direct quand une commande ou un message arrive.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, Share, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,8 +14,15 @@ import { Avatar, EmptyState, FadeIn, PressScale, Skeleton, tap } from '@/compone
 import { C, R, fs, lh, shadow } from '@/theme';
 import { Text } from '@/text';
 import { Bars, CountUp, Delta, ORDER, Panel, STORE, Spark, StatusPill, ago, setMode, textMuted, useL, useMoney, useMyStore } from '@/seller/kit';
+import { byWeek, isWeekly, sellerInsights, shareText } from '@/insights';
 
 const PERIODS = [7, 30, 90, 365];
+
+// Points à retenir (mêmes calculs que l'espace vendeur du site) : icône, couleur et écran de l'application
+const ICON: Record<string, any> = { wallet: 'wallet-outline', clock: 'time-outline', eye: 'eye-outline', star: 'star-outline', layers: 'layers-outline', check: 'checkmark-circle-outline', alert: 'warning-outline' };
+const TONES: Record<string, [string, string]> = { good: [C.goodBg, C.good], warn: [C.waitBg, C.wait], bad: ['#FDE3E6', C.danger], info: ['#F1ECEE', C.muted] };
+const SCREEN: Record<string, string> = { '/vendeur/commandes': '/seller/orders', '/vendeur/demandes': '/seller/more', '/vendeur/messages': '/seller/messages', '/vendeur/produits': '/seller/products', '/vendeur/reversements': '/seller/revenus' };
+const screenOf = (href: string) => SCREEN[href] ?? href.replace('/vendeur/produits/', '/seller/product/');
 
 function Kpi({ icon, label, value, prev, series, color, onPress, format }: { icon: any; label: string; value: number; prev: number; series?: number[]; color: string; onPress?: () => void; format: (v: number) => string }) {
   return (
@@ -100,6 +107,10 @@ export default function SellerDashboard() {
     { key: 'products_rejected', icon: 'alert-circle-outline', text: L('Produits refusés à corriger', 'Rejected products to fix'), go: '/seller/products' },
   ].map((x) => ({ ...x, n: Number(pend[x.key]) || 0 })).filter((x) => x.n > 0);
   const pay = o?.payouts ?? {};
+  const en = lang === 'en' ? 'en' : 'fr';
+  const key = k ? sellerInsights(o, { lang: en, days }) : null;
+  const points = (key?.items ?? []).filter((x: any) => x.key !== 'todo'); // les actions sont détaillées dans « À traiter maintenant »
+  const daily = o?.sales_daily ?? [];
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 30 }}
@@ -141,12 +152,32 @@ export default function SellerDashboard() {
           </View>
           {k ? <Delta cur={Number(k.revenue.value) || 0} prev={Number(k.revenue.prev) || 0} /> : null}
         </View>
-        {o ? <Bars points={o.sales_daily ?? []} height={110} /> : <Skeleton h={110} />}
+        {o ? <Bars points={isWeekly(daily.length) ? byWeek(daily) : daily} height={110} /> : <Skeleton h={110} />}
         <View style={{ flexDirection: 'row', gap: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: C.brand }} /><Text style={textMuted}>{L('Période en cours', 'This period')}</Text></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: '#F4D6DF' }} /><Text style={textMuted}>{L('Période précédente', 'Previous period')}</Text></View>
         </View>
+        {key ? <Text style={{ fontSize: fs(14), lineHeight: lh(19), color: C.text }}>{key.notes.sales}</Text> : null}
       </FadeIn>
+
+      {key ? (
+        <FadeIn delay={40}>
+          <Panel title={L('Ce qu’il faut retenir', 'What to remember')} action={L('Partager', 'Share')}
+            onAction={() => { Share.share({ message: shareText({ name: store?.name ?? 'Elengi Mall', days, lang: en, items: key.items }) }).catch(() => undefined); }}>
+            {points.map((x: any, i: number) => (
+              <PressScale key={x.key} onPress={() => router.push(screenOf(x.href) as any)} scale={0.98}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line, paddingTop: i ? 12 : 0 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: TONES[x.tone][0], alignItems: 'center', justifyContent: 'center' }}><Ionicons name={ICON[x.icon] ?? 'information-circle-outline'} size={19} color={TONES[x.tone][1]} /></View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: fs(15), lineHeight: lh(20), color: C.ink, fontWeight: '700' }}>{x.title}</Text>
+                  <Text style={textMuted}>{x.text}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={C.faint} />
+              </PressScale>
+            ))}
+          </Panel>
+        </FadeIn>
+      ) : null}
 
       {!verified && store ? (
         <FadeIn delay={60} style={{ marginHorizontal: 14, marginTop: 12, flexDirection: 'row', gap: 10, backgroundColor: C.waitBg, borderRadius: R.md, padding: 12 }}>

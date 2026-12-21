@@ -89,6 +89,11 @@ test('sur un an, regroupement par semaine sans perdre un jour', () => {
   for (const n of [1, 6, 7, 8, 13, 14, 15, 121]) assert.equal(byWeek(year.slice(0, n)).reduce((a, x) => a + x.cur, 0), (n * (n + 1)) / 2);
 });
 
+test('semaine à cheval sur deux mois, en français et en anglais', () => {
+  assert.equal(flat(formats('fr').range('2026-11-28', '2026-12-04')), '28 novembre – 4 décembre');
+  assert.equal(formats('en').range('2026-12-15', '2026-12-21'), 'December 15–21');
+});
+
 test('concentration : signalée à partir de la moitié des ventes et de deux boutiques', () => {
   const s = (a, b) => [{ name: 'Lisanga', revenue: a }, { name: 'Kin Bois', revenue: b }];
   assert.equal(flat(sellersNote(s(710, 290), 1000, 'fr')), 'Lisanga fait 71 % des ventes payées.');

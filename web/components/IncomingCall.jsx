@@ -8,15 +8,23 @@ import { createBrowserClient } from '@supabase/ssr';
 export const browserClient = () => createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 const RING_MS = 45_000;
 
+// Ce que l'écran d'appel affiche de l'acheteur : nom, pays, produit de la conversation
+const peerOf = (info) => ({
+  name: info?.buyer?.name || 'Client',
+  sub: ['Client', info?.buyer?.country_code && new Intl.DisplayNames(['fr'], { type: 'region' }).of(info.buyer.country_code)].filter(Boolean).join(' · '),
+  product: info?.product?.title ?? '',
+});
+
 // Rejoint l'appel : identifiants gardés le temps d'ouvrir /appel (jamais dans l'adresse)
-export async function answerCall(supabase, callId) {
+export async function answerCall(supabase, callId, conversationId) {
+  const info = conversationId ? supabase.rpc('conversation_info', { p_conv: conversationId }).then((r) => r.data, () => null) : null;
   const { data, error } = await supabase.functions.invoke('call-token', { body: { call_id: callId } });
   if (error || !data?.token) {
     let code = '';
     try { code = (await error?.context?.json?.())?.error ?? ''; } catch { /* réponse illisible */ }
     return code === 'call_finished' ? 'finished' : 'error';
   }
-  sessionStorage.setItem('elengi_call', JSON.stringify({ ...data, lang: 'fr', back: window.location.pathname }));
+  sessionStorage.setItem('elengi_call', JSON.stringify({ ...data, lang: 'fr', back: window.location.pathname, peer: peerOf(await info) }));
   window.location.href = '/appel';
   return 'ok';
 }
@@ -25,7 +33,7 @@ export const declineCall = (supabase, callId) => supabase.functions.invoke('call
 export default function IncomingCall({ me }) {
   const supabase = useMemo(browserClient, []);
   const [call, setCall] = useState(null);
-  const [name, setName] = useState('');
+  const [peer, setPeer] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const seen = useRef(new Set());
@@ -36,8 +44,8 @@ export default function IncomingCall({ me }) {
     if (!c || c.caller_id === me || c.status !== 'ringing' || seen.current.has(c.id)) return;
     if (c.started_at && Date.now() - Date.parse(c.started_at) > RING_MS) return;
     seen.current.add(c.id);
-    setCall(c); setNote(''); setName('');
-    supabase.rpc('conversation_info', { p_conv: c.conversation_id }).then(({ data }) => setName(data?.buyer?.name || 'Client'));
+    setCall(c); setNote(''); setPeer(null);
+    supabase.rpc('conversation_info', { p_conv: c.conversation_id }).then(({ data }) => setPeer(peerOf(data)));
     try { const a = new Audio('/sons/sonnerie.wav'); a.loop = true; a.play().catch(() => {}); audio.current = a; } catch { /* son indisponible */ }
   }
 
@@ -63,23 +71,24 @@ export default function IncomingCall({ me }) {
 
   if (!call) return null;
   const video = call.kind === 'video';
-  const btn = { border: 0, borderRadius: 999, padding: '12px 22px', fontWeight: 800, fontSize: 15, color: '#fff', cursor: 'pointer' };
   return (
-    <div role="alertdialog" aria-label="Appel entrant" style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1000, width: 320, maxWidth: 'calc(100vw - 40px)', background: '#1A0009', color: '#fff', borderRadius: 22, padding: 20, boxShadow: '0 18px 50px rgba(42,10,20,.35)' }}>
-      <p style={{ margin: 0, fontSize: 13, color: '#FFD6E0' }}>{video ? 'Appel vidéo entrant' : 'Appel vocal entrant'}</p>
-      <p style={{ margin: '4px 0 16px', fontSize: 20, fontWeight: 800 }}>{name || 'Client'}</p>
-      {note && <p style={{ margin: '0 0 12px', fontSize: 14, color: '#FFB3C4' }}>{note}</p>}
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button type="button" disabled={busy} style={{ ...btn, background: '#D32F2F', flex: 1 }}
+    <div role="alertdialog" aria-label="Appel entrant" className="call-card">
+      <p className="call-pill"><img src="/icon.png" alt="" width="22" height="22" />{video ? 'Appel vidéo entrant' : 'Appel audio entrant'}</p>
+      <p className="call-card-name">{peer?.name ?? 'Client'}</p>
+      {peer?.sub && <p className="call-sub">{peer.sub}</p>}
+      {peer?.product && <p className="call-hint">À propos de {peer.product}</p>}
+      {note && <p className="call-hint" role="alert">{note}</p>}
+      <div className="call-card-keys">
+        <button type="button" className="no" disabled={busy}
           onClick={async () => { stopRing(); setBusy(true); await declineCall(supabase, call.id); setBusy(false); setCall(null); }}>Refuser</button>
-        <button type="button" disabled={busy} style={{ ...btn, background: '#1E9E5A', flex: 1 }}
+        <button type="button" className="yes" disabled={busy}
           onClick={async () => {
             stopRing(); setBusy(true);
-            const r = await answerCall(supabase, call.id);
+            const r = await answerCall(supabase, call.id, call.conversation_id);
             setBusy(false);
             if (r === 'finished') { setCall(null); }
             else if (r === 'error') setNote('Connexion impossible. Réessayez.');
-          }}>{busy ? '…' : 'Répondre'}</button>
+          }}>{busy ? 'Connexion…' : 'Répondre'}</button>
       </div>
     </div>
   );
@@ -91,7 +100,7 @@ export function CallAnswer({ supabase, callId, me }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
-    supabase.from('calls').select('id, status, caller_id, started_at').eq('id', callId).maybeSingle().then(({ data }) => { if (alive) setC(data); });
+    supabase.from('calls').select('id, status, caller_id, conversation_id, started_at').eq('id', callId).maybeSingle().then(({ data }) => { if (alive) setC(data); });
     const ch = supabase.channel(`appel-${callId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls', filter: `id=eq.${callId}` }, (p) => setC(p.new))
       .subscribe();
@@ -100,7 +109,7 @@ export function CallAnswer({ supabase, callId, me }) {
   if (!c) return null;
   if (c.status === 'ringing' && c.caller_id !== me && Date.now() - Date.parse(c.started_at) < RING_MS) {
     return <button type="button" className="btn small" disabled={busy} style={{ background: '#1E9E5A', borderColor: '#1E9E5A', marginTop: 6 }}
-      onClick={async () => { setBusy(true); await answerCall(supabase, callId); setBusy(false); }}>Répondre</button>;
+      onClick={async () => { setBusy(true); await answerCall(supabase, callId, c.conversation_id); setBusy(false); }}>Répondre</button>;
   }
   const label = { missed: 'Manqué', declined: 'Refusé', ended: 'Terminé', active: 'En cours' }[c.status];
   return label ? <span className="muted"> · {label}</span> : null;
