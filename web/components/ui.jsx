@@ -1,7 +1,8 @@
 import { LABELS, tone } from '@/lib/format';
 
-export function Status({ value }) {
-  return <span className={`pill ${tone(value)}`}>{LABELS[value] ?? value}</span>;
+// map : libellés propres à une liste (une commande est « annulée », un paiement « annulé »)
+export function Status({ value, map }) {
+  return <span className={`pill ${tone(value)}`}>{map?.[value]?.fr ?? LABELS[value] ?? value}</span>;
 }
 
 export function PageHead({ title, sub, children }) {

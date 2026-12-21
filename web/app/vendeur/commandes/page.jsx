@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getSession, myStore } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { money, date, SHIP_STEPS } from '@/lib/format';
+import { ORDER_STATUS } from '@/lib/console-labels';
 import { sellerOrderStatus, addShipmentEvent } from '@/app/actions';
 
 // Étapes que le vendeur peut ajouter ; la livraison est confirmée par l'acheteur dans l'application (elle libère le paiement)
@@ -53,13 +54,13 @@ export default async function SellerOrders({ searchParams }) {
           <thead><tr><th>N°</th><th>Articles</th><th className="num">Total</th><th className="num">Vous recevez</th><th>Statut</th><th>Créée le</th><th>Action</th></tr></thead>
           <tbody>{orders.map((o) => (
             <tr key={o.id}>
-              <td><b>{o.number}</b></td>
+              <td className="nw"><b>{o.number}</b></td>
               <td className="muted">{(o.order_items ?? []).map((i) => `${i.quantity} × ${i.description}`).join(', ')}
                 {o.shipments?.tracking_number && <div>Suivi : {o.shipments.carrier} {o.shipments.tracking_number}</div>}</td>
               <td className="num">{money(o.total, o.currency)}</td>
               <td className="num">{money(o.total - o.commission_amount - (o.delivery_mode === 'elengi' ? Number(o.shipping_fee) : 0), o.currency)}
                 {o.delivery_mode === 'elengi' && <div className="muted">hors livraison Elengi ({money(o.shipping_fee, o.currency)})</div>}</td>
-              <td><Status value={o.status} /></td>
+              <td><Status value={o.status} map={ORDER_STATUS} /></td>
               <td className="muted">{date(o.created_at)}</td>
               <td>
                 {o.status === 'paid' && (

@@ -1,6 +1,7 @@
 import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Tabs, Status, Back, Empty } from '@/components/ui';
 import { money, date } from '@/lib/format';
+import { ORDER_ACTIONS, ORDER_NEXT, ORDER_STATUS } from '@/lib/console-labels';
 import { staffOrderStatus } from '@/app/actions';
 
 export const metadata = { title: 'Commandes' };
@@ -28,25 +29,24 @@ export default async function Orders({ searchParams }) {
           <thead><tr><th>N°</th><th>Acheteur</th><th>Boutique</th><th>Articles</th><th className="num">Total</th><th>Statut</th><th>Créée le</th>{manage && <th>Action</th>}</tr></thead>
           <tbody>{orders.map((o) => (
             <tr key={o.id}>
-              <td><b>{o.number}</b></td>
+              <td className="nw"><b>{o.number}</b></td>
               <td>{name[o.buyer_id] || <span className="muted">—</span>}</td>
               <td>{o.stores?.name}</td>
               <td className="muted">{(o.order_items ?? []).map((i) => `${i.quantity} × ${i.description}`).join(', ')}</td>
               <td className="num">{money(o.total, o.currency)}</td>
-              <td><Status value={o.status} /></td>
+              <td><Status value={o.status} map={ORDER_STATUS} /></td>
               <td className="muted">{date(o.created_at)}</td>
               {manage && (
-                <td>
+                <td>{ORDER_NEXT[o.status]?.length ? (
                   <form action={staffOrderStatus} className="inline">
                     <input type="hidden" name="id" value={o.id} /><Back to={here} />
-                    <select name="status" defaultValue="completed">
-                      <option value="completed">Terminer</option>
-                      <option value="disputed">Placer en litige</option>
-                      <option value="cancelled">Annuler</option>
+                    <select name="status" defaultValue="" required aria-label={`Action sur la commande ${o.number}`}>
+                      <option value="" disabled>Choisir…</option>
+                      {ORDER_NEXT[o.status].map((k) => <option key={k} value={k}>{ORDER_ACTIONS[k]}</option>)}
                     </select>
                     <button className="btn small ghost">Appliquer</button>
                   </form>
-                </td>
+                ) : <span className="muted">Commande close</span>}</td>
               )}
             </tr>
           ))}</tbody>

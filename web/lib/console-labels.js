@@ -12,6 +12,15 @@ export const ORDER_STATUS = {
   disputed: { fr: 'En litige', en: 'Disputed', tone: 'bad' },
 };
 
+// Ce que l'équipe peut décider selon le statut : jamais « terminer » avant le paiement, rien sur une commande close.
+// « Payée », « remboursée » et « paiement attendu » viennent du prestataire de paiement (la base refuse de les choisir).
+export const ORDER_ACTIONS = { completed: 'Terminer', disputed: 'Placer en litige', cancelled: 'Annuler' };
+export const ORDER_NEXT = {
+  pending_payment: ['cancelled'], paid: ['completed', 'disputed', 'cancelled'], preparing: ['completed', 'disputed', 'cancelled'],
+  shipped: ['completed', 'disputed', 'cancelled'], delivered: ['completed', 'disputed', 'cancelled'],
+  disputed: ['completed', 'cancelled'], completed: ['disputed'], cancelled: [], refunded: [],
+};
+
 // États regroupés pour les graphiques ; tone : couleur fixe (--st-… dans console.css)
 export const ORDER_GROUPS = [
   { key: 'done', fr: 'Livrées', en: 'Delivered', tone: 'good', keys: ['delivered', 'completed'] },

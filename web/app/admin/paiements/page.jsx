@@ -1,6 +1,7 @@
 import { staffPage } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
 import { money, date } from '@/lib/format';
+import { ORDER_STATUS } from '@/lib/console-labels';
 import { confirmTransfer, setPayoutStatus, requestPayoutRelease } from '@/app/actions';
 
 export const metadata = { title: 'Paiements' };
@@ -52,7 +53,7 @@ export default async function Payments({ searchParams }) {
             <thead><tr><th>Commande</th><th>Boutique</th><th className="num">Montant</th><th>Statut</th><th>Versé le</th>{manage && <th>Action</th>}</tr></thead>
             <tbody>{payouts.map((p) => (
               <tr key={p.id}>
-                <td>{p.orders?.number} <Status value={p.orders?.status} /></td><td>{p.stores?.name}</td><td className="num">{money(p.amount, p.currency)}</td>
+                <td>{p.orders?.number} <Status value={p.orders?.status} map={ORDER_STATUS} /></td><td>{p.stores?.name}</td><td className="num">{money(p.amount, p.currency)}</td>
                 <td><Status value={p.status} /></td><td className="muted">{date(p.released_at)}{p.provider_ref ? ` · ${p.provider_ref}` : ''}</td>
                 {manage && (
                   <td>
