@@ -883,6 +883,8 @@ begin
     'cfg', private.boost_cfg(), 'currency', v_cur, 'credit', v_cred, 'reserved', v_res, 'available', v_cred - v_res,
     'min_topup', coalesce((select (value #>> '{}')::numeric from public.platform_settings where key = 'ads_min_topup'), 5),
     'open_topup', (select to_jsonb(t) from public.ad_topups t where t.store_id = p_store and t.status = 'open'),
+    'topups', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'number', t.number, 'amount', t.amount, 'currency', t.currency, 'status', t.status, 'created_at', t.created_at,
+        'paid_at', t.paid_at, 'method', t.payment_method) order by t.created_at desc) from (select * from public.ad_topups where store_id = p_store and status in ('open', 'paid') order by created_at desc limit 12) t), '[]'::jsonb),
     'days', v_days,
     'totals', (select jsonb_build_object(
         'spend', round(coalesce(sum(d.spend) filter (where d.day >= v_from), 0), 2), 'spend_prev', round(coalesce(sum(d.spend) filter (where d.day < v_from), 0), 2),
@@ -970,7 +972,12 @@ begin
                       from (select * from public.ad_campaign_split where campaign_id = c.id and kind = 'city' order by impressions desc limit 12) x), '[]'::jsonb),
     'conversions', coalesce((select jsonb_agg(jsonb_build_object('kind', v.kind, 'day', (v.at at time zone 'Africa/Kinshasa')::date, 'amount', v.amount_usd) order by v.at)
                       from private.ad_conversions v where v.campaign_id = c.id), '[]'::jsonb),
-    'people', case when c.is_boost then private.boost_people(c.store_id, coalesce(c.audience, '{"type":"auto"}'::jsonb)) end);
+    'people', case when c.is_boost then private.boost_people(c.store_id, coalesce(c.audience, '{"type":"auto"}'::jsonb)) end,
+    'audience_names', case when c.audience ->> 'type' = 'custom' then (select jsonb_agg(q.n) from (
+        select k.name as n from public.countries k where c.audience -> 'countries' ? k.code
+        union all select jsonb_build_object('fr', x, 'en', x) from jsonb_array_elements_text(coalesce(c.audience -> 'cities', '[]'::jsonb)) x
+        union all select g.name from public.categories g where c.audience -> 'categories' ? g.id::text) q) end,
+    'min_topup', coalesce((select (value #>> '{}')::numeric from public.platform_settings where key = 'ads_min_topup'), 5));
 end $$;
 
 -- Les listes de la formule détaillée ne proposent pas « boost », qui a sa propre page

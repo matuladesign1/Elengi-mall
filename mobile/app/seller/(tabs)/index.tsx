@@ -204,11 +204,11 @@ export default function SellerDashboard() {
         <Panel title={L('Raccourcis', 'Shortcuts')}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             <Action icon="add-circle-outline" label={L('Ajouter un produit', 'Add product')} color={C.brand} onPress={() => router.push('/seller/product/new')} />
+            <Action icon="trending-up" label={L('Booster', 'Boost')} color={C.brand} onPress={() => router.push('/seller/ads')} />
             <Action icon="receipt-outline" label={L('Commandes', 'Orders')} color={C.blue} badge={(Number(pend.to_prepare) || 0) + (Number(pend.to_ship) || 0)} onPress={() => router.push('/seller/orders')} />
             <Action icon="chatbubbles-outline" label={L('Messages', 'Messages')} color={C.star} badge={Number(pend.unread_messages) || 0} onPress={() => router.push('/seller/messages')} />
             <Action icon="call-outline" label={L('Appels', 'Calls')} color={C.good} onPress={() => router.push('/seller/calls')} />
             <Action icon="people-outline" label={L('Clients', 'Customers')} color={C.ai} onPress={() => router.push('/seller/clients')} />
-            <Action icon="cube-outline" label={L('Produits', 'Products')} color={C.deep} onPress={() => router.push('/seller/products')} />
             <Action icon="wallet-outline" label={L('Reversements', 'Payouts')} color={C.good} onPress={() => router.push('/seller/more')} />
             <Action icon="storefront-outline" label={L('Ma boutique', 'My store')} color={C.text} onPress={() => store && router.push(`/store/${store.id}`)} />
           </View>

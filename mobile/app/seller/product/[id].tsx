@@ -7,19 +7,18 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
-import { useApp } from '@/lib/app';
+import { unitLabel, useApp } from '@/lib/app';
 import { publicUrl, uid, uploadFile } from '@/lib/media';
 import { FadeIn, PressScale, toast } from '@/components';
-import { Sheet } from '@/shop';
 import { Button, Field, Loading } from '@/ui';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 import { PRODUCT, Panel, StatusPill, textMuted, useL, useMoney, useMyStore } from '@/seller/kit';
 import { Completeness, OptionsPanel, SpecsPanel, type Check } from '@/seller/details';
+import { BoostButton } from '@/seller/boost';
+import { CURRENCIES, CategorySheet, SkuTag, UNIT_CODES, askDelete } from '@/seller/products';
 import { axesFromVariants, combos, comboName, templateFor, type Attr } from '@/seller/specs';
 
-const UNITS = ['piece', 'kg', 'carton', 'lot', 'litre', 'metre', 'paire', 'sac'];
-const CURRENCIES = ['USD', 'CDF'];
 const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
 
 export default function ProductEditor() {
@@ -31,7 +30,7 @@ export default function ProductEditor() {
   const nav = useNavigation();
   const { store } = useMyStore();
   const [p, setP] = useState<any>(null);
-  const [f, setF] = useState<Record<string, string>>({ title: '', description: '', unit: 'piece', moq: '1', stock: '0', currency: 'USD', sku: '', lead_min_days: '', lead_max_days: '', weight_kg: '', shipping_terms: '', return_policy: '', category_id: '' });
+  const [f, setF] = useState<Record<string, string>>({ title: '', description: '', unit: 'piece', moq: '1', stock: '0', currency: 'USD', seller_ref: '', lead_min_days: '', lead_max_days: '', weight_kg: '', shipping_terms: '', return_policy: '', category_id: '' });
   const [media, setMedia] = useState<any[]>([]);
   const [tiers, setTiers] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>([]);
@@ -44,12 +43,12 @@ export default function ProductEditor() {
 
   const load = useCallback(async () => {
     if (isNew) { setP({ status: 'draft' }); return; }
-    const { data } = await supabase.from('products').select('*, product_media(id, path, kind, sort), price_tiers(id, min_qty, unit_price), product_variants(id, name, options, stock, created_at)').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('products').select('*, product_media(id, path, kind, sort), price_tiers(id, min_qty, unit_price, seller_unit_price), product_variants(id, name, options, stock, created_at)').eq('id', id).maybeSingle();
     if (!data) { toast(L('Produit introuvable.', 'Product not found.'), 'error'); router.back(); return; }
     setP(data);
     setF({
       title: data.title ?? '', description: data.description ?? '', unit: data.unit ?? 'piece', moq: String(data.moq ?? 1), stock: String(data.stock ?? 0),
-      currency: data.currency ?? 'USD', sku: data.sku ?? '', lead_min_days: data.lead_min_days?.toString() ?? '', lead_max_days: data.lead_max_days?.toString() ?? '',
+      currency: data.currency ?? 'USD', seller_ref: data.seller_ref ?? '', lead_min_days: data.lead_min_days?.toString() ?? '', lead_max_days: data.lead_max_days?.toString() ?? '',
       weight_kg: data.weight_kg?.toString() ?? '', shipping_terms: data.shipping_terms ?? '', return_policy: data.return_policy ?? '', category_id: data.category_id ?? '',
     });
     setMedia([...(data.product_media ?? [])].sort((a: any, b: any) => a.sort - b.sort));
@@ -112,7 +111,7 @@ export default function ProductEditor() {
     setBusy('save');
     const row: any = {
       title: f.title.trim(), category_id: f.category_id, description: f.description.trim() || null, unit: f.unit, moq: num(f.moq) ?? 1, stock: num(f.stock) ?? 0,
-      currency: f.currency, sku: f.sku.trim() || null, lead_min_days: num(f.lead_min_days), lead_max_days: num(f.lead_max_days), weight_kg: num(f.weight_kg),
+      currency: f.currency, seller_ref: f.seller_ref.trim() || null, lead_min_days: num(f.lead_min_days), lead_max_days: num(f.lead_max_days), weight_kg: num(f.weight_kg),
       shipping_terms: f.shipping_terms.trim() || null, return_policy: f.return_policy.trim() || null, attributes: attributes(),
     };
     if (isNew) {
@@ -184,14 +183,14 @@ export default function ProductEditor() {
   }
 
   if (!p) return <Loading />;
-  const tops = cats.filter((c) => !c.parent_id);
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {!isNew && (
           <FadeIn style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 14, marginTop: 12 }}>
             <StatusPill map={PRODUCT} value={p.status} />
-            {p.status === 'published' ? <Text style={textMuted}>{L(`${p.view_count ?? 0} vues · ${p.sold_count ?? 0} vendus`, `${p.view_count ?? 0} views · ${p.sold_count ?? 0} sold`)}</Text> : null}
+            {p.status === 'published' ? <Text style={[textMuted, { flex: 1 }]}>{L(`${p.view_count ?? 0} vues · ${p.sold_count ?? 0} vendus`, `${p.view_count ?? 0} views · ${p.sold_count ?? 0} sold`)}</Text> : null}
+            {p.status === 'published' ? <BoostButton small onPress={() => router.push(`/seller/boost?product=${id}`)} /> : null}
           </FadeIn>
         )}
         {p.status === 'rejected' && p.status_note ? (
@@ -201,6 +200,13 @@ export default function ProductEditor() {
           </View>
         ) : null}
 
+        {isNew ? (
+          <PressScale onPress={() => router.replace('/seller/import')} scale={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginTop: 12, backgroundColor: C.blush, borderRadius: R.lg, padding: 14 }}>
+            <Ionicons name="cloud-upload-outline" size={24} color={C.brand} />
+            <View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: C.ink }}>{L('Beaucoup de produits à ajouter ?', 'Many products to add?')}</Text><Text style={textMuted}>{L('Importez-les d’un coup avec un fichier .CSV', 'Import them all at once with a .CSV file')}</Text></View>
+            <Ionicons name="chevron-forward" size={18} color={C.brand} />
+          </PressScale>
+        ) : null}
         <Completeness checks={checks} L={L} />
 
         <Panel title={L('Photos', 'Photos')}>
@@ -236,9 +242,14 @@ export default function ProductEditor() {
           </View>
           <Text style={{ fontWeight: '600', color: C.text, fontSize: fs(14) }}>{L('Unité', 'Unit')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {UNITS.map((u) => { const on = f.unit === u; return <PressScale key={u} onPress={() => set('unit')(u)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white }}><Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600' }}>{u}</Text></PressScale>; })}
+            {UNIT_CODES.map((u) => { const on = f.unit === u; return <PressScale key={u} onPress={() => set('unit')(u)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white }}><Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600' }}>{unitLabel(u, lang)}</Text></PressScale>; })}
           </View>
-          <Field label={L('Référence (SKU)', 'SKU')} value={f.sku} onChangeText={set('sku')} autoCapitalize="characters" />
+          <View style={{ backgroundColor: C.paper, borderRadius: R.md, padding: 12, gap: 4 }}>
+            <Text style={{ fontWeight: '600', color: C.text, fontSize: fs(14) }}>{L('SKU Elengi Mall', 'Elengi Mall SKU')}</Text>
+            {p.sku ? <SkuTag sku={p.sku} /> : null}
+            <Text style={textMuted}>{p.sku ? L('Donné automatiquement et définitif : il suit le produit sur chaque commande.', 'Given automatically and permanent: it follows the product on every order.') : L('Il est donné automatiquement (EMS-…) quand vous créez le produit.', 'It is given automatically (EMS-…) when you create the product.')}</Text>
+          </View>
+          <Field label={L('Votre référence (facultatif)', 'Your reference (optional)')} value={f.seller_ref} onChangeText={set('seller_ref')} autoCapitalize="characters" maxLength={80} placeholder={L('Ex. : code de votre magasin', 'E.g. your shop code')} />
         </Panel>
 
         {f.category_id ? (
@@ -256,11 +267,15 @@ export default function ProductEditor() {
           </View>
           {isNew ? <Text style={textMuted}>{L('Enregistrez le produit pour ajouter ses prix.', 'Save the product to add prices.')}</Text> : (
             <>
+              <Text style={textMuted}>{L('Écrivez le prix que vous voulez recevoir. Elengi Mall y ajoute sa commission pour le client.', 'Enter the price you want to receive. Elengi Mall adds its commission for the buyer.')}</Text>
               {tiers.length === 0 ? <Text style={textMuted}>{L('Aucun prix : ajoutez au moins un palier (ex. : à partir de 1 pièce).', 'No price yet: add at least one tier (e.g. from 1 piece).')}</Text>
                 : tiers.map((t) => (
                   <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.paper, borderRadius: R.md, padding: 10 }}>
-                    <Text style={{ flex: 1, color: C.ink, fontWeight: '600' }}>{L(`À partir de ${t.min_qty} ${f.unit}`, `From ${t.min_qty} ${f.unit}`)}</Text>
-                    <Text style={{ fontWeight: '900', color: C.brand, marginRight: 10 }}>{money(t.unit_price, f.currency)}</Text>
+                    <Text style={{ flex: 1, color: C.ink, fontWeight: '600' }}>{L(`À partir de ${t.min_qty} ${unitLabel(f.unit, lang, t.min_qty)}`, `From ${t.min_qty} ${unitLabel(f.unit, lang, t.min_qty)}`)}</Text>
+                    <View style={{ alignItems: 'flex-end', marginRight: 10 }}>
+                      <Text style={{ fontWeight: '900', color: C.brand }}>{money(t.seller_unit_price ?? t.unit_price, f.currency)}</Text>
+                      {t.seller_unit_price != null && Number(t.seller_unit_price) !== Number(t.unit_price) ? <Text style={{ fontSize: fs(11.5), color: C.muted }}>{L('client : ', 'buyer: ')}{money(t.unit_price, f.currency)}</Text> : null}
+                    </View>
                     <PressScale onPress={() => delTier(t)} label={L('Supprimer', 'Delete')}><Ionicons name="close-circle" size={22} color={C.faint} /></PressScale>
                   </View>
                 ))}
@@ -287,23 +302,12 @@ export default function ProductEditor() {
           <Button title={isNew ? L('Créer le produit', 'Create product') : L('Enregistrer', 'Save')} icon="checkmark" busy={busy === 'save'} onPress={() => save()} />
           {!isNew && ['draft', 'rejected'].includes(p.status) && <Button kind="ghost" title={L('Envoyer en vérification', 'Send for review')} icon="paper-plane-outline" busy={busy === 'status'} onPress={() => setStatus('pending_review')} />}
           {!isNew && p.status === 'archived' && <Button kind="ghost" title={L('Remettre en brouillon', 'Back to draft')} icon="refresh" busy={busy === 'status'} onPress={() => setStatus('draft')} />}
-          {!isNew && ['published', 'pending_review', 'draft', 'rejected'].includes(p.status) && <Button kind="danger" title={L('Archiver', 'Archive')} icon="archive-outline" onPress={() => Alert.alert(L('Archiver ce produit ?', 'Archive this product?'), L('Il ne sera plus visible par les acheteurs. Vous pourrez le remettre en brouillon.', 'Buyers will no longer see it. You can put it back to draft.'), [{ text: L('Non', 'No'), style: 'cancel' }, { text: L('Archiver', 'Archive'), style: 'destructive', onPress: () => setStatus('archived') }])} />}
+          {!isNew && ['published', 'pending_review', 'draft', 'rejected'].includes(p.status) && <Button kind="ghost" title={L('Archiver', 'Archive')} icon="archive-outline" onPress={() => Alert.alert(L('Archiver ce produit ?', 'Archive this product?'), L('Il ne sera plus visible par les acheteurs. Vous pourrez le remettre en brouillon.', 'Buyers will no longer see it. You can put it back to draft.'), [{ text: L('Non', 'No'), style: 'cancel' }, { text: L('Archiver', 'Archive'), style: 'destructive', onPress: () => setStatus('archived') }])} />}
+          {!isNew && <Button kind="danger" title={L('Supprimer', 'Delete')} icon="trash-outline" onPress={() => askDelete([{ id: String(id), title: p.title, status: p.status }], L, () => (router.canGoBack() ? router.back() : router.replace('/seller/products')))} />}
         </View>
       </ScrollView>
 
-      <Sheet visible={catOpen} onClose={() => setCatOpen(false)} title={L('Catégorie', 'Category')}>
-        {tops.map((t) => {
-          const subs = cats.filter((c) => c.parent_id === t.id);
-          return (
-            <View key={t.id} style={{ gap: 6 }}>
-              <PressScale onPress={() => { set('category_id')(t.id); if (!subs.length) setCatOpen(false); }}><Text style={{ fontWeight: '900', color: f.category_id === t.id ? C.brand : C.ink, fontSize: fs(15) }}>{catName(t)}</Text></PressScale>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {subs.map((c) => { const on = f.category_id === c.id; return <PressScale key={c.id} onPress={() => { set('category_id')(c.id); setCatOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.blush : C.white }}><Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: fs(13.5) }}>{catName(c)}</Text></PressScale>; })}
-              </View>
-            </View>
-          );
-        })}
-      </Sheet>
+      <CategorySheet visible={catOpen} onClose={() => setCatOpen(false)} cats={cats} value={f.category_id} onPick={(c) => set('category_id')(c)} L={L} />
     </KeyboardAvoidingView>
   );
 }

@@ -43,10 +43,12 @@ export function parseReturn(url: string): SecureResult {
     const [k, v = ''] = part.split('=');
     if (k) { try { params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' ')); } catch { /* paramètre illisible */ } }
   }
-  const etat = (['ok', 'carte', 'annule'].includes(params.etat) ? params.etat : 'ok') as SecureResult['etat'];
+  // La recharge publicitaire revient sur /vendeur/publicite?paiement=<tentative>[&annule=1]
+  const attempt = params.attempt ?? params.paiement;
+  const etat = (['ok', 'carte', 'annule'].includes(params.etat) ? params.etat : params.annule ? 'annule' : 'ok') as SecureResult['etat'];
   return {
     etat,
-    attempt: params.attempt && UUID.test(params.attempt) ? params.attempt : undefined,
+    attempt: attempt && UUID.test(attempt) ? attempt : undefined,
     session_id: params.session_id && /^cs_[A-Za-z0-9_]{8,200}$/.test(params.session_id) ? params.session_id : undefined,
   };
 }

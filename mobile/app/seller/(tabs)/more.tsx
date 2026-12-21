@@ -52,6 +52,11 @@ export default function SellerMore() {
         <Row icon="mic-outline" label={L('Recevoir des appels', 'Receive calls')} sub={L('Les acheteurs peuvent vous appeler depuis la messagerie', 'Buyers can call you from chat')} right={<Switch value={callsOn} onValueChange={toggleCalls} trackColor={{ true: C.brand, false: C.line }} thumbColor={C.white} />} last />
       </Group>
 
+      <Group title={L('Publicité', 'Advertising')}>
+        <Row icon="trending-up" iconColor={C.brand} label={L('Booster un produit', 'Boost a product')} sub={L('Le montrer à plus de clients, sur l’accueil et la recherche', 'Show it to more buyers, on home and search')} onPress={() => router.push('/seller/boost')} />
+        <Row icon="megaphone-outline" label={L('Centre publicitaire', 'Ad center')} sub={L('Résultats, crédit, publicités en cours', 'Results, credit, running ads')} onPress={() => router.push('/seller/ads')} last />
+      </Group>
+
       <Group title={L('Ventes et argent', 'Sales and money')}>
         <Row icon="cash-outline" label={L('Mes revenus', 'My earnings')} sub={L('Disponible, en attente, commissions, historique', 'Available, pending, commissions, history')} onPress={() => router.push('/seller/revenus')} />
         <Row icon="ribbon-outline" label={L('Mon abonnement', 'My plan')} sub={L('Free, Premium, Business · factures', 'Free, Premium, Business · invoices')} onPress={() => router.push('/seller/abonnement')} />

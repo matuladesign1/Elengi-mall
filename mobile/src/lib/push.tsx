@@ -91,6 +91,8 @@ function openFrom(data: any) {
     typeof data.url === 'string' && data.url.startsWith('/') ? data.url
     : data.conversation_id ? `/chat/${data.conversation_id}`
     : data.order_id ? `/order/${data.order_id}`
+    : data.campaign_id ? `/seller/ads/${data.campaign_id}`
+    : String(data.kind ?? '').startsWith('ad_') ? '/seller/ads'
     : data.product_id ? `/product/${data.product_id}`
     : data.ticket_id ? `/support/${data.ticket_id}`
     : '/notifications';

@@ -36,6 +36,8 @@ export default function Notifications() {
     if (d.order_id) router.push(`/order/${d.order_id}`);
     else if (d.conversation_id) router.push(`/chat/${d.conversation_id}`);
     else if (d.ticket_id) router.push(`/support/${d.ticket_id}`);
+    else if (d.campaign_id) router.push(`/seller/ads/${d.campaign_id}`);
+    else if (/^ad_/.test(n.kind)) router.push('/seller/ads');
     else if (d.product_id) router.push(`/product/${d.product_id}`);
     else if (n.kind === 'seller_application') router.push(d.status === 'approved' ? '/seller' : '/seller/apply');
     else if (n.kind === 'referral') router.push('/referral');

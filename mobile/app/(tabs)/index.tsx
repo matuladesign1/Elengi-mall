@@ -13,7 +13,7 @@ import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
 import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
-import { AdBanner, FeaturedStores, SponsoredStrip } from '@/ads';
+import { AdBanner, FeaturedStores, FeedAd, SponsoredStrip, useAds, useFeed } from '@/ads';
 import { RfqSheet } from '@/rfq';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
@@ -103,6 +103,11 @@ export default function Home() {
     return data;
   }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
 
+  // Annonces du fil : au milieu des produits, avec la mention « Sponsorisé »
+  const [adTurn, setAdTurn] = useState(0);
+  const feedAds = useAds('feed', { limit: 4, enabled: top === 'products' && ['all', 'popular'].includes(chip), refresh: adTurn });
+  const feed = useFeed(products.rows, feedAds);
+
   const makers = usePaged<any>(async (offset, limit) => {
     const { data } = await supabase.rpc('feed_stores', { p_type: allSellers ? null : 'manufacturer', p_tab: makerZone, p_country: country, p_limit: limit, p_offset: offset });
     return Array.isArray(data) ? data : [];
@@ -147,11 +152,11 @@ export default function Home() {
         {header}
         <FlatList key="makers" data={makers.rows ?? []} keyExtractor={(s) => s.id} onEndReached={makers.more} onEndReachedThreshold={0.6}
           refreshControl={<RefreshControl refreshing={makers.refreshing} onRefresh={makers.refresh} colors={[C.brand]} />}
-          ListHeaderComponent={<Chips value={makerZone} onChange={setMakerZone} items={[
+          ListHeaderComponent={<View><FeaturedStores placement="stores" /><Chips value={makerZone} onChange={setMakerZone} items={[
             { key: 'all', label: allSellers ? t('all_suppliers') : t('all_makers') },
             { key: 'local', label: t('near_you', countryName(country)), icon: 'location-outline' },
             { key: 'global', label: t('international'), icon: 'earth-outline' },
-          ]} />}
+          ]} /></View>}
           ListEmptyComponent={makers.rows === null ? <ListSkeleton n={5} /> : (
             <EmptyState icon="business-outline" title={allSellers ? t('no_suppliers') : t('no_makers')} text={allSellers ? undefined : t('no_makers_sub')}
               action={allSellers ? undefined : t('see_all_suppliers')} onAction={() => setAllSellers(true)} />
@@ -166,11 +171,12 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {header}
-      <FlatList data={products.rows ?? []} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
+      <FlatList data={feed} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
         columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 16 }}
         onEndReached={products.more} onEndReachedThreshold={0.7}
         refreshControl={<RefreshControl refreshing={products.refreshing} onRefresh={async () => {
           if (userId) supabase.rpc('home_shortcuts').then(({ data }) => setShortcuts(data ?? null));
+          setAdTurn((n) => n + 1);
           await products.refresh();
         }} colors={[C.brand]} />}
         ListHeaderComponent={isGlobal ? (
@@ -198,7 +204,7 @@ export default function Home() {
           <EmptyState icon={isGlobal ? 'earth-outline' : 'cube-outline'} title={t('no_results')} text={isGlobal ? t('global_empty') : t('feed_empty')} />
         )}
         ListFooterComponent={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
-        renderItem={({ item }) => <ProductCard p={item} width={cardW} />} />
+        renderItem={({ item }) => (item.ad ? <FeedAd ad={item.ad} width={cardW} /> : <ProductCard p={item} width={cardW} />)} />
       <RfqSheet visible={rfq} onClose={() => setRfq(false)} />
     </View>
   );

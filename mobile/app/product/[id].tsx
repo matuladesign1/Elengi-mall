@@ -22,6 +22,8 @@ import { Text, TextInput } from '@/text';
 import { gridW } from '@/lib/hooks';
 import { PayLogos } from '@/paylogo';
 import { axesFromVariants, colorHex } from '@/seller/specs';
+import { OwnerBar } from '@/seller/owner';
+import { SponsoredStrip } from '@/ads';
 
 type Viewer = { bucket: string; paths: string[]; index: number } | null;
 type SheetName = null | 'options' | 'specs' | 'report' | 'country' | 'menu' | 'protection';
@@ -446,6 +448,8 @@ export default function ProductScreen() {
           </View>
         </View>
 
+        <OwnerBar product={p.id} storeId={store.id} views={p.view_count} published={p.status !== 'draft' && p.status !== 'archived'} />
+
         {/* ---------- En-tête : vignettes, titre, note, prix ---------- */}
         <View style={{ backgroundColor: C.white, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 }}>
           {images.length > 1 && (
@@ -714,6 +718,7 @@ export default function ProductScreen() {
         <Strip title={t('best_sellers')} items={strips.best} onMore={() => router.push({ pathname: '/store/[id]', params: { id: store.id, tab: 'products' } })}
           sub={(x) => (x.view_count > 0 ? <Text style={st.small}>{t('views_n', compactCount(x.view_count, lang))}</Text> : null)} />
         <Strip title={t('also_liked')} items={strips.liked} />
+        <SponsoredStrip placement="product_page" product={p.id} title={t('sponsored_similar')} style={{ marginHorizontal: 0, borderRadius: 0 }} />
 
         {/* ---------- Certifications ---------- */}
         {certs.length > 0 && (
