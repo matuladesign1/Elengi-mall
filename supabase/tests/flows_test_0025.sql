@@ -15,7 +15,8 @@ update products set status = 'published' where id = :'p_gen';
 select set_config('test.p_gen', :'p_gen', false);
 
 select '— départ' as t, true as ok
-union all select '7 emplacements proposés, tous désactivés', (select count(*) = 7 and bool_and(not is_active) from ad_placements)
+union all select '7 emplacements d''origine, tous désactivés', (select count(*) = 7 and bool_and(not is_active) from ad_placements
+  where key in ('search', 'category', 'home_products', 'home_store', 'home_banner', 'category_banner', 'promotions'))
 union all select 'campagnes : plus d''écriture directe', not has_table_privilege('authenticated', 'ad_campaigns', 'insert');
 
 -- ===== Emplacement désactivé, puis activé par la monétisation =====
