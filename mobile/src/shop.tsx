@@ -198,7 +198,8 @@ export function Strip({ title, items, onMore, sub }: { title: string; items: any
   );
 }
 
-export function Sheet({ visible, onClose, title, children, footer, scroll = true }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
+// « locked » : la fiche ne se ferme pas (mise à jour obligatoire)
+export function Sheet({ visible, onClose, title, children, footer, scroll = true, locked }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; scroll?: boolean; locked?: boolean }) {
   const { t } = useApp();
   const insets = useSafeAreaInsets();
   const y = useRef(new Animated.Value(500)).current;
@@ -212,16 +213,16 @@ export function Sheet({ visible, onClose, title, children, footer, scroll = true
     ]).start();
   }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={locked ? () => undefined : onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,0,8,0.45)', opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('close')} />
+          <Pressable style={StyleSheet.absoluteFill} disabled={locked} onPress={onClose} accessibilityLabel={t('close')} />
         </Animated.View>
         <Animated.View style={{ backgroundColor: C.white, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%', paddingBottom: insets.bottom + 8, transform: [{ translateY: y }] }}>
           <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <Text style={{ flex: 1, fontSize: fs(17), fontWeight: '800', color: C.ink }}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('close')}><Ionicons name="close" size={24} color={C.text} /></Pressable>
+            {!locked && <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('close')}><Ionicons name="close" size={24} color={C.text} /></Pressable>}
           </View>
           {scroll ? <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
             : <View style={{ padding: 16, gap: 12, flexShrink: 1 }}>{children}</View>}

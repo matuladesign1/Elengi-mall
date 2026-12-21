@@ -1,11 +1,12 @@
 {
-  "buildCommand": "npx expo export -p web",
+  "buildCommand": "node scripts/version.js public/version.json && npx expo export -p web",
   "outputDirectory": "dist",
   "installCommand": "npm install --no-audit --no-fund",
   "framework": null,
   "rewrites": [{ "source": "/((?!_expo/|assets/|.*\\.[a-z0-9]+$).*)", "destination": "/index.html" }],
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] },
+    { "source": "/version.json", "headers": [{ "key": "Cache-Control", "value": "no-store" }] },
     { "source": "/_expo/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
   ]
 }

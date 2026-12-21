@@ -1,0 +1,26 @@
+{
+  "version": "5.4.0",
+  "minimum": 0,
+  "notes": {
+    "fr": [
+      "Écran d’appel repensé : photo, boutique et produit concerné, mise en attente, haut-parleur et message sous la main.",
+      "Mises à jour plus claires : nouveautés, taille du fichier et étapes avant d’installer.",
+      "Vendeurs : l’essentiel de votre activité résumé en quelques phrases."
+    ],
+    "en": [
+      "Redesigned call screen: photo, store and product, hold, speaker and messages within reach.",
+      "Clearer updates: what’s new, file size and steps before you install.",
+      "Sellers: your key figures summed up in a few sentences."
+    ],
+    "ln": [
+      "Lokasa ya libenga ya sika : foto, ndako uta na eloko, kotelemisa, haut-parleur mpe nsango pene na yo.",
+      "Version ya sika elimbolami malamu : makambo ya sika, bonene ya fichier mpe matambe ya kotia yango.",
+      "Bateki : makambo ya ntina ya mombongo na yo na maloba moke."
+    ],
+    "sw": [
+      "Ukurasa mpya wa simu: picha, duka na bidhaa, kusubirisha, spika na ujumbe karibu nawe.",
+      "Masasisho yaliyo wazi zaidi: mambo mapya, ukubwa wa faili na hatua za kusakinisha.",
+      "Wauzaji: muhtasari wa biashara yako kwa sentensi chache."
+    ]
+  }
+}

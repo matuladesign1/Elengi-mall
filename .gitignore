@@ -18,3 +18,4 @@ mobile/android/
 *.mobileprovision
 mobile/google-services.json
 mobile/GoogleService-Info.plist
+mobile/public/version.json

@@ -160,9 +160,12 @@ jobs:
           path: test-lancement/
           retention-days: 14
 
+  # Une publication arrive aussitôt sur tous les téléphones : jamais depuis une autre branche.
+  # Lancé à la main sur une branche de travail, ce programme compile et teste sans rien publier.
   publication:
     name: Publication du lien
     needs: [apk, lancement]
+    if: github.ref_name == 'main' || github.ref_name == 'plateforme-elengi-mall'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -170,13 +173,21 @@ jobs:
         with:
           name: elengi-mall-apk
           path: dist
+      # version.json : lu par l'application installée (nouveautés, taille du fichier, version obligatoire)
+      - name: Décrire la version
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: node mobile/scripts/version.js dist/version.json dist/elengi-mall.apk
       - name: Publier le lien de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./mobile/app.json').expo.version")
           TAG="android-$VERSION-${{ github.run_number }}"
+          node -p "(require('./dist/version.json').notes.fr || []).map((n) => '- ' + n).join('\n')" > /tmp/nouveautes.md
           cat > /tmp/notes.md <<EOF
+          $(cat /tmp/nouveautes.md)
+
           Application Elengi Mall à installer directement sur un téléphone Android 7.0 ou plus récent.
 
           1. Sur le téléphone, téléchargez **elengi-mall.apk** ci-dessous.
@@ -184,7 +195,7 @@ jobs:
 
           Testée au lancement sur Android 7, 11 et 14. Compilée depuis la branche ${{ github.ref_name }}, commit ${{ github.sha }}.
           EOF
-          gh release create "$TAG" dist/elengi-mall.apk \
+          gh release create "$TAG" dist/elengi-mall.apk dist/version.json \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Elengi Mall pour Android $VERSION (compilation ${{ github.run_number }})" \

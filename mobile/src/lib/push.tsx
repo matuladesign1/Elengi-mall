@@ -13,7 +13,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { getLocales } from 'expo-localization';
 import { supabase } from './supabase';
 import { useApp } from './app';
-import { APK_URL } from './update';
+import { APK_URL, checkNow } from './update';
 
 const FIREBASE = !!(Constants.expoConfig as any)?.extra?.firebase;
 
@@ -84,7 +84,8 @@ function openFrom(data: any) {
     if (shownCalls.has(data.call_id)) return;
     shownCalls.add(data.call_id);
   }
-  if (data.kind === 'app_update') { Linking.openURL(APK_URL).catch(() => undefined); return; }
+  // Mise à jour : la fiche avec les nouveautés ; sans réponse du serveur, le téléchargement direct
+  if (data.kind === 'app_update') { checkNow().then((r) => { if (r === 'error') Linking.openURL(APK_URL).catch(() => undefined); }); return; }
   if (data.notification_id) supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', data.notification_id).then(() => undefined);
   const url: string | undefined =
     typeof data.url === 'string' && data.url.startsWith('/') ? data.url

@@ -1,6 +1,5 @@
 // Réglages : compte, préférences (pays de livraison, langue, devise, notifications, économiseur de données),
 // aide et informations légales, version de l'application et mise à jour, déconnexion et suppression du compte.
-import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -9,7 +8,7 @@ import { Alert, Platform, Pressable, ScrollView, Switch, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { callFunction, supabase, WEB_URL } from '@/lib/supabase';
 import { pick, useApp } from '@/lib/app';
-import { APK_URL, RELEASES } from '@/lib/update';
+import { APK_URL, checkNow, showNews, useAvailable, VERSION } from '@/lib/update';
 import { LANGS } from '@/lib/i18n';
 import { Group, PrimaryButton, Row, sx, toast } from '@/components';
 import { Sheet, flag } from '@/shop';
@@ -38,29 +37,20 @@ export default function Settings() {
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const version = Constants.expoConfig?.version ?? '5.2.0';
+  const available = useAvailable();
 
   useEffect(() => {
     supabase.from('currencies').select('code').eq('enabled', true).order('code').then(({ data }) => setCurrencies((data ?? []).map((c: any) => c.code)));
   }, []);
 
   async function checkUpdate() {
-    if (Platform.OS !== 'android') return Alert.alert('Elengi Mall', t('update_store'));
+    if (Platform.OS === 'ios') return Alert.alert('Elengi Mall', t('update_store'));
     setChecking(true);
-    try {
-      const r = await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' } });
-      const j = await r.json();
-      const latest = Number(String(j.tag_name ?? '').split('-').pop()) || 0;
-      if (latest > build && build > 0) {
-        Alert.alert(t('update_available'), t('update_available_sub', latest), [
-          { text: t('later'), style: 'cancel' },
-          { text: t('download'), onPress: () => Linking.openURL(APK_URL) },
-        ]);
-      } else if (build === 0) {
-        Alert.alert('Elengi Mall', t('update_unknown'), [{ text: t('later'), style: 'cancel' }, { text: t('download'), onPress: () => Linking.openURL(APK_URL) }]);
-      } else toast(t('up_to_date'));
-    } catch { toast(t('error'), 'error'); }
+    const r = await checkNow(); // « new » : la fiche de mise à jour s'ouvre
     setChecking(false);
+    if (r === 'latest') toast(t('up_to_date'));
+    else if (r === 'error') toast(t('update_check_failed'), 'error');
+    else if (r === 'dev') Alert.alert('Elengi Mall', t('update_unknown'), [{ text: t('later'), style: 'cancel' }, { text: t('download'), onPress: () => Linking.openURL(APK_URL) }]);
   }
   async function clearCache() {
     await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => undefined);
@@ -113,8 +103,10 @@ export default function Settings() {
         <Row icon="trash-bin-outline" label={t('account_deletion_info')} onPress={() => Linking.openURL(`${WEB_URL}/suppression-compte`)} last />
       </Group>
       <Group title={t('application')}>
-        <Row icon="information-circle-outline" label={t('version')} value={`${version}${build ? ` (${build})` : ''}`} />
-        <Row icon="cloud-download-outline" label={checking ? t('checking') : t('check_update')} onPress={checking ? undefined : checkUpdate} />
+        <Row icon="information-circle-outline" label={t('version')} value={`${VERSION}${build ? ` (${build})` : ''}`} />
+        <Row icon="cloud-download-outline" iconColor={available ? C.brand : undefined} label={checking ? t('checking') : available ? t('update_banner', available.version) : t('check_update')}
+          onPress={checking ? undefined : checkUpdate} />
+        <Row icon="sparkles-outline" label={t('whats_new')} onPress={showNews} />
         <Row icon="trash-outline" label={t('clear_cache')} onPress={clearCache} last />
       </Group>
       {userId ? (
@@ -128,7 +120,7 @@ export default function Settings() {
       ) : (
         <View style={{ padding: 16 }}><PrimaryButton title={t('sign_in_up')} onPress={() => router.push('/login')} /></View>
       )}
-      <Text style={[sx.small, { textAlign: 'center' }]}>Elengi Mall · {version}</Text>
+      <Text style={[sx.small, { textAlign: 'center' }]}>Elengi Mall · {VERSION}</Text>
 
       <Picker visible={sheet === 'country'} title={t('ship_to_country')} value={country} onPick={setCountry} onClose={() => setSheet(null)}
         items={countries.filter((c) => c.enabled).map((c) => ({ code: c.code, label: pick(c.name, lang), left: flag(c.code) }))} />
