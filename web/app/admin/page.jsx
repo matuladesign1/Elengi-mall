@@ -1,14 +1,18 @@
-// Console globale · Vue d'ensemble : indicateurs, graphiques, carte, validations et alertes.
+// Console globale · Vue d'ensemble. Deux vues : « L'essentiel » (par défaut) donne ce qu'il faut retenir et les
+// quatre graphiques qui comptent ; « Tous les graphiques » garde l'ensemble (?vue=complet).
 // Toutes les valeurs viennent de la base (fonction admin_overview) ; rien n'est simulé.
 import { getSession } from '@/lib/supabase-server';
-import { consoleLang, LOCALE, num, usd, ago } from '@/lib/console-i18n';
+import { consoleLang, LOCALE, num, ago } from '@/lib/console-i18n';
 import { ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD, label, auditText, countryName } from '@/lib/console-labels';
 import { visibleMenu } from '@/lib/console-menu';
 import { publicUrl } from '@/lib/media';
 import Icon from '@/components/console/Icon';
 import PrintButton from '@/components/console/PrintButton';
-import { AfricaTiles, AreaCompare, Bars, Donut, HBars, Legend, PALETTE } from '@/components/console/Charts';
+import { AfricaTiles, AreaCompare, Bars, HBars, OrderSplit, PaymentSplit, Takeaway } from '@/components/console/Charts';
 import { Kpi } from '@/components/console/Dash';
+import Essentiel from '@/components/console/Essentiel';
+import { Flash } from '@/components/ui';
+import { adminInsights, formats, isWeekly, shareText } from '@/lib/insights';
 
 export const metadata = { title: 'Console globale' };
 export const dynamic = 'force-dynamic';
@@ -19,9 +23,9 @@ const T = {
   fr: {
     title: 'Vue d’ensemble', sub: 'Données réelles de la plateforme, recalculées à chaque visite.', export: 'Exporter (CSV)', print: 'Imprimer ou PDF',
     period: (d) => (d === 365 ? '12 mois' : `${d} jours`), periodLong: (d) => (d === 365 ? 'les 12 derniers mois' : `les ${d} derniers jours`),
-    hello: (n) => (n ? `Bonjour, ${n}` : 'Bonjour'), heroSub: (d) => `Voici l’activité d’Elengi Mall sur ${d}.`,
+    hello: (n) => (n ? `Bonjour, ${n}` : 'Bonjour'), heroSub: (d) => `L’activité d’Elengi Mall sur ${d}`,
+    viewLabel: 'Affichage', viewKey: 'L’essentiel', viewAll: 'Tous les graphiques', periodLabel: 'Période', keyPoints: 'Ce qu’il faut retenir', seeAll: 'Voir tous les graphiques',
     heroOrders: 'Commandes', heroRevenue: 'Ventes payées', heroCustomers: 'Nouveaux clients',
-    todo: 'À traiter maintenant', todoNone: 'Rien n’attend de décision. Les nouvelles demandes apparaîtront ici.', todoAll: 'Tout voir',
     kpi: {
       revenue: 'Chiffre d’affaires', orders: 'Commandes', customers: 'Clients', sellers: 'Vendeurs', stores: 'Boutiques', products: 'Produits publiés',
       transactions: 'Transactions', commission: 'Commission de la plateforme', withdrawals: 'Versements à libérer', employees: 'Équipe active',
@@ -29,11 +33,10 @@ const T = {
     onPeriod: (v, d) => `${v} sur ${d}`, since: 'depuis le lancement', verified: (n) => `${n} vérifiée${n > 1 ? 's' : ''}`, all: (n) => `${n} au total`,
     held: (n, a) => `${n} bloqué${n > 1 ? 's' : ''} en séquestre (${a})`, toRelease: (n) => `${n} versement${n > 1 ? 's' : ''}`,
     seen7: (n) => `${n} connecté${n > 1 ? 's' : ''} ces 7 jours`, new: 'nouveau', vsPrev: 'vs période précédente',
-    sales: 'Ventes payées', salesSub: (d) => `Période en cours et période précédente, par jour, en dollars US`, cur: 'Période en cours', prev: 'Période précédente',
-    noSales: 'Aucune vente payée sur la période : la courbe reste à zéro jusqu’au premier paiement confirmé.',
+    sales: 'Ventes payées', salesSub: (w) => `Période en cours et période précédente, par ${w ? 'semaine' : 'jour'}, en dollars US`, cur: 'Période en cours', prev: 'Période précédente',
     ordersByStatus: 'Commandes par statut', ordersTotal: 'commandes', noOrders: 'Aucune commande pour l’instant.',
-    monthlyRevenue: 'Chiffre d’affaires par mois', monthlyCommission: 'Commission par mois', monthsSub: '12 derniers mois, en dollars US',
-    monthlyOrders: 'Commandes par mois', monthlyCustomers: 'Nouveaux clients par mois', monthlyStores: 'Nouvelles boutiques par mois', months12: '12 derniers mois',
+    monthlyRevenue: 'Chiffre d’affaires par mois', monthlyCommission: 'Commission par mois', monthsSub: '12 derniers mois, en dollars US ; hachures : mois en cours',
+    monthlyOrders: 'Commandes par mois', monthlyCustomers: 'Nouveaux clients par mois', monthlyStores: 'Nouvelles boutiques par mois', months12: '12 derniers mois ; hachures : mois en cours',
     map: 'Ventes et présence par pays', mapSub: 'Afrique : intensité selon le chiffre d’affaires, sinon selon les clients. Bordure : pays ouvert à la vente.',
     mapOpen: 'Ouvert à la vente', mapActive: 'Activité', mapKnown: 'Configuré, sans activité', mapOff: 'Pas encore configuré',
     countries: 'Classement des pays', world: 'Reste du monde', worldNone: (n) => `${n} pays configurés, aucune activité pour l’instant.`,
@@ -54,11 +57,11 @@ const T = {
     allClear: 'Aucune alerte', noAccess: 'Votre rôle ne donne pas accès au tableau de bord global. Voici vos espaces :',
   },
   en: {
-    title: 'Global overview', sub: 'Live platform data, recalculated on every visit.', export: 'Export (CSV)', print: 'Print or PDF',
+    locale: 'en-US', title: 'Global overview', sub: 'Live platform data, recalculated on every visit.', export: 'Export (CSV)', print: 'Print or PDF',
     period: (d) => (d === 365 ? '12 months' : `${d} days`), periodLong: (d) => (d === 365 ? 'the last 12 months' : `the last ${d} days`),
-    hello: (n) => (n ? `Hello, ${n}` : 'Hello'), heroSub: (d) => `Here is Elengi Mall’s activity over ${d}.`,
+    hello: (n) => (n ? `Hello, ${n}` : 'Hello'), heroSub: (d) => `Elengi Mall’s activity over ${d}`,
+    viewLabel: 'View', viewKey: 'Key points', viewAll: 'All charts', periodLabel: 'Period', keyPoints: 'What to remember', seeAll: 'See all charts',
     heroOrders: 'Orders', heroRevenue: 'Paid sales', heroCustomers: 'New customers',
-    todo: 'Needs action now', todoNone: 'Nothing is waiting for a decision. New requests will show up here.', todoAll: 'See all',
     kpi: {
       revenue: 'Total revenue', orders: 'Orders', customers: 'Customers', sellers: 'Sellers', stores: 'Stores', products: 'Published products',
       transactions: 'Transactions', commission: 'Platform commission', withdrawals: 'Payouts to release', employees: 'Active team',
@@ -66,11 +69,10 @@ const T = {
     onPeriod: (v, d) => `${v} over ${d}`, since: 'since launch', verified: (n) => `${n} verified`, all: (n) => `${n} in total`,
     held: (n, a) => `${n} held in escrow (${a})`, toRelease: (n) => `${n} payout${n === 1 ? '' : 's'}`,
     seen7: (n) => `${n} signed in over 7 days`, new: 'new', vsPrev: 'vs previous period',
-    sales: 'Paid sales', salesSub: () => 'Current and previous period, per day, in US dollars', cur: 'Current period', prev: 'Previous period',
-    noSales: 'No paid sales over the period: the curve stays at zero until the first confirmed payment.',
+    sales: 'Paid sales', salesSub: (w) => `Current and previous period, per ${w ? 'week' : 'day'}, in US dollars`, cur: 'Current period', prev: 'Previous period',
     ordersByStatus: 'Orders by status', ordersTotal: 'orders', noOrders: 'No orders yet.',
-    monthlyRevenue: 'Revenue by month', monthlyCommission: 'Commission by month', monthsSub: 'Last 12 months, in US dollars',
-    monthlyOrders: 'Orders by month', monthlyCustomers: 'New customers by month', monthlyStores: 'New stores by month', months12: 'Last 12 months',
+    monthlyRevenue: 'Revenue by month', monthlyCommission: 'Commission by month', monthsSub: 'Last 12 months, in US dollars; striped: month still running',
+    monthlyOrders: 'Orders by month', monthlyCustomers: 'New customers by month', monthlyStores: 'New stores by month', months12: 'Last 12 months; striped: month still running',
     map: 'Sales and presence by country', mapSub: 'Africa: shaded by revenue, otherwise by customers. Outline: country open for sales.',
     mapOpen: 'Open for sales', mapActive: 'Activity', mapKnown: 'Set up, no activity', mapOff: 'Not set up yet',
     countries: 'Country ranking', world: 'Rest of the world', worldNone: (n) => `${n} countries set up, no activity yet.`,
@@ -116,6 +118,8 @@ export default async function Overview({ searchParams }) {
   const t = T[lang];
   const s = await getSession();
   const days = PERIODS.includes(Number(sp?.periode)) ? Number(sp.periode) : 30;
+  const full = sp?.vue === 'complet';
+  const link = (d, all) => `/admin?periode=${d}${all ? '&vue=complet' : ''}`;
 
   const [{ data: o, error }, { data: activity }] = await Promise.all([
     s.supabase.rpc('admin_overview', { p_days: days }),
@@ -138,18 +142,17 @@ export default async function Overview({ searchParams }) {
 
   const k = o.kpis;
   const P = t.period(days);
-  const money = (v) => usd(v, lang);
-  const moneyShort = (v) => usd(v, lang, true);
+  const money = formats(lang).usd; // sans centimes à partir de 100 : on lit un ordre de grandeur, le détail est dans les finances
   const name = (s.profile?.full_name || '').split(' ')[0];
   const pendingEntries = Object.entries(o.pending ?? {}).filter(([key]) => t.pend[key]);
   const pendingTotal = pendingEntries.reduce((a, [, n]) => a + (Number(n) || 0), 0);
 
-  const orderItems = Object.entries(o.orders_by_status ?? {}).sort((a, b) => b[1] - a[1]).map(([st, n]) => ({ label: label(ORDER_STATUS, st, lang), value: n }));
-  const payItems = Object.entries(o.payments_by_status ?? {}).sort((a, b) => b[1] - a[1]).map(([st, n]) => ({ label: label(PAYMENT_STATUS, st, lang), value: n }));
   const methodItems = Object.entries(o.payments_by_method ?? {}).sort((a, b) => b[1] - a[1]).map(([m, n]) => ({ label: label(PAYMENT_METHOD, m, lang), value: n }));
   const monthly = o.monthly ?? [];
   const mBars = (key, fmt) => monthly.map((m) => ({ label: monthLabel(m.month, lang), value: m[key], title: `${monthLong(m.month, lang)} : ${fmt(m[key])}` }));
-  const salesZero = !(o.sales_daily ?? []).some((d) => Number(d.cur) > 0 || Number(d.prev) > 0);
+  const e = adminInsights(o, { lang, days, methodLabel: (m) => label(PAYMENT_METHOD, m, lang), countryLabel: (c) => countryName(c.name, lang) });
+  const say = (key) => <Takeaway lang={lang}>{e.notes[key]}</Takeaway>;
+  const n = (v) => num(v, lang);
 
   const countries = o.by_country ?? [];
   const metric = countries.some((c) => Number(c.revenue) > 0) ? 'revenue' : 'customers';
@@ -170,21 +173,28 @@ export default async function Overview({ searchParams }) {
           <p>{t.sub}</p>
         </div>
         <div className="m-actions">
-          <nav className="g-periods" aria-label="Période">
-            {PERIODS.map((d) => <a key={d} href={`/admin?periode=${d}`} aria-current={d === days ? 'true' : undefined}>{t.period(d)}</a>)}
+          <nav className="g-periods" aria-label={t.viewLabel}>
+            <a href={link(days, false)} aria-current={full ? undefined : 'true'}>{t.viewKey}</a>
+            <a href={link(days, true)} aria-current={full ? 'true' : undefined}>{t.viewAll}</a>
+          </nav>
+          <nav className="g-periods" aria-label={t.periodLabel}>
+            {PERIODS.map((d) => <a key={d} href={link(d, full)} aria-current={d === days ? 'true' : undefined}>{t.period(d)}</a>)}
           </nav>
           <a className="m-btn" href={`/admin/export?type=overview&periode=${days}`}><Icon name="download" size={16} />{t.export}</a>
           <PrintButton label={t.print} />
         </div>
       </div>
+      <Flash searchParams={sp} />
 
-      <section className="g-hero">
+      <section className="e-top">
         <div className="g-welcome">
-          <h2>{t.hello(name)}</h2>
-          <p>{t.heroSub(t.periodLong(days))}</p>
+          <div className="e-say">
+            <h2>{t.hello(name)}. {t.heroSub(t.periodLong(days))}</h2>
+            <p>{e.headline.lead} <span>{e.headline.tail}</span></p>
+          </div>
           <div className="g-welcome-stats">
+            <div><i><Icon name="wallet" size={19} /></i><span><b>{money(k.revenue.value)}</b>{t.heroRevenue}</span></div>
             <div><i><Icon name="cart" size={19} /></i><span><b>{num(k.orders.value, lang)}</b>{t.heroOrders}</span></div>
-            <div><i><Icon name="wallet" size={19} /></i><span><b>{moneyShort(k.revenue.value)}</b>{t.heroRevenue}</span></div>
             <div><i><Icon name="users" size={19} /></i><span><b>{num(k.customers.value, lang)}</b>{t.heroCustomers}</span></div>
           </div>
           <svg className="g-orbit" width="220" height="220" viewBox="0 0 220 220" aria-hidden="true">
@@ -193,25 +203,19 @@ export default async function Overview({ searchParams }) {
             <circle cx="110" cy="110" r="40" fill="none" stroke="#fff" strokeWidth="2" />
           </svg>
         </div>
-        <div className="g-card">
-          <div className="g-card-head"><h2>{t.todo}</h2><span className="g-sub">{num(pendingTotal, lang)}</span></div>
-          {pendingTotal === 0 ? <p className="g-empty-chart" style={{ textAlign: 'left' }}>{t.todoNone}</p> : (
-            <ul className="g-list">
-              {pendingEntries.filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([key, n]) => (
-                <li key={key}><span className="g-grow"><b><a href={PEND_LINKS[key]}>{t.pend[key]}</a></b></span><span className="g-num">{num(n, lang)}</span></li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <Essentiel items={e.items} lang={lang} title={t.keyPoints} share={shareText({ name: 'Elengi Mall', days, lang, items: e.items })} />
       </section>
 
-      <section className="g-kpis" aria-label="Indicateurs">
+      <section className={`g-kpis${full ? '' : ' four'}`} aria-label={t.keyPoints}>
         <Kpi id="rev" icon="wallet" title={t.kpi.revenue} value={money(k.revenue.total)} k={k.revenue} t={t} href="/admin/m/report-revenue"
-          foot={t.onPeriod(moneyShort(k.revenue.value), P)} />
+          foot={t.onPeriod(money(k.revenue.value), P)} />
         <Kpi id="ord" icon="cart" title={t.kpi.orders} value={num(k.orders.total, lang)} k={k.orders} t={t} href="/admin/commandes"
           foot={t.onPeriod(num(k.orders.value, lang), P)} />
         <Kpi id="cus" icon="users" title={t.kpi.customers} value={num(k.customers.total, lang)} k={k.customers} t={t} href="/admin/m/customers"
           foot={t.onPeriod(`+${num(k.customers.value, lang)}`, P)} />
+        <Kpi id="com" icon="chart" title={t.kpi.commission} value={money(k.commission.total)} k={k.commission} t={t} href="/admin/m/commissions"
+          foot={t.onPeriod(money(k.commission.value), P)} />
+        {full && <>
         <Kpi id="sel" icon="briefcase" title={t.kpi.sellers} value={num(k.sellers.total, lang)} k={k.sellers} t={t} href="/admin/m/sellers"
           foot={t.onPeriod(`+${num(k.sellers.value, lang)}`, P)} />
         <Kpi id="sto" icon="store" title={t.kpi.stores} value={num(k.stores.total, lang)} k={k.stores} t={t} href="/admin/boutiques"
@@ -220,46 +224,44 @@ export default async function Overview({ searchParams }) {
           foot={`${t.all(num(k.products.all, lang))} · ${t.onPeriod(`+${num(k.products.value, lang)}`, P)}`} />
         <Kpi id="trx" icon="card" title={t.kpi.transactions} value={num(k.transactions.total, lang)} k={k.transactions} t={t} href="/admin/m/transactions"
           foot={t.onPeriod(num(k.transactions.value, lang), P)} />
-        <Kpi id="com" icon="chart" title={t.kpi.commission} value={money(k.commission.total)} k={k.commission} t={t} href="/admin/m/commissions"
-          foot={t.onPeriod(moneyShort(k.commission.value), P)} />
         <Kpi id="wd" icon="layers" title={t.kpi.withdrawals} value={money(k.withdrawals.amount)} t={t} href="/admin/m/withdrawal-approvals"
           bar={(Number(k.withdrawals.amount) + Number(k.withdrawals.held_amount)) > 0 ? Number(k.withdrawals.amount) / (Number(k.withdrawals.amount) + Number(k.withdrawals.held_amount)) : 0}
-          foot={`${t.toRelease(k.withdrawals.count)} · ${t.held(k.withdrawals.held_count, moneyShort(k.withdrawals.held_amount))}`} />
+          foot={`${t.toRelease(k.withdrawals.count)} · ${t.held(k.withdrawals.held_count, money(k.withdrawals.held_amount))}`} />
         <Kpi id="emp" icon="shield" title={t.kpi.employees} value={num(k.employees.total, lang)} t={t} href="/admin/m/employees"
           bar={k.employees.total ? k.employees.active_7d / k.employees.total : 0} foot={t.seen7(k.employees.active_7d)} />
+        </>}
       </section>
 
       <section className="g-grid">
         <div className="g-card g-c8">
           <div className="g-card-head">
-            <div><h2>{t.sales}</h2><span className="g-sub">{t.salesSub(days)}</span></div>
-            <div className="g-legend"><span><i style={{ background: 'var(--c-primary)' }} />{t.cur}</span><span><i style={{ background: 'var(--c-amber)' }} />{t.prev}</span></div>
+            <div><h2>{t.sales}</h2><span className="g-sub">{t.salesSub(isWeekly(days))}</span></div>
+            <div className="g-legend"><span><i style={{ background: 'var(--c-primary)' }} />{t.cur}</span><span><i style={{ background: 'var(--c-prev)' }} />{t.prev}</span></div>
           </div>
           <AreaCompare points={o.sales_daily ?? []} locale={LOCALE[lang]} format={money} labels={{ cur: t.cur, prev: t.prev }} />
-          {salesZero && <p className="g-note">{t.noSales}</p>}
+          {say('sales')}
         </div>
         <div className="g-card g-c4">
-          <div className="g-card-head"><h2>{t.ordersByStatus}</h2></div>
-          {orderItems.length ? (
-            <div className="g-donut-wrap">
-              <Donut items={orderItems} center={{ value: num(k.orders.total, lang), label: t.ordersTotal }} />
-              <Legend items={orderItems} format={(v) => num(v, lang)} />
-            </div>
-          ) : <p className="g-empty-chart">{t.noOrders}</p>}
+          <div className="g-card-head"><div><h2>{t.ordersByStatus}</h2><span className="g-sub">{t.since}</span></div></div>
+          <OrderSplit counts={o.orders_by_status} lang={lang} labelOf={(st) => label(ORDER_STATUS, st, lang)} format={n} />
+          {say('orders')}
         </div>
       </section>
 
       <section className="g-grid">
-        <div className="g-card g-c6">
+        <div className="g-card g-c8">
           <div className="g-card-head"><div><h2>{t.monthlyRevenue}</h2><span className="g-sub">{t.monthsSub}</span></div></div>
-          <Bars items={mBars('revenue', money)} locale={LOCALE[lang]} format={money} />
+          <Bars items={mBars('revenue', money)} locale={LOCALE[lang]} format={money} partialLast />
+          {say('monthlyRevenue')}
         </div>
-        <div className="g-card g-c6">
-          <div className="g-card-head"><div><h2>{t.monthlyCommission}</h2><span className="g-sub">{t.monthsSub}</span></div></div>
-          <Bars items={mBars('commission', money)} color="var(--c-amber)" locale={LOCALE[lang]} format={money} />
+        <div className="g-card g-c4">
+          <div className="g-card-head"><div><h2>{t.paymentsByStatus}</h2><span className="g-sub">{t.since}</span></div></div>
+          <PaymentSplit counts={o.payments_by_status} lang={lang} labelOf={(st) => label(PAYMENT_STATUS, st, lang)} format={n} />
+          {say('payments')}
         </div>
       </section>
 
+      {full && <>
       <section className="g-grid">
         <div className="g-card g-c12">
           <div className="g-card-head"><div><h2>{t.map}</h2><span className="g-sub">{t.mapSub}</span></div></div>
@@ -294,39 +296,42 @@ export default async function Overview({ searchParams }) {
               <p className="g-note"><b>{t.world} : </b>{t.worldNone(worldIdle)}</p>
             </div>
           </div>
+          {say('countries')}
         </div>
       </section>
 
       <section className="g-grid">
-        <div className="g-card g-c4">
+        <div className="g-card g-c6">
+          <div className="g-card-head"><div><h2>{t.monthlyCommission}</h2><span className="g-sub">{t.monthsSub}</span></div></div>
+          <Bars items={mBars('commission', money)} color="var(--c-amber)" locale={LOCALE[lang]} format={money} partialLast />
+          {say('monthlyCommission')}
+        </div>
+        <div className="g-card g-c6">
           <div className="g-card-head"><div><h2>{t.monthlyOrders}</h2><span className="g-sub">{t.months12}</span></div></div>
-          <Bars items={mBars('orders', (v) => num(v, lang))} color="var(--c-blue)" locale={LOCALE[lang]} />
-        </div>
-        <div className="g-card g-c4">
-          <div className="g-card-head"><div><h2>{t.monthlyCustomers}</h2><span className="g-sub">{t.months12}</span></div></div>
-          <Bars items={mBars('customers', (v) => num(v, lang))} color="var(--c-cyan)" locale={LOCALE[lang]} />
-        </div>
-        <div className="g-card g-c4">
-          <div className="g-card-head"><div><h2>{t.monthlyStores}</h2><span className="g-sub">{t.months12}</span></div></div>
-          <Bars items={mBars('stores', (v) => num(v, lang))} color="var(--c-violet)" locale={LOCALE[lang]} />
+          <Bars items={mBars('orders', n)} color="var(--c-blue)" locale={LOCALE[lang]} format={n} partialLast />
+          {say('monthlyOrders')}
         </div>
       </section>
 
       <section className="g-grid">
-        <div className="g-card g-c4">
-          <div className="g-card-head"><h2>{t.paymentsByStatus}</h2></div>
-          {payItems.length ? (
-            <div className="g-donut-wrap">
-              <Donut items={payItems} size={150} center={{ value: num(k.transactions.total, lang), label: t.payments }} colors={[PALETTE[6], PALETTE[1], 'var(--c-bad)', PALETTE[5], PALETTE[3], PALETTE[4]]} />
-              <Legend items={payItems} colors={[PALETTE[6], PALETTE[1], 'var(--c-bad)', PALETTE[5], PALETTE[3], PALETTE[4]]} format={(v) => num(v, lang)} />
-            </div>
-          ) : <p className="g-empty-chart">{t.noPayments}</p>}
+        <div className="g-card g-c6">
+          <div className="g-card-head"><div><h2>{t.monthlyCustomers}</h2><span className="g-sub">{t.months12}</span></div></div>
+          <Bars items={mBars('customers', n)} color="var(--c-cyan)" locale={LOCALE[lang]} format={n} partialLast />
+          {say('monthlyCustomers')}
         </div>
-        <div className="g-card g-c4">
-          <div className="g-card-head"><h2>{t.methods}</h2></div>
-          {methodItems.length ? <HBars items={methodItems} format={(v) => num(v, lang)} /> : <p className="g-empty-chart">{t.noMethods}</p>}
+        <div className="g-card g-c6">
+          <div className="g-card-head"><div><h2>{t.monthlyStores}</h2><span className="g-sub">{t.months12}</span></div></div>
+          <Bars items={mBars('stores', n)} color="var(--c-violet)" locale={LOCALE[lang]} format={n} partialLast />
+          {say('monthlyStores')}
         </div>
-        <div className="g-card g-c4">
+      </section>
+
+      <section className="g-grid">
+        <div className="g-card g-c6">
+          <div className="g-card-head"><div><h2>{t.methods}</h2><span className="g-sub">{t.since}</span></div></div>
+          {methodItems.length ? <><HBars items={methodItems} format={n} />{say('methods')}</> : <p className="g-empty-chart">{t.noMethods}</p>}
+        </div>
+        <div className="g-card g-c6">
           <div className="g-card-head"><h2>{t.security}</h2>{alerts.every((a) => !a.n || a.level === 'ok') && <span className="pill good">{t.allClear}</span>}</div>
           {alerts.map((a) => (
             <a key={a.key} className={`g-alert ${a.n ? a.level : 'ok'}`} href={a.href}>
@@ -355,6 +360,7 @@ export default async function Overview({ searchParams }) {
               ))}
             </ul>
           ) : <p className="g-empty-chart">{t.noTop}</p>}
+          {say('products')}
         </div>
         <div className="g-card g-c6">
           <div className="g-card-head"><h2>{t.topSellers}</h2></div>
@@ -369,11 +375,13 @@ export default async function Overview({ searchParams }) {
               ))}
             </ul>
           ) : <p className="g-empty-chart">{t.noTop}</p>}
+          {say('sellers')}
         </div>
       </section>
+      </>}
 
       <section className="g-grid">
-        <div className="g-card g-c6">
+        <div className={`g-card ${full ? 'g-c6' : 'g-c12'}`}>
           <div className="g-card-head"><h2>{t.pending}</h2><span className="g-sub">{num(pendingTotal, lang)}</span></div>
           <div className="g-pending">
             {pendingEntries.map(([key, n]) => (
@@ -381,7 +389,7 @@ export default async function Overview({ searchParams }) {
             ))}
           </div>
         </div>
-        <div className="g-card g-c6">
+        {full && <div className="g-card g-c6">
           <div className="g-card-head"><h2>{t.activity}</h2>{s.can('audit.read') && <a className="g-sub" href="/admin/journal">{t.auditAll}</a>}</div>
           {(activity ?? []).length ? (
             <ul className="g-list">
@@ -394,8 +402,9 @@ export default async function Overview({ searchParams }) {
               ))}
             </ul>
           ) : <p className="g-empty-chart">{t.noActivity}</p>}
-        </div>
+        </div>}
       </section>
+      {!full && <p className="e-more"><a className="m-btn" href={link(days, true)}><Icon name="chart" size={16} />{t.seeAll}</a></p>}
     </>
   );
 }

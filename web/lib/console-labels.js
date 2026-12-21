@@ -12,6 +12,21 @@ export const ORDER_STATUS = {
   disputed: { fr: 'En litige', en: 'Disputed', tone: 'bad' },
 };
 
+// États regroupés pour les graphiques ; tone : couleur fixe (--st-… dans console.css)
+export const ORDER_GROUPS = [
+  { key: 'done', fr: 'Livrées', en: 'Delivered', tone: 'good', keys: ['delivered', 'completed'] },
+  { key: 'run', fr: 'Payées, en cours', en: 'Paid, in progress', tone: 'run', keys: ['paid', 'preparing', 'shipped'] },
+  { key: 'wait', fr: 'Paiement attendu', en: 'Awaiting payment', tone: 'wait', keys: ['pending_payment'] },
+  { key: 'off', fr: 'Annulées ou remboursées', en: 'Cancelled or refunded', tone: 'off', keys: ['cancelled', 'refunded'] },
+  { key: 'bad', fr: 'En litige', en: 'Disputed', tone: 'bad', keys: ['disputed'] },
+];
+export const PAYMENT_GROUPS = [
+  { key: 'ok', fr: 'Confirmés', en: 'Confirmed', tone: 'good', keys: ['confirmed'] },
+  { key: 'wait', fr: 'En attente', en: 'Pending', tone: 'wait', keys: ['pending'] },
+  { key: 'off', fr: 'Annulés ou remboursés', en: 'Cancelled or refunded', tone: 'off', keys: ['cancelled', 'refunded'] },
+  { key: 'bad', fr: 'Échoués ou contestés', en: 'Failed or disputed', tone: 'bad', keys: ['failed', 'disputed'] },
+];
+
 export const PAYMENT_STATUS = {
   pending: { fr: 'En attente', en: 'Pending', tone: 'wait' },
   confirmed: { fr: 'Confirmé', en: 'Confirmed', tone: 'good' },
@@ -102,6 +117,11 @@ const ENTITY = {
   payouts: { fr: 'versement vendeur', en: 'seller payout' }, refunds: { fr: 'remboursement', en: 'refund' }, disputes: { fr: 'litige', en: 'dispute' },
   profiles: { fr: 'profil', en: 'profile' }, coupons: { fr: 'coupon', en: 'coupon' }, roles: { fr: 'rôle', en: 'role' },
   exchange_rates: { fr: 'taux de change', en: 'exchange rate' }, support_tickets: { fr: 'demande d’assistance', en: 'support request' },
+  reviews: { fr: 'avis', en: 'review' }, product_reports: { fr: 'signalement de produit', en: 'product report' }, payout_releases: { fr: 'libération de versement', en: 'payout release' },
+  seller_plans: { fr: 'formule vendeur', en: 'seller plan' }, seller_subscriptions: { fr: 'abonnement vendeur', en: 'seller subscription' }, subscription_invoices: { fr: 'facture d’abonnement', en: 'subscription invoice' },
+  commission_rules: { fr: 'règle de commission', en: 'commission rule' }, ad_placements: { fr: 'emplacement publicitaire', en: 'ad placement' }, ad_campaigns: { fr: 'campagne publicitaire', en: 'ad campaign' },
+  ad_topups: { fr: 'recharge publicitaire', en: 'ad top-up' }, delivery_zones: { fr: 'zone de livraison', en: 'delivery zone' }, delivery_rates: { fr: 'tarif de livraison', en: 'delivery rate' },
+  delivery_partners: { fr: 'livreur partenaire', en: 'delivery partner' }, delivery_payout_accounts: { fr: 'compte de versement livreur', en: 'courier payout account' }, delivery_withdrawals: { fr: 'retrait livreur', en: 'courier withdrawal' },
 };
 const ACTION = {
   insert: { fr: 'Création', en: 'Created' }, update: { fr: 'Modification', en: 'Updated' }, delete: { fr: 'Suppression', en: 'Deleted' },

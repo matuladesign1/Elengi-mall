@@ -121,21 +121,25 @@ function agoText(v, lang) {
 
 const NUMERIC = new Set(['money', 'usd', 'num', 'pct']);
 
+// Sur téléphone, un tableau de chiffres garde ses colonnes (la première reste visible quand on fait défiler) ;
+// les autres deviennent des fiches, une par ligne. Les rôles ARIA gardent la structure du tableau aux lecteurs d'écran.
 export function DataTable({ cols, rows, lang, names = {}, rowAction }) {
+  const head = (c) => (lang === 'en' ? c[2] : c[1]);
+  const figures = cols.length > 1 && cols.slice(1).every((c) => NUMERIC.has(c[3]));
   return (
     <div className="m-tablewrap">
-      <table className="m-table">
-        <thead>
-          <tr>
-            {cols.map((c) => <th key={c[0]} className={NUMERIC.has(c[3]) ? 'num' : undefined}>{lang === 'en' ? c[2] : c[1]}</th>)}
-            {rowAction && <th><span className="sr-only">Action</span></th>}
+      <table className={`m-table ${figures ? 'm-figs' : 'm-cards'}`} role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            {cols.map((c) => <th key={c[0]} role="columnheader" className={NUMERIC.has(c[3]) ? 'num' : undefined}>{head(c)}</th>)}
+            {rowAction && <th role="columnheader"><span className="sr-only">Action</span></th>}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r, i) => (
-            <tr key={r.id ?? r.code ?? r.name ?? i}>
-              {cols.map((c) => <td key={c[0]} className={NUMERIC.has(c[3]) ? 'num' : undefined}><Cell col={c} row={r} lang={lang} names={names} /></td>)}
-              {rowAction && <td>{rowAction(r)}</td>}
+            <tr key={r.id ?? r.code ?? r.name ?? i} role="row">
+              {cols.map((c) => <td key={c[0]} role="cell" data-label={head(c)} className={NUMERIC.has(c[3]) ? 'num' : c[4]?.clip ? 'long' : undefined}><Cell col={c} row={r} lang={lang} names={names} /></td>)}
+              {rowAction && <td role="cell" className="act">{rowAction(r)}</td>}
             </tr>
           ))}
         </tbody>

@@ -1,7 +1,9 @@
 // Pages de synthèse de la console : chacune lit des données réelles (fonctions admin_* ou tables sous RLS).
 import Icon from './Icon';
 import { ModuleHead, DataTable, Empty, Stats, UI } from './Module';
-import { AfricaTiles, AreaCompare, Bars, Donut, HBars, Legend } from './Charts';
+import { AfricaTiles, AreaCompare, Bars, Donut, HBars, Legend, OrderSplit, Takeaway } from './Charts';
+import Essentiel from './Essentiel';
+import { adminInsights, isWeekly, monthlyNote, shareText } from '@/lib/insights';
 import { LOCALE, num, usd, ago, dateTime, dateOnly } from '@/lib/console-i18n';
 import { ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD, PRODUCT_STATUS, SHIPMENT_STATUS, label, countryName } from '@/lib/console-labels';
 import { BADGES } from '@/lib/console-badges';
@@ -9,10 +11,13 @@ import { MODULES, MODULE_META } from '@/lib/console-modules';
 import { aiStatus } from '@/lib/ai';
 import { toggleCountry, requestPayoutRelease, decidePayoutRelease, saveDualThreshold, payWithdrawal, decideWithdrawal, resolvePaymentAttention } from '@/app/actions';
 import { accountName, accountNumber } from '@/lib/payout-accounts';
+import { APK_URL, IPHONE_URL, liveVersions } from '@/lib/releases';
 import { Flash } from '@/components/ui';
 
 const L = (lang, fr, en) => (lang === 'en' ? en : fr);
 const monthLabel = (m, lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', year: '2-digit' }).format(new Date(`${m}-15T12:00:00Z`));
+// Une barre par mois : libellé court sous la barre, mois et année dans l'infobulle et le tableau
+const monthBars = (rows, key, lang) => (rows ?? []).map((m) => ({ label: new Intl.DateTimeFormat(LOCALE[lang], { month: 'short' }).format(new Date(`${m.month}-15T12:00:00Z`)), full: monthLabel(m.month, lang), value: m[key] }));
 const ratio = (a, b) => (Number(b) > 0 ? Number(a) / Number(b) : null);
 const pctText = (v, lang) => (v == null ? '—' : `${new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 1 }).format(v * 100)} %`);
 const bytes = (b, lang) => {
@@ -22,11 +27,12 @@ const bytes = (b, lang) => {
   return `${new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 1 }).format(n / 1024 ** i)} ${(lang === 'en' ? ue : u)[i]}`;
 };
 
-function Card({ title, sub, children, span = 12, right }) {
+function Card({ title, sub, children, span = 12, right, note, lang }) {
   return (
     <div className={`g-card g-c${span}`}>
       {(title || right) && <div className="g-card-head"><div>{title && <h2>{title}</h2>}{sub && <span className="g-sub">{sub}</span>}</div>{right}</div>}
       {children}
+      <Takeaway lang={lang}>{note}</Takeaway>
     </div>
   );
 }
@@ -37,10 +43,15 @@ async function overview(s, days = 30) {
   return data;
 }
 
+// Points à retenir de la vue d'ensemble, avec les libellés de la console
+const insights = (o, lang, days) => adminInsights(o, { lang, days, methodLabel: (m) => label(PAYMENT_METHOD, m, lang), countryLabel: (c) => countryName(c.name, lang) });
+const MONTHS = (lang) => L(lang, '12 derniers mois ; hachures : mois en cours', 'Last 12 months; striped: month still running');
+
 // ---------- A · Tableau de bord ----------
 async function Executive({ s, lang }) {
   const o = await overview(s, 30);
   if (!o) return <Empty lang={lang} error />;
+  const e = insights(o, lang, 30);
   const k = o.kpis;
   const paid = Object.entries(o.orders_by_status ?? {}).filter(([st]) => ['paid', 'preparing', 'shipped', 'delivered', 'completed'].includes(st)).reduce((a, [, n]) => a + n, 0);
   const pending = Object.values(o.pending ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
@@ -54,15 +65,16 @@ async function Executive({ s, lang }) {
         { label: L(lang, 'Boutiques vérifiées', 'Verified stores'), value: `${num(k.stores.verified, lang)} / ${num(k.stores.total, lang)}` },
         { label: L(lang, 'Décisions en attente', 'Pending decisions'), value: num(pending, lang) },
       ]} />
+      <div className="e-top"><Essentiel items={e.items} lang={lang} title={L(lang, 'Ce qu’il faut retenir', 'What to remember')} share={shareText({ name: 'Elengi Mall', days: 30, lang, items: e.items })} /></div>
       <section className="g-grid">
-        <Card span={6} title={L(lang, 'Chiffre d’affaires par mois', 'Revenue by month')} sub={L(lang, '12 derniers mois, en dollars US', 'Last 12 months, in US dollars')}>
-          <Bars items={(o.monthly ?? []).map((m) => ({ label: monthLabel(m.month, lang), value: m.revenue }))} locale={LOCALE[lang]} format={(v) => usd(v, lang)} />
+        <Card span={6} lang={lang} note={e.notes.monthlyRevenue} title={L(lang, 'Chiffre d’affaires par mois', 'Revenue by month')} sub={`${L(lang, 'En dollars US', 'In US dollars')} · ${MONTHS(lang)}`}>
+          <Bars items={monthBars(o.monthly, 'revenue', lang)} locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast />
         </Card>
-        <Card span={6} title={L(lang, 'Commission par mois', 'Commission by month')} sub={L(lang, '12 derniers mois, en dollars US', 'Last 12 months, in US dollars')}>
-          <Bars items={(o.monthly ?? []).map((m) => ({ label: monthLabel(m.month, lang), value: m.commission }))} color="var(--c-amber)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} />
+        <Card span={6} lang={lang} note={e.notes.monthlyCommission} title={L(lang, 'Commission par mois', 'Commission by month')} sub={`${L(lang, 'En dollars US', 'In US dollars')} · ${MONTHS(lang)}`}>
+          <Bars items={monthBars(o.monthly, 'commission', lang)} color="var(--c-amber)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast />
         </Card>
       </section>
-      <Note>{L(lang, 'Vue complète et graphiques détaillés : ', 'Full view and detailed charts: ')}<a href="/admin">{L(lang, 'Vue d’ensemble', 'Global overview')}</a></Note>
+      <Note>{L(lang, 'Vue complète et graphiques détaillés : ', 'Full view and detailed charts: ')}<a href="/admin?vue=complet">{L(lang, 'Vue d’ensemble', 'Global overview')}</a></Note>
     </>
   );
 }
@@ -75,13 +87,15 @@ async function Analytics({ s, lang }) {
     ['month', L(lang, 'Mois', 'Month'), 'Month', 'text'], ['revenue', 'Ventes (USD)', 'Sales (USD)', 'usd'], ['commission', 'Commission (USD)', 'Commission (USD)', 'usd'],
     ['orders', 'Commandes', 'Orders', 'num'], ['customers', 'Nouveaux clients', 'New customers', 'num'], ['stores', 'Nouvelles boutiques', 'New stores', 'num'], ['transactions', 'Transactions', 'Transactions', 'num'],
   ];
-  const series = [['revenue', L(lang, 'Ventes', 'Sales'), 'var(--c-primary)', true], ['orders', L(lang, 'Commandes', 'Orders'), 'var(--c-blue)'], ['customers', L(lang, 'Nouveaux clients', 'New customers'), 'var(--c-cyan)'], ['transactions', L(lang, 'Transactions', 'Transactions'), 'var(--c-violet)']];
+  const { notes } = insights(o, lang, 365);
+  const series = [['revenue', L(lang, 'Ventes', 'Sales'), 'var(--c-primary)', true, notes.monthlyRevenue], ['orders', L(lang, 'Commandes', 'Orders'), 'var(--c-blue)', false, notes.monthlyOrders],
+    ['customers', L(lang, 'Nouveaux clients', 'New customers'), 'var(--c-cyan)', false, notes.monthlyCustomers], ['transactions', L(lang, 'Transactions', 'Transactions'), 'var(--c-violet)', false, notes.monthlyTransactions]];
   return (
     <>
       <section className="g-grid">
-        {series.map(([key, title, color, money]) => (
-          <Card key={key} span={6} title={title} sub={L(lang, '12 derniers mois', 'Last 12 months')}>
-            <Bars items={m.map((x) => ({ label: monthLabel(x.month, lang), value: x[key] }))} color={color} locale={LOCALE[lang]} format={(v) => (money ? usd(v, lang) : num(v, lang))} />
+        {series.map(([key, title, color, money, note]) => (
+          <Card key={key} span={6} title={title} sub={MONTHS(lang)} lang={lang} note={note}>
+            <Bars items={monthBars(m, key, lang)} color={color} locale={LOCALE[lang]} format={(v) => (money ? usd(v, lang) : num(v, lang))} partialLast figures={false} />
           </Card>
         ))}
       </section>
@@ -410,14 +424,14 @@ async function Products({ s, lang }) {
 async function Orders({ s, lang }) {
   const o = await overview(s, 365);
   if (!o) return <Empty lang={lang} error />;
-  const items = Object.entries(o.orders_by_status ?? {}).map(([st, n]) => ({ label: label(ORDER_STATUS, st, lang), value: n }));
+  const { notes } = insights(o, lang, 365);
   return (
     <section className="g-grid">
-      <Card span={5} title={L(lang, 'Commandes par statut', 'Orders by status')}>
-        {items.length ? <div className="g-donut-wrap"><Donut items={items} center={{ value: num(o.kpis.orders.total, lang), label: L(lang, 'commandes', 'orders') }} /><Legend items={items} format={(v) => num(v, lang)} /></div> : <p className="g-empty-chart">{L(lang, 'Aucune commande pour l’instant.', 'No orders yet.')}</p>}
+      <Card span={5} lang={lang} note={notes.orders} title={L(lang, 'Commandes par statut', 'Orders by status')} sub={L(lang, 'Depuis le lancement', 'Since launch')}>
+        <OrderSplit counts={o.orders_by_status} lang={lang} labelOf={(st) => label(ORDER_STATUS, st, lang)} format={(v) => num(v, lang)} />
       </Card>
-      <Card span={7} title={L(lang, 'Commandes par mois', 'Orders by month')} sub={L(lang, '12 derniers mois', 'Last 12 months')}>
-        <Bars items={(o.monthly ?? []).map((m) => ({ label: monthLabel(m.month, lang), value: m.orders }))} color="var(--c-blue)" locale={LOCALE[lang]} />
+      <Card span={7} lang={lang} note={notes.monthlyOrders} title={L(lang, 'Commandes par mois', 'Orders by month')} sub={MONTHS(lang)}>
+        <Bars items={monthBars(o.monthly, 'orders', lang)} color="var(--c-blue)" locale={LOCALE[lang]} format={(v) => num(v, lang)} partialLast />
       </Card>
     </section>
   );
@@ -431,8 +445,9 @@ async function Sales({ s, lang, params }) {
   return (
     <>
       <nav className="g-periods" style={{ marginBottom: 12 }}>{[7, 30, 90, 365].map((d) => <a key={d} href={`?periode=${d}`} aria-current={d === days ? 'true' : undefined}>{d === 365 ? L(lang, '12 mois', '12 months') : L(lang, `${d} jours`, `${d} days`)}</a>)}</nav>
-      <Card title={L(lang, 'Ventes payées par jour', 'Paid sales per day')} sub={L(lang, 'En dollars US', 'In US dollars')}>
-        <AreaCompare points={o.sales_daily ?? []} locale={LOCALE[lang]} format={(v) => usd(v, lang)} labels={{ cur: L(lang, 'Période en cours', 'Current period'), prev: L(lang, 'Période précédente', 'Previous period') }} />
+      <Card lang={lang} note={insights(o, lang, days).notes.sales} title={isWeekly(days) ? L(lang, 'Ventes payées par semaine', 'Paid sales per week') : L(lang, 'Ventes payées par jour', 'Paid sales per day')} sub={L(lang, 'En dollars US', 'In US dollars')}
+        right={<div className="g-legend"><span><i style={{ background: 'var(--c-primary)' }} />{L(lang, 'Période en cours', 'Current period')}</span><span><i style={{ background: 'var(--c-prev)' }} />{L(lang, 'Période précédente', 'Previous period')}</span></div>}>
+        <AreaCompare figures={false} points={o.sales_daily ?? []} locale={LOCALE[lang]} format={(v) => usd(v, lang)} labels={{ cur: L(lang, 'Période en cours', 'Current period'), prev: L(lang, 'Période précédente', 'Previous period') }} />
       </Card>
       <div style={{ marginTop: 16 }}><DataTable lang={lang} rows={rows} cols={[['day', 'Jour', 'Day', 'text'], ['cur', 'Ventes', 'Sales', 'usd'], ['prev', 'Même jour, période précédente', 'Same day, previous period', 'usd']]} /></div>
     </>
@@ -452,7 +467,7 @@ async function Finance({ s, lang, mod }) {
     return (
       <>
         <Stats items={[{ label: L(lang, 'Taxes collectées (12 mois)', 'Taxes collected (12 months)'), value: usd(sum('tax_usd'), lang) }]} />
-        <Card title={L(lang, 'Taxes collectées par mois', 'Taxes collected by month')}><Bars items={m.map((x) => ({ label: monthLabel(x.month, lang), value: x.tax_usd }))} color="var(--c-violet)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} /></Card>
+        <Card lang={lang} note={monthlyNote(m, 'tax_usd', lang, { money: true })} title={L(lang, 'Taxes collectées par mois', 'Taxes collected by month')} sub={MONTHS(lang)}><Bars items={monthBars(m, 'tax_usd', lang)} color="var(--c-violet)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast figures={false} /></Card>
         <div style={{ marginTop: 16 }}><DataTable lang={lang} rows={rows} cols={[allCols[0], allCols[1], allCols[3]]} /></div>
       </>
     );
@@ -468,8 +483,8 @@ async function Finance({ s, lang, mod }) {
       ]} />
       {mod.variant !== 'accounting' && (
         <section className="g-grid">
-          <Card span={6} title={L(lang, 'Ventes par mois', 'Sales by month')}><Bars items={m.map((x) => ({ label: monthLabel(x.month, lang), value: x.revenue_usd }))} locale={LOCALE[lang]} format={(v) => usd(v, lang)} /></Card>
-          <Card span={6} title={L(lang, 'Commission par mois', 'Commission by month')}><Bars items={m.map((x) => ({ label: monthLabel(x.month, lang), value: x.commission_usd }))} color="var(--c-amber)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} /></Card>
+          <Card span={6} lang={lang} note={monthlyNote(m, 'revenue_usd', lang, { money: true })} title={L(lang, 'Ventes par mois', 'Sales by month')} sub={MONTHS(lang)}><Bars items={monthBars(m, 'revenue_usd', lang)} locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast figures={false} /></Card>
+          <Card span={6} lang={lang} note={monthlyNote(m, 'commission_usd', lang, { money: true })} title={L(lang, 'Commission par mois', 'Commission by month')} sub={MONTHS(lang)}><Bars items={monthBars(m, 'commission_usd', lang)} color="var(--c-amber)" locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast figures={false} /></Card>
         </section>
       )}
       <DataTable lang={lang} rows={rows} cols={cols} />
@@ -625,7 +640,7 @@ async function Countries({ s, lang, mod }) {
   return (
     <>
       {mod.variant !== 'world' && (
-        <Card title={L(lang, 'Afrique', 'Africa')} sub={L(lang, 'Intensité selon le chiffre d’affaires, sinon selon les clients. Bordure : pays ouvert à la vente.', 'Shaded by revenue, otherwise by customers. Outline: country open for sales.')}>
+        <Card lang={lang} note={insights(o, lang, 30).notes.countries} title={L(lang, 'Afrique', 'Africa')} sub={L(lang, 'Intensité selon le chiffre d’affaires, sinon selon les clients. Bordure : pays ouvert à la vente.', 'Shaded by revenue, otherwise by customers. Outline: country open for sales.')}>
           <div style={{ maxWidth: 620 }}><AfricaTiles data={Object.fromEntries(list.filter((c) => c.region !== 'world' && c.region !== 'asia').map((c) => [c.code, { value: Number(c[metric]) || 0, enabled: c.enabled, title: `${countryName(c.name, lang)} — ${usd(c.revenue, lang)}` }]))} /></div>
         </Card>
       )}
@@ -752,21 +767,51 @@ function Identity({ lang }) {
   );
 }
 
+// ---------- Mises à jour : ce qui est en ligne sur Android, iPhone et la console ----------
 async function App({ s, lang }) {
-  const [{ data: v }, { data: fb }, rel] = await Promise.all([
+  const [{ data: v }, { data: fb }, live] = await Promise.all([
     s.supabase.rpc('admin_app_versions'),
     s.can('support.manage') ? s.supabase.from('app_feedback').select('id, rating, comment, app_version, platform, created_at').order('created_at', { ascending: false }).limit(20) : Promise.resolve({ data: null }),
-    fetch('https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest', { next: { revalidate: 600 }, headers: { Accept: 'application/vnd.github+json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    liveVersions(),
   ]);
-  const apk = rel?.assets?.find((a) => a.name === 'elengi-mall.apk');
+  const { android, iphone, releases, commit } = live;
+  const late = iphone.state === 'late';
+  const day = (d) => (d ? new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'long' }).format(new Date(d)) : '');
+  const cards = [
+    { key: 'android', icon: 'phone', name: 'Android', version: android ? android.version : '—', tone: android ? 'good' : 'wait', state: android ? L(lang, 'En ligne', 'Live') : L(lang, 'Information indisponible', 'Not available'),
+      text: android ? L(lang, `Publiée le ${day(android.date)}, numéro ${android.build}, ${bytes(android.size, lang)}.`, `Published on ${day(android.date)}, build ${android.build}, ${bytes(android.size, lang)}.`) : L(lang, 'GitHub ne répond pas pour le moment. Rechargez la page dans quelques minutes.', 'GitHub is not answering right now. Reload the page in a few minutes.'),
+      href: APK_URL, action: L(lang, 'Télécharger l’application', 'Download the app') },
+    { key: 'iphone', icon: 'globe', name: L(lang, 'iPhone (application web)', 'iPhone (web app)'), version: iphone.version ?? (late ? L(lang, 'Avant 5.4', 'Before 5.4') : '—'), tone: late ? 'bad' : iphone.state === 'ok' ? 'good' : 'wait',
+      state: late ? L(lang, 'En retard', 'Behind') : iphone.state === 'ok' ? L(lang, 'À jour', 'Up to date') : L(lang, 'Information indisponible', 'Not available'),
+      text: late ? L(lang, 'Les utilisateurs d’iPhone n’ont pas la dernière version. Dans Vercel, projet elengi-mall-app, ouvrez le dernier déploiement puis « Promote to Production ».', 'iPhone users do not have the latest version. In Vercel, project elengi-mall-app, open the latest deployment, then “Promote to Production”.')
+        : iphone.state === 'ok' ? L(lang, `Même version qu’Android${iphone.date ? `, en ligne depuis le ${day(iphone.date)}` : ''}.`, `Same version as Android${iphone.date ? `, live since ${day(iphone.date)}` : ''}.`) : L(lang, 'L’application web ne répond pas pour le moment.', 'The web app is not answering right now.'),
+      href: IPHONE_URL, action: L(lang, 'Ouvrir l’application web', 'Open the web app') },
+    { key: 'console', icon: 'grid', name: L(lang, 'Consoles (équipe et vendeurs)', 'Consoles (team and sellers)'), version: commit ?? L(lang, 'Locale', 'Local'), tone: 'good', state: L(lang, 'Vous l’utilisez', 'You are using it'),
+      text: L(lang, 'Mises à jour en même temps que le site : rien à installer.', 'Updated together with the website: nothing to install.') },
+  ];
+  const last = releases.slice(0, 8);
   return (
     <>
-      <Stats items={[
-        { label: L(lang, 'Dernière version Android publiée', 'Latest Android release'), value: rel?.tag_name ?? '—', sub: rel?.published_at ? dateTime(rel.published_at, lang) : L(lang, 'Information indisponible', 'Not available') },
-        { label: L(lang, 'Téléchargements de l’APK', 'APK downloads'), value: apk ? num(apk.download_count, lang) : '—', sub: apk ? bytes(apk.size, lang) : '' },
-        { label: L(lang, 'Note moyenne des utilisateurs', 'Average user rating'), value: v?.rating ? `${v.rating} / 5` : '—', sub: L(lang, `${num(v?.ratings ?? 0, lang)} avis`, `${num(v?.ratings ?? 0, lang)} ratings`) },
-      ]} />
-      <p><a className="m-btn" href="https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk"><Icon name="download" size={16} />{L(lang, 'Lien d’installation Android', 'Android install link')}</a></p>
+      <div className="v-cards">
+        {cards.map((c) => (
+          <article key={c.key} className="g-card">
+            <div className="g-kpi-top"><span className="g-kpi-label">{c.name}</span><span className="g-kpi-icon"><Icon name={c.icon} size={17} /></span></div>
+            <p className="v-num">{c.version} <span className={`pill ${c.tone}`}>{c.state}</span></p>
+            <p className="v-text">{c.text}</p>
+            {c.href && <a className="g-link" href={c.href} target="_blank" rel="noreferrer">{c.action}</a>}
+          </article>
+        ))}
+      </div>
+      <section className="g-grid">
+        <Card span={7} lang={lang} title={L(lang, 'Téléchargements Android par version', 'Android downloads by version')} sub={L(lang, 'Un même téléphone peut télécharger plusieurs fois', 'The same phone can download more than once')}
+          note={android ? L(lang, `La version ${android.version} (${android.build}) compte ${num(android.downloads, lang)} téléchargement${android.downloads > 1 ? 's' : ''} depuis le ${day(android.date)}.`, `Version ${android.version} (${android.build}) has ${num(android.downloads, lang)} download${android.downloads === 1 ? '' : 's'} since ${day(android.date)}.`) : null}>
+          {last.length ? <HBars items={last.map((r) => ({ label: `${r.version} (${r.build}) · ${day(r.date)}`, value: r.downloads }))} format={(x) => num(x, lang)} /> : <p className="g-empty-chart">{L(lang, 'Information indisponible pour le moment.', 'Not available right now.')}</p>}
+        </Card>
+        <Card span={5} title={L(lang, 'Avis des utilisateurs', 'User ratings')}>
+          {v?.rating ? <p className="v-num">{new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 1 }).format(v.rating)} / 5</p> : null}
+          <p className="v-text">{Number(v?.ratings) > 0 ? L(lang, `Moyenne de ${num(v.ratings, lang)} avis envoyés depuis l’application.`, `Average of ${num(v.ratings, lang)} ratings sent from the app.`) : L(lang, 'Aucun avis reçu pour l’instant.', 'No ratings yet.')}</p>
+        </Card>
+      </section>
       <h2 className="m-section-title">{L(lang, 'Versions vues sur les téléphones', 'Versions seen on phones')}</h2>
       {(v?.versions ?? []).length ? <DataTable lang={lang} rows={v.versions.map((x, i) => ({ ...x, id: i }))} cols={[['app_version', 'Version', 'Version', 'mono'], ['platform', 'Système', 'Platform', 'text'], ['errors', 'Erreurs', 'Errors', 'num'], ['fatal', 'Graves', 'Severe', 'num', { warnAbove: 0 }], ['feedback', 'Avis', 'Feedback', 'num'], ['last_seen', 'Vue', 'Seen', 'ago']]} /> : <Empty lang={lang} />}
       {fb && (
@@ -1131,8 +1176,8 @@ async function Treasury({ s, lang, mod, params }) {
         </Card>
       </section>
       <section className="g-grid">
-        <Card span={7} title={L(lang, 'Encaissé par mois', 'Collected by month')} sub={L(lang, '12 derniers mois, en dollars US', 'Last 12 months, in US dollars')}>
-          {(t.monthly ?? []).length ? <Bars items={t.monthly.map((m) => ({ label: monthLabel(m.month, lang), value: m.collected }))} locale={LOCALE[lang]} format={(v) => usd(v, lang)} />
+        <Card span={7} lang={lang} note={monthlyNote(t.monthly, 'collected', lang, { money: true })} title={L(lang, 'Encaissé par mois', 'Collected by month')} sub={`${L(lang, 'En dollars US', 'In US dollars')} · ${MONTHS(lang)}`}>
+          {(t.monthly ?? []).length ? <Bars items={monthBars(t.monthly, 'collected', lang)} locale={LOCALE[lang]} format={(v) => usd(v, lang)} partialLast={t.monthly.at(-1).month === new Date().toISOString().slice(0, 7)} />
             : <p className="g-empty-chart">{L(lang, 'Aucun paiement confirmé sur 12 mois.', 'No confirmed payment in 12 months.')}</p>}
         </Card>
         <Card span={5} title={L(lang, `Encaissé par moyen (${period})`, `Collected by method (${period})`)}>

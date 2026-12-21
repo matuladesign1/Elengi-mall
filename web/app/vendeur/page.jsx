@@ -3,12 +3,14 @@
 import { getSession, myStore } from '@/lib/supabase-server';
 import { PageHead, Flash, Back } from '@/components/ui';
 import { SELLER_TYPES } from '@/lib/format';
-import { LOCALE, num, usd, ago, dateOnly } from '@/lib/console-i18n';
+import { LOCALE, num, ago, dateOnly } from '@/lib/console-i18n';
 import { ORDER_STATUS, label } from '@/lib/console-labels';
 import { publicUrl } from '@/lib/media';
 import Icon from '@/components/console/Icon';
 import { Kpi } from '@/components/console/Dash';
-import { AreaCompare, Donut, Legend, Sparkline } from '@/components/console/Charts';
+import { AreaCompare, OrderSplit, Sparkline, Takeaway } from '@/components/console/Charts';
+import Essentiel from '@/components/console/Essentiel';
+import { formats, isWeekly, sellerInsights, shareText } from '@/lib/insights';
 import { createStore } from '@/app/actions';
 
 export const metadata = { title: 'Espace vendeur' };
@@ -19,8 +21,7 @@ const PERIODS = [7, 30, 90, 365];
 const period = (d) => (d === 365 ? '12 mois' : `${d} jours`);
 const periodLong = (d) => (d === 365 ? 'les 12 derniers mois' : `les ${d} derniers jours`);
 const t = { vsPrev: 'par rapport à la période précédente', new: 'nouveau' };
-const money = (v) => usd(v, lang);
-const moneyShort = (v) => usd(v, lang, true);
+const money = formats(lang).usd; // sans centimes à partir de 100 ; le détail au centime est dans Reversements
 const plural = (n, one, many) => `${num(n, lang)} ${n > 1 ? many : one}`;
 
 const STATUS_TEXT = {
@@ -31,17 +32,6 @@ const STATUS_TEXT = {
   suspended: 'Votre boutique est suspendue. Contactez l’équipe Elengi Mall.',
 };
 const STATUS_LABEL = { draft: 'Brouillon', pending: 'En attente', in_review: 'En revérification', verified: 'Vérifiée', rejected: 'Refusée', suspended: 'Suspendue' };
-
-// Ce qui attend une action, dans l'ordre où le vendeur doit le traiter
-const TODO = [
-  ['to_prepare', 'Commandes payées à préparer', '/vendeur/commandes', 'cart'],
-  ['to_ship', 'Commandes à expédier', '/vendeur/commandes', 'truck'],
-  ['open_rfqs', 'Demandes de devis à traiter', '/vendeur/demandes', 'quote'],
-  ['quote_changes', 'Devis à modifier', '/vendeur/demandes', 'quote'],
-  ['unread_messages', 'Messages non lus', '/vendeur/messages', 'message'],
-  ['products_rejected', 'Produits refusés à corriger', '/vendeur/produits', 'box'],
-  ['docs_rejected', 'Documents refusés à renvoyer', '/vendeur/boutique', 'file'],
-];
 
 function OpenStore({ searchParams }) {
   return (
@@ -110,10 +100,7 @@ export default async function SellerOverview({ searchParams }) {
 
   const k = o.kpis;
   const first = (s.profile?.full_name || '').split(' ')[0];
-  const todo = TODO.map(([key, text, href, icon]) => ({ key, text, href, icon, n: Number(o.pending?.[key]) || 0 })).filter((x) => x.n > 0);
-  const todoTotal = todo.reduce((a, x) => a + x.n, 0);
-  const orderItems = Object.entries(o.orders_by_status ?? {}).sort((a, c) => c[1] - a[1]).map(([st, n]) => ({ label: label(ORDER_STATUS, st, lang), value: n }));
-  const salesZero = !(o.sales_daily ?? []).some((d) => Number(d.cur) > 0 || Number(d.prev) > 0);
+  const e = sellerInsights(o, { lang, days });
   const pay = o.payouts ?? {};
   const payMax = Math.max(Number(pay.held?.usd) || 0, Number(pay.releasable?.usd) || 0, Number(pay.released?.usd) || 0, 1);
   const ai = o.ai ?? {};
@@ -132,13 +119,15 @@ export default async function SellerOverview({ searchParams }) {
         </div>
       )}
 
-      <section className="g-hero">
+      <section className="e-top">
         <div className="g-welcome">
-          <h2>{first ? `Bonjour, ${first}` : 'Bonjour'}</h2>
-          <p>Voici l’activité de {b.name} sur {periodLong(days)}.</p>
+          <div className="e-say">
+            <h2>{first ? `Bonjour, ${first}` : 'Bonjour'}. L’activité de {b.name} sur {periodLong(days)}</h2>
+            <p>{e.headline.lead} <span>{e.headline.tail}</span></p>
+          </div>
           <div className="g-welcome-stats">
+            <div><i><Icon name="wallet" size={19} /></i><span><b>{money(k.revenue.value)}</b>Ventes payées</span></div>
             <div><i><Icon name="cart" size={19} /></i><span><b>{num(k.orders.value, lang)}</b>Commandes</span></div>
-            <div><i><Icon name="wallet" size={19} /></i><span><b>{moneyShort(k.revenue.value)}</b>Ventes payées</span></div>
             <div><i><Icon name="users" size={19} /></i><span><b>{num(k.buyers.value, lang)}</b>Acheteurs</span></div>
           </div>
           <svg className="g-orbit" width="220" height="220" viewBox="0 0 220 220" aria-hidden="true">
@@ -147,21 +136,12 @@ export default async function SellerOverview({ searchParams }) {
             <circle cx="110" cy="110" r="40" fill="none" stroke="#fff" strokeWidth="2" />
           </svg>
         </div>
-        <div className="g-card">
-          <div className="g-card-head"><h2>À traiter maintenant</h2><span className="g-sub">{num(todoTotal, lang)}</span></div>
-          {todo.length === 0 ? <p className="g-empty-chart" style={{ textAlign: 'left' }}>Rien n’attend d’action. Les nouvelles commandes, demandes et messages apparaîtront ici.</p> : (
-            <ul className="g-list">
-              {todo.slice(0, 5).map((x) => (
-                <li key={x.key}><span className="g-ico"><Icon name={x.icon} size={16} /></span><span className="g-grow"><b><a href={x.href}>{x.text}</a></b></span><span className="g-num">{num(x.n, lang)}</span></li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <Essentiel items={e.items} lang={lang} title="Ce qu’il faut retenir" share={shareText({ name: b.name, days, lang, items: e.items })} />
       </section>
 
       <section className="g-kpis" aria-label="Indicateurs">
         <Kpi id="s-rev" icon="wallet" title="Ventes payées" value={money(k.revenue.value)} k={k.revenue} t={t} href="/vendeur/commandes"
-          foot={`Net ${moneyShort(k.revenue.net)}`} />
+          foot={`Net ${money(k.revenue.net)}`} />
         <Kpi id="s-ord" icon="cart" title="Commandes" value={num(k.orders.value, lang)} k={k.orders} t={t} href="/vendeur/commandes"
           foot={`${num(k.orders.total, lang)} au total`} />
         <Kpi id="s-rfq" icon="quote" title="Demandes de devis" value={num(k.rfqs.value, lang)} k={k.rfqs} t={t} href="/vendeur/demandes"
@@ -175,21 +155,17 @@ export default async function SellerOverview({ searchParams }) {
       <section className="g-grid">
         <div className="g-card g-c8">
           <div className="g-card-head">
-            <div><h2>Ventes payées</h2><span className="g-sub">Période en cours et période précédente, par jour, en dollars US</span></div>
-            <div className="g-legend"><span><i style={{ background: 'var(--c-primary)' }} />Période en cours</span><span><i style={{ background: 'var(--c-amber)' }} />Période précédente</span></div>
+            <div><h2>Ventes payées</h2><span className="g-sub">Période en cours et période précédente, par {isWeekly(days) ? 'semaine' : 'jour'}, en dollars US</span></div>
+            <div className="g-legend"><span><i style={{ background: 'var(--c-primary)' }} />Période en cours</span><span><i style={{ background: 'var(--c-prev)' }} />Période précédente</span></div>
           </div>
           <AreaCompare points={o.sales_daily ?? []} locale={LOCALE[lang]} format={money} labels={{ cur: 'Période en cours', prev: 'Période précédente' }} />
-          {salesZero && <p className="g-note">Aucune vente payée sur la période : la courbe reste à zéro jusqu’au premier paiement confirmé.</p>}
+          <Takeaway>{e.notes.sales}</Takeaway>
           {Number(k.revenue.unknown_rate) > 0 && <p className="g-note">{plural(Number(k.revenue.unknown_rate), 'vente', 'ventes')} dans une devise sans taux de change enregistré, non comptée{Number(k.revenue.unknown_rate) > 1 ? 's' : ''} ici.</p>}
         </div>
         <div className="g-card g-c4">
-          <div className="g-card-head"><h2>Commandes par statut</h2></div>
-          {orderItems.length ? (
-            <div className="g-donut-wrap">
-              <Donut items={orderItems} center={{ value: num(k.orders.total, lang), label: 'commandes' }} />
-              <Legend items={orderItems} format={(v) => num(v, lang)} />
-            </div>
-          ) : <p className="g-empty-chart">Aucune commande pour l’instant.</p>}
+          <div className="g-card-head"><div><h2>Commandes par statut</h2><span className="g-sub">Depuis l’ouverture</span></div></div>
+          <OrderSplit counts={o.orders_by_status} lang={lang} labelOf={(st) => label(ORDER_STATUS, st, lang)} format={(v) => num(v, lang)} />
+          <Takeaway>{e.notes.orders}</Takeaway>
         </div>
       </section>
 
@@ -211,7 +187,7 @@ export default async function SellerOverview({ searchParams }) {
                 <li key={p.id}>
                   {p.image ? <img className="g-thumb" src={publicUrl('product-media', p.image)} alt="" width="38" height="38" /> : <span className="g-ico"><Icon name="box" size={16} /></span>}
                   <span className="g-grow"><b><a href={`/vendeur/produits/${p.id}`}>{p.title}</a></b><small>{plural(Number(p.sold) || 0, 'vendu', 'vendus')}</small></span>
-                  <span className="g-num">{p.revenue == null ? '—' : moneyShort(p.revenue)}</span>
+                  <span className="g-num">{p.revenue == null ? '—' : money(p.revenue)}</span>
                 </li>
               ))}
             </ul>

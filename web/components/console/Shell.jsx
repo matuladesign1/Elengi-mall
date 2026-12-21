@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import Icon from './Icon';
+import ChartTips from './ChartTips';
+import TableCards from './TableCards';
 
 const T = {
   fr: { console: 'Console d’administration globale', modules: 'Rechercher un module…', none: 'Aucun module', search: 'Rechercher une commande, une personne, une boutique, un produit…',
@@ -205,6 +207,8 @@ export default function ConsoleShell({ menu, user, notifications, theme: theme0,
         </header>
         <main className="c-page">{children}</main>
       </div>
+      <ChartTips />
+      <TableCards />
     </div>
   );
 }

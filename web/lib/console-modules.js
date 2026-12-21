@@ -479,7 +479,7 @@ export const MODULES = {
   identity: { kind: 'report', report: 'identity', desc: S('Nom, logos et couleurs d’Elengi Mall, tels qu’ils apparaissent dans l’application et sur le site.', 'Elengi Mall’s name, logos and colors, as they appear in the app and on the website.') },
   logos: { ref: 'identity' },
   'website-config': { ref: 'company' },
-  'mobile-app': { kind: 'report', report: 'app', desc: S('Versions de l’application en circulation, erreurs remontées par les téléphones et avis des utilisateurs.', 'App versions in use, errors reported by phones and user feedback.') },
+  'mobile-app': { kind: 'report', report: 'app', desc: S('Ce qui est en ligne sur Android, iPhone et les consoles, téléchargements, erreurs et avis.', 'What is live on Android, iPhone and the consoles, downloads, errors and feedback.') },
   'email-config': planned(S('E-mails envoyés par la plateforme (confirmation d’adresse, mot de passe, commandes).', 'Emails sent by the platform (address confirmation, password, orders).'),
     ['Les e-mails de connexion sont envoyés par Supabase Auth (modèles dans le tableau de bord Supabase)', 'Expéditeur personnalisé : serveur SMTP à renseigner'],
     ['Tableau de bord Supabase → Authentication → Emails', 'Permission : settings.manage']),

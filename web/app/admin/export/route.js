@@ -4,7 +4,8 @@ import { getSession } from '@/lib/supabase-server';
 import { consoleLang } from '@/lib/console-i18n';
 import { getModule } from '@/lib/console-modules';
 import { fetchModule, resolvePeople, cellText } from '@/lib/console-data';
-import { countryName } from '@/lib/console-labels';
+import { PAYMENT_METHOD, countryName, label } from '@/lib/console-labels';
+import { adminInsights } from '@/lib/insights';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,8 +84,9 @@ export async function GET(req) {
     return file(csv([H('Code', 'Code'), H('Pays', 'Country'), H('Région', 'Region'), H('Ouvert', 'Open'), H('Ventes (USD)', 'Sales (USD)'), H('Commandes', 'Orders'), H('Clients', 'Customers'), H('Boutiques', 'Stores')],
       (o.by_country ?? []).map((c) => [c.code, countryName(c.name, lang), c.region, c.enabled ? H('Oui', 'Yes') : H('Non', 'No'), c.revenue, c.orders, c.customers, c.stores]), sep), 'pays');
   }
-  // Vue d'ensemble : un indicateur par ligne
+  // Vue d'ensemble : un indicateur par ligne, puis les points à retenir
   const k = o.kpis;
+  const { items } = adminInsights(o, { lang, days, methodLabel: (m) => label(PAYMENT_METHOD, m, lang), countryLabel: (c) => countryName(c.name, lang) });
   const lines = [
     [H('Période', 'Period'), `${o.period.days} ${H('jours', 'days')}`, '', ''],
     [H('Chiffre d’affaires (USD)', 'Revenue (USD)'), k.revenue.total, k.revenue.value, k.revenue.prev],
@@ -98,6 +100,9 @@ export async function GET(req) {
     [H('Versements à libérer (USD)', 'Payouts to release (USD)'), k.withdrawals.amount, '', ''],
     [H('Équipe active', 'Active team'), k.employees.total, '', ''],
     ...Object.entries(o.pending ?? {}).map(([kk, n]) => [`${H('En attente', 'Pending')} : ${kk}`, n, '', '']),
+    ['', '', '', ''],
+    [H('Ce qu’il faut retenir', 'What to remember'), '', '', ''],
+    ...items.map((x) => [x.title, x.text, '', '']),
   ];
   return file(csv([H('Indicateur', 'Indicator'), H('Total', 'Total'), H('Période en cours', 'Current period'), H('Période précédente', 'Previous period')], lines, sep), `vue-ensemble-${days}j`);
 }

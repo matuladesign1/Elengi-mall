@@ -2,7 +2,7 @@
 import Icon from './Icon';
 import { Sparkline } from './Charts';
 
-// Évolution par rapport à la période précédente ; t fournit vsPrev et new dans la langue affichée
+// Évolution par rapport à la période précédente ; t fournit vsPrev, new et locale dans la langue affichée
 export function Delta({ cur, prev, t }) {
   const c = Number(cur) || 0, p = Number(prev) || 0;
   if (!c && !p) return <span className="g-delta flat" title={t.vsPrev}>0 %</span>;
@@ -12,7 +12,7 @@ export function Delta({ cur, prev, t }) {
   return (
     <span className={`g-delta ${cls}`} title={t.vsPrev}>
       {cls !== 'flat' && <Icon name={cls === 'up' ? 'up' : 'down'} size={12} />}
-      {`${Math.abs(d) >= 100 ? Math.round(Math.abs(d)) : Math.abs(d).toFixed(1).replace('.0', '')} %`}
+      {`${new Intl.NumberFormat(t.locale ?? 'fr-FR', { maximumFractionDigits: Math.abs(d) >= 10 ? 0 : 1 }).format(Math.abs(d))} %`}
     </span>
   );
 }
