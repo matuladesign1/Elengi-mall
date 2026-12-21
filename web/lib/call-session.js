@@ -35,7 +35,7 @@ export function startCall(creds, { stage, local, onChange, onEnd, onRecording })
     clearTimeout(asking);
     route?.getTracks().forEach((t) => t.stop());
     const done = () => { set({ phase: kind, rec: 'off' }); onEnd(kind); };
-    if (tape) tape.stop().then(done); else done();
+    if (tape) tape.stop().catch(() => undefined).then(done); else done();
   }
 
   // ---------- Sortie du son : Android présente haut-parleur, écouteur et casque comme autant de micros ----------
@@ -188,7 +188,8 @@ export function startCall(creds, { stage, local, onChange, onEnd, onRecording })
   (async () => {
     await room.connect(creds.url, creds.token);
     await me().setMicrophoneEnabled(true);
-    if (creds.kind === 'video') await cam(true);
+    // Une caméra occupée ou refusée n'arrête pas l'appel : il continue avec la voix
+    if (creds.kind === 'video') await cam(true).catch(() => set({ note: 'failed' }));
     if (room.remoteParticipants.size) live(); else if (s.phase === 'connecting') set({ phase: 'waiting' });
     await findOutputs();
   })().catch(() => { if (!over) { finish('error'); room.disconnect(); } });

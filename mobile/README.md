@@ -4,11 +4,19 @@ Expo SDK 58 (React Native 0.88), Expo Router, Supabase. Acheteurs : catalogue, r
 
 ## Télécharger l’application Android
 
-Chaque modification du dossier `mobile` relance le workflow **Application Android — fichier APK** (GitHub Actions, sans compte Expo). Il compile l’APK, l’ouvre sur des téléphones virtuels Android 7, 11 et 14, et ne le publie que si l’application reste ouverte sur tous les écrans testés. Le lien reste le même :
+Chaque modification du dossier `mobile` sur la branche en ligne (`main` ou `plateforme-elengi-mall`) relance le workflow **Application Android — fichier APK** (GitHub Actions, sans compte Expo). Il compile l’APK, l’ouvre sur des téléphones virtuels Android 7, 11 et 14, et ne le publie que si l’application reste ouverte sur tous les écrans testés. Le lien reste le même :
 
 https://github.com/matuladesign1/Elengi-mall/releases/latest/download/elengi-mall.apk
 
 Ouvrez ce lien sur le téléphone (Android 7.0 ou plus récent), ouvrez le fichier téléchargé, puis autorisez l’installation si Android le demande. Cet APK est signé avec la clé de test du modèle Expo : pour Google Play, utilisez l’AAB du profil `production` ci-dessous. Une application installée depuis l’APK doit être désinstallée avant d’installer la version du Play Store.
+
+## Publier une mise à jour
+
+1. Changez le numéro dans `app.json` (`version`) et dans `nouveautes.json` (`version`), puis réécrivez les nouveautés en français, anglais, lingala et swahili : l’application les montre avant et après l’installation.
+2. Pour essayer sans rien publier : **Actions → Application Android — fichier APK → Run workflow** sur la branche de travail. L’APK compilé et testé est joint à l’exécution.
+3. Fusionnez dans la branche en ligne : la version part aussitôt. Les applications Android installées la proposent à l’ouverture suivante ; sur iPhone, la version web se met à jour après la mise en production du projet Vercel `elengi-mall-app`.
+
+Pour rendre une mise à jour obligatoire (faille, version qui ne marche plus), mettez dans `nouveautes.json`, à `minimum`, le premier numéro de compilation encore accepté : les versions plus anciennes ne s’ouvrent plus que sur l’écran de mise à jour. Laissez `0` dans tous les autres cas.
 
 ## Compiler avec EAS (compte Expo)
 

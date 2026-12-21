@@ -150,7 +150,7 @@ export function Bars({ items = [], color = 'var(--c-primary)', locale = 'fr-FR',
         </div>
       </div>
       <div className="g-x cols" aria-hidden="true">
-        {items.map((it, i) => <span key={it.label + i} className={(n - 1 - i) % (step * 2) ? 'alt' : undefined}>{(n - 1 - i) % step === 0 ? it.label : ''}</span>)}
+        {items.map((it, i) => <span key={it.label + i} className={n > 7 && (n - 1 - i) % (step * 2) ? 'alt' : undefined}>{(n - 1 - i) % step === 0 ? it.label : ''}</span>)}
       </div>
       {figures && <Figures locale={locale} head={[isEn(locale) ? 'Period' : 'Période', isEn(locale) ? 'Value' : 'Valeur']} rows={items.map((it, i) => [it.full ?? it.label, format(vals[i])]).reverse()} />}
     </figure>
