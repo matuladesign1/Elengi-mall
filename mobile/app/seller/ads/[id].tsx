@@ -87,6 +87,9 @@ export default function AdDetail() {
     { k: L('Ventes', 'Sales'), v: money(c.revenue) }, ...(c.kind === 'featured_store' ? [{ k: L('Abonnés gagnés', 'New followers'), v: count(c.follows) }] : [{ k: L('Prix par visite', 'Cost per visit'), v: Number(c.clicks) > 0 ? money(Number(c.spent) / Number(c.clicks)) : '—' }]),
   ];
   const pctSpent = Number(c.budget) > 0 ? Math.min(100, (Number(c.spent) / Number(c.budget)) * 100) : 0;
+  // Même calcul que la base (boost_extend) : ce qui est déjà dépensé + les jours restants au nouveau budget
+  const left = (Math.max(Date.parse(c.ends_at), Date.now()) - Date.now()) / 864e5 + add;
+  const diff = Math.round((Math.ceil(Number(c.spent) * 100) / 100 + daily * left - Number(c.budget)) * 100) / 100;
 
   return (
     <>
@@ -122,7 +125,7 @@ export default function AdDetail() {
 
         {d.can_manage ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginHorizontal: 14, marginTop: 12 }}>
-            {c.is_boost && ['active', 'paused'].includes(c.status) ? <View style={{ flexGrow: 1 }}><BoostButton label={L('Ajouter du budget', 'Add budget')} onPress={() => { setAdd(3); setDaily(Number(c.daily_budget) || 2); setMore(true); }} /></View> : null}
+            {c.is_boost && ['active', 'paused'].includes(c.status) ? <View style={{ width: '100%' }}><BoostButton label={L('Ajouter du budget', 'Add budget')} onPress={() => { setAdd(3); setDaily(Number(c.daily_budget) || 2); setMore(true); }} /></View> : null}
             {c.status === 'active' && perClick ? <Small icon="pause" label={L('Pause', 'Pause')} busy={busy === 'pause'} onPress={() => act('pause')} /> : null}
             {c.status === 'paused' ? <Small icon="play" label={L('Reprendre', 'Resume')} busy={busy === 'resume'} onPress={() => act('resume')} /> : null}
             {isLive(c.status) ? <Small icon="stop" label={L('Arrêter', 'Stop')} busy={busy === 'end'} onPress={stop} /> : null}
@@ -140,7 +143,7 @@ export default function AdDetail() {
 
         {(d.days ?? []).length ? (
           <Panel title={L('Jour par jour', 'Day by day')}>
-            <Chips value={metric} onChange={setMetric} items={[{ key: 'clicks', label: L('Visites', 'Visits') }, { key: 'impressions', label: L('Affichages', 'Views') }, { key: 'spend', label: L('Dépense', 'Spend') }]} style={{ paddingHorizontal: 0 }} />
+            <Chips value={metric} onChange={setMetric} items={[{ key: 'clicks', label: L('Visites', 'Visits') }, { key: 'impressions', label: L('Affichages', 'Views') }, { key: 'spend', label: L('Dépense', 'Spend') }]} style={{ marginHorizontal: -12 }} />
             <DayChart days={d.days} metric={metric} format={(v) => (metric === 'spend' ? money(v) : `${count(v)} ${metric === 'clicks' ? L(v > 1 ? 'visites' : 'visite', v > 1 ? 'visits' : 'visit') : L(v > 1 ? 'affichages' : 'affichage', v > 1 ? 'views' : 'view')}`)} />
           </Panel>
         ) : null}
@@ -171,7 +174,7 @@ export default function AdDetail() {
         {c.product_id && c.product_status === 'published' ? <PressScale onPress={() => router.push(`/product/${c.product_id}`)} style={{ alignSelf: 'center', padding: 14 }}><Text style={{ color: C.brand, fontWeight: '800' }}>{L('Voir le produit', 'View product')}</Text></PressScale> : null}
       </ScrollView>
 
-      <Sheet visible={more} onClose={() => setMore(false)} title={L('Ajouter du budget', 'Add budget')} footer={<Button title={L('Valider', 'Confirm')} busy={busy === 'extend'} onPress={extend} />}>
+      <Sheet visible={more} onClose={() => setMore(false)} title={L('Ajouter du budget', 'Add budget')} footer={<Button title={diff > 0.005 ? L(`Ajouter ${money(diff)}`, `Add ${money(diff)}`) : L('Valider', 'Confirm')} busy={busy === 'extend'} onPress={extend} />}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: C.ink }}>{L('Jours en plus', 'Extra days')}</Text><Text style={textMuted}>{L(`Nouvelle fin le ${dayLabel(new Date(Date.parse(c.ends_at) + add * 864e5), lang, true)}`, `New end on ${dayLabel(new Date(Date.parse(c.ends_at) + add * 864e5), lang, true)}`)}</Text></View>
           <Stepper value={add} min={0} max={Number(cfg.max_days) || 30} onChange={setAdd} />
@@ -179,7 +182,7 @@ export default function AdDetail() {
         <View style={{ height: 1, backgroundColor: C.line }} />
         <View style={{ alignItems: 'center' }}><Text style={{ fontSize: fs(30), fontWeight: '900', color: C.ink }}>{money(daily)}</Text><Text style={textMuted}>{L('par jour', 'per day')}</Text></View>
         <BudgetSlider value={daily} onChange={setDaily} min={Number(cfg.min_daily) || 1} max={Number(cfg.max_daily) || 500} label={L('Budget par jour', 'Daily budget')} />
-        <Text style={textMuted}>{L('La différence est prise sur votre crédit ; s’il en manque, vous pourrez payer juste après.', 'The difference is taken from your credit; if some is missing, you can pay right after.')}</Text>
+        <Text style={textMuted}>{diff < -0.005 ? daily >= Number(c.daily_budget) ? L(`Les jours passés ont coûté moins que prévu : rien à payer, et ${money(-diff)} reviennent à votre crédit.`, `Past days cost less than planned: nothing to pay, and ${money(-diff)} return to your credit.`) : L(`${money(-diff)} reviendront à votre crédit.`, `${money(-diff)} will return to your credit.`) : L('Pris sur votre crédit ; s’il en manque, vous payez juste après.', 'Taken from your credit; if some is missing, you pay right after.')}</Text>
       </Sheet>
       <PaySheet visible={paySheet} onClose={() => setPaySheet(false)} amount={need} min={Number(d.min_topup) || 5} reason={L(`Il manque ${money(need)} sur votre crédit pour ce nouveau budget.`, `${money(need)} is missing from your credit for this new budget.`)} onPay={(x) => pay.pay(x)} />
     </>
@@ -188,7 +191,7 @@ export default function AdDetail() {
 
 function Small({ icon, label, onPress, busy }: { icon: any; label: string; onPress: () => void; busy?: boolean }) {
   return (
-    <PressScale onPress={onPress} disabled={busy} label={label} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 11, opacity: busy ? 0.5 : 1 }}>
+    <PressScale onPress={onPress} disabled={busy} label={label} style={{ flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 11, opacity: busy ? 0.5 : 1 }}>
       <Ionicons name={icon} size={17} color={C.ink} />
       <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(14) }}>{label}</Text>
     </PressScale>

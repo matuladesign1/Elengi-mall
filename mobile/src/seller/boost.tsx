@@ -343,7 +343,7 @@ export function PaySheet({ visible, onClose, amount, min, onPay, reason }: { vis
       ) : (
         <>
           <Text style={textMuted}>{L('Le crédit sert à payer vos publicités. Il ne se perd pas : ce qui n’est pas dépensé reste pour la suivante.', 'Credit pays for your ads. It never expires: what is not spent stays for the next one.')}</Text>
-          <Chips value={free} onChange={setFree} items={[5, 10, 20, 50, 100].filter((v) => v >= min).map((v) => ({ key: String(v), label: money(v) }))} style={{ paddingHorizontal: 0 }} />
+          <Chips value={free} onChange={setFree} items={[5, 10, 20, 50, 100].filter((v) => v >= min).map((v) => ({ key: String(v), label: money(v) }))} style={{ marginHorizontal: -12 }} />
           <Field label={L('Montant en USD', 'Amount in USD')} value={free} onChangeText={setFree} keyboardType="decimal-pad" />
         </>
       )}

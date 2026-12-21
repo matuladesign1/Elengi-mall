@@ -229,7 +229,7 @@ export default function ImportProducts() {
             {history.map((h, i) => (
               <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
                 <View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: C.ink }}>{h.number}</Text><Text style={textMuted} numberOfLines={1}>{dateLabel(h.created_at, lang, true)}{h.file_name ? ` · ${h.file_name}` : ''}</Text></View>
-                <Text style={{ color: C.text, fontSize: fs(13), textAlign: 'right' }}>{L(`${h.created_count} nouveaux`, `${h.created_count} new`)}{h.updated_count ? L(`\n${h.updated_count} mis à jour`, `\n${h.updated_count} updated`) : ''}{h.refused_count ? L(`\n${h.refused_count} refusés`, `\n${h.refused_count} refused`) : ''}</Text>
+                <Text style={{ color: C.text, fontSize: fs(13), textAlign: 'right' }}>{L(`${h.created_count} ${h.created_count > 1 ? 'nouveaux' : 'nouveau'}`, `${h.created_count} new`)}{h.updated_count ? L(`\n${h.updated_count} mis à jour`, `\n${h.updated_count} updated`) : ''}{h.refused_count ? L(`\n${h.refused_count} refusé${h.refused_count > 1 ? 's' : ''}`, `\n${h.refused_count} refused`) : ''}</Text>
               </View>
             ))}
           </Panel>

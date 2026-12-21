@@ -183,7 +183,7 @@ export function Stepper({ value, min = 1, max = 10_000_000, onChange, small }: {
         <Ionicons name="remove" size={18} color={C.ink} />
       </Pressable>
       <TextInput value={txt} onChangeText={(v) => setTxt(v.replace(/[^0-9]/g, ''))} onEndEditing={() => set(Number(txt))} keyboardType="number-pad"
-        style={{ minWidth: 44, textAlign: 'center', fontWeight: '700', fontSize: fs(15), color: C.ink, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line, height: '100%', paddingVertical: 0 }} />
+        style={{ width: Math.max(44, 18 + txt.length * fs(10)), textAlign: 'center', fontWeight: '700', fontSize: fs(15), color: C.ink, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line, height: '100%', paddingVertical: 0 }} />
       <Pressable onPress={() => set(value + 1)} style={{ width: h, height: '100%', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('increase')}>
         <Ionicons name="add" size={18} color={C.ink} />
       </Pressable>

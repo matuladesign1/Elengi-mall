@@ -36,7 +36,7 @@ function QuickActions({ onRfq, onCustom }: { onRfq: () => void; onCustom: () => 
           <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={icon as any} size={23} color={C.ink} />
           </View>
-          <Text style={{ fontSize: fs(12.5), color: C.text, textAlign: 'center', fontWeight: '600' }} numberOfLines={2}>{t(key)}</Text>
+          <Text style={{ fontSize: fs(11.8), color: C.text, textAlign: 'center', fontWeight: '600' }} numberOfLines={2}>{t(key)}</Text>
         </PressScale>
       ))}
     </View>

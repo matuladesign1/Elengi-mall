@@ -141,7 +141,7 @@ export default function BoostScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 150 + insets.bottom }} keyboardShouldPersistTaps="handled">
         <Panel>
           <Head title={L('Aperçu de l’annonce', 'Ad preview')} />
-          {p ? <Chips value={kind} onChange={(k) => setKind(k as any)} items={[{ key: 'feed', label: L('Fil d’accueil', 'Home feed') }, { key: 'search', label: L('Recherche', 'Search') }]} style={{ paddingHorizontal: 0 }} /> : null}
+          {p ? <Chips value={kind} onChange={(k) => setKind(k as any)} items={[{ key: 'feed', label: L('Fil d’accueil', 'Home feed') }, { key: 'search', label: L('Recherche', 'Search') }]} style={{ marginHorizontal: -12 }} /> : null}
           <AdPreview store={d.store} product={p} goal={goal} kind={kind} />
         </Panel>
 
@@ -175,7 +175,7 @@ export default function BoostScreen() {
             </View>
             <Stepper value={days} min={1} max={maxDays} onChange={setDays} />
           </View>
-          <Chips value={String(days)} onChange={(k) => setDays(Number(k))} items={[3, 5, 7, 14, 30].filter((n) => n <= maxDays).map((n) => ({ key: String(n), label: L(`${n} jours`, `${n} days`) }))} style={{ paddingHorizontal: 0 }} />
+          <Chips value={String(days)} onChange={(k) => setDays(Number(k))} items={[3, 5, 7, 14, 30].filter((n) => n <= maxDays).map((n) => ({ key: String(n), label: L(`${n} jours`, `${n} days`) }))} style={{ marginHorizontal: -12 }} />
           <View style={{ height: 1, backgroundColor: C.line }} />
           <View style={{ alignItems: 'center' }}>
             <Text style={{ fontSize: fs(34), fontWeight: '900', color: C.ink }}>{money(daily)}</Text>

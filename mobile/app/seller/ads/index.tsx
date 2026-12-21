@@ -107,7 +107,7 @@ export default function AdCenter() {
         <Text style={textMuted}>{L(`${money(t.spend)} dépensés`, `${money(t.spend)} spent`)}{Number(t.clicks) > 0 ? L(` · ${money(Number(t.spend) / Number(t.clicks))} par visite`, ` · ${money(Number(t.spend) / Number(t.clicks))} per visit`) : ''}{ratio > 0 ? L(` · ${ratio.toFixed(1).replace('.', ',')} % de ceux qui voient l’annonce l’ouvrent`, ` · ${ratio.toFixed(1)}% of people who see the ad open it`) : ''}</Text>
         {Number(t.impressions) > 0 ? (
           <>
-            <Chips value={metric} onChange={setMetric} items={[{ key: 'clicks', label: L('Visites', 'Visits') }, { key: 'impressions', label: L('Affichages', 'Views') }, { key: 'spend', label: L('Dépense', 'Spend') }]} style={{ paddingHorizontal: 0 }} />
+            <Chips value={metric} onChange={setMetric} items={[{ key: 'clicks', label: L('Visites', 'Visits') }, { key: 'impressions', label: L('Affichages', 'Views') }, { key: 'spend', label: L('Dépense', 'Spend') }]} style={{ marginHorizontal: -12 }} />
             <DayChart days={d.daily ?? []} metric={metric} format={(v) => (metric === 'spend' ? money(v) : `${count(v)} ${metric === 'clicks' ? L(v > 1 ? 'visites' : 'visite', v > 1 ? 'visits' : 'visit') : L(v > 1 ? 'affichages' : 'affichage', v > 1 ? 'views' : 'view')}`)} />
           </>
         ) : <Text style={textMuted}>{L('Les résultats apparaissent ici dès votre première publicité.', 'Results show up here after your first ad.')}</Text>}
@@ -131,7 +131,7 @@ export default function AdCenter() {
       ) : null}
 
       <Panel title={L('Vos publicités', 'Your ads')}>
-        <Chips value={filter} onChange={setFilter} items={[{ key: 'all', label: L('Toutes', 'All') }, { key: 'live', label: `${L('En cours', 'Running')}${liveN ? ` · ${liveN}` : ''}` }, ...(todoN ? [{ key: 'todo', label: `${L('À compléter', 'To finish')} · ${todoN}` }] : []), { key: 'ended', label: L('Terminées', 'Ended') }]} style={{ paddingHorizontal: 0 }} />
+        <Chips value={filter} onChange={setFilter} items={[{ key: 'all', label: L('Toutes', 'All') }, { key: 'live', label: `${L('En cours', 'Running')}${liveN ? ` · ${liveN}` : ''}` }, ...(todoN ? [{ key: 'todo', label: `${L('À compléter', 'To finish')} · ${todoN}` }] : []), { key: 'ended', label: L('Terminées', 'Ended') }]} style={{ marginHorizontal: -12 }} />
         {list.length === 0 ? <Text style={textMuted}>{all.length ? L('Aucune publicité dans cette liste.', 'No ads in this list.') : L('Vous n’avez pas encore fait de publicité. Commencez par votre produit le plus visité.', 'You have not advertised yet. Start with your most visited product.')}</Text>
           : <View>{list.map((c, i) => <AdRow key={c.id} c={c} last={i === list.length - 1} />)}</View>}
       </Panel>
