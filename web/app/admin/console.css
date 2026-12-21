@@ -255,7 +255,7 @@
 .g-split-bar i { flex: 1 1 0; min-width: 4px; border-radius: 4px; display: flex; align-items: center; padding: 0 0 0 9px; overflow: hidden; color: #fff; font: 700 12.5px/1 var(--body); white-space: nowrap; }
 .g-split-bar i:empty { padding: 0; }
 .console .g-split-bar i { color: #0B0709; } /* chiffre lisible sur chaque couleur (contraste 4,5 au moins) */
-.g-split-bar :is(.good, .run, .bad) { color: #fff; }
+.console .g-split-bar :is(.good, .run, .bad) { color: #fff; }
 .g-split ul { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; }
 .g-split li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 0; font-size: 13.5px; }
 .g-split li > i { width: 10px; height: 10px; border-radius: 3px; }
