@@ -13,12 +13,12 @@ export default async function Placements({ searchParams }) {
   const sp = (await searchParams) ?? {};
   const s = await staffPage('payments.read');
   const manage = s.can('monetization.manage');
-  const { data: rows, error } = await s.supabase.from('ad_placements').select('*').order('sort');
+  const { data: rows, error } = await s.supabase.from('ad_placements').select('*').neq('key', 'boost').order('sort');
   return (
     <>
       <div className="g-head"><div>
         <h1>Emplacements et tarifs</h1>
-        <p>Chaque emplacement a ses modes de facturation et ses prix. Au clic (CPC) et pour 1 000 affichages (CPM), le prix indiqué est le minimum : le vendeur peut proposer plus pour être montré plus souvent. Les forfaits sont payés par jour, semaine ou mois, avec un nombre de places limité. Un changement de tarif s’applique aux nouvelles campagnes.</p>
+        <p>Chaque emplacement a ses modes de facturation et ses prix. Au clic (CPC) et pour 1 000 affichages (CPM), le prix indiqué est le minimum : le vendeur peut proposer plus pour être montré plus souvent. Les forfaits sont payés par jour, semaine ou mois, avec un nombre de places limité. Un changement de tarif s’applique aux nouvelles campagnes. Les prix du Boost se règlent dans <a href="/admin/monetisation/publicite?vue=reglages">Elengi Ads, Réglages</a> ; il se montre partout, même là où un emplacement est fermé à la vente directe.</p>
       </div></div>
       <Flash searchParams={sp} />
       {error ? <p className="w-warn">{error.message}</p> : null}

@@ -37,6 +37,11 @@ export function sellerMenu(store, c = {}) {
     ] },
     { key: 'catalog', icon: 'box', fr: 'Catalogue', en: 'Catalog', items: [
       { fr: 'Produits', en: 'Products', href: '/vendeur/produits', n: c.productsRejected },
+      { fr: 'Importer (.CSV)', en: 'Import (.CSV)', href: '/vendeur/produits/importer' },
+    ] },
+    { key: 'ads', icon: 'megaphone', fr: 'Publicité', en: 'Advertising', items: [
+      { fr: 'Elengi Ads', en: 'Elengi Ads', href: '/vendeur/publicite' },
+      { fr: 'Booster un produit', en: 'Boost a product', href: '/vendeur/publicite/booster' },
     ] },
     { key: 'sales', icon: 'cart', fr: 'Ventes', en: 'Sales', items: [
       { fr: 'Demandes et devis', en: 'Requests and quotes', href: '/vendeur/demandes', n: (c.rfqs ?? 0) + (c.quoteChanges ?? 0) },
@@ -54,7 +59,6 @@ export function sellerMenu(store, c = {}) {
     { key: 'finance', icon: 'wallet', fr: 'Finances', en: 'Finance', items: [
       { fr: 'Mes revenus', en: 'My earnings', href: '/vendeur/revenus' },
       { fr: 'Mon abonnement', en: 'My plan', href: '/vendeur/abonnement' },
-      { fr: 'Elengi Ads', en: 'Elengi Ads', href: '/vendeur/publicite' },
       { fr: 'Reversements', en: 'Payouts', href: '/vendeur/reversements', n: c.available },
     ] },
   ];

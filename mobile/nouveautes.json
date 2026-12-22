@@ -3,24 +3,32 @@
   "minimum": 0,
   "notes": {
     "fr": [
-      "Écran d’appel repensé : boutique et produit concerné, mise en attente, haut-parleur et message sous la main.",
-      "Mises à jour plus claires : nouveautés, taille du fichier et étapes avant d’installer.",
-      "Vendeurs : l’essentiel de votre activité résumé en quelques phrases."
+      "Vendeurs : boostez un produit en une page, avec aperçu, public, budget et résultats estimés.",
+      "Vendeurs : importez vos produits par fichier .CSV ; le SKU EMS-… est créé tout seul.",
+      "Vendeurs : supprimez un ou plusieurs produits, et récupérez-les pendant 30 jours.",
+      "Écran d’appel repensé : boutique et produit, mise en attente, haut-parleur et message sous la main.",
+      "Mises à jour plus claires : nouveautés, taille du fichier et étapes avant d’installer."
     ],
     "en": [
-      "Redesigned call screen: store and product in view, hold, speaker and messages within reach.",
-      "Clearer updates: what’s new, file size and steps before you install.",
-      "Sellers: your key figures summed up in a few sentences."
+      "Sellers: boost a product from one page, with preview, audience, budget and estimated results.",
+      "Sellers: import your products from a .CSV file; the EMS-… SKU is created for you.",
+      "Sellers: delete one or more products, and get them back for 30 days.",
+      "Redesigned call screen: store and product, hold, speaker and messages within reach.",
+      "Clearer updates: what’s new, file size and steps before you install."
     ],
     "ln": [
+      "Bateki : boost eloko na lokasa moko, na elilingi, bato oyo bakomona, mbongo mpe makambo oyo ekoki kobima.",
+      "Bateki : kotisa biloko na fichier .CSV ; SKU EMS-… ekosalema yango moko.",
+      "Bateki : longola eloko moko to ebele, mpe zongisa yango na mikolo 30.",
       "Lokasa ya libenga ya sika : butiki na eloko, kotelemisa, haut-parleur mpe nsango pene na yo.",
-      "Version ya sika elimbolami malamu : makambo ya sika, bonene ya fichier mpe matambe ya kotia yango.",
-      "Bateki : makambo ya ntina ya mombongo na yo na maloba moke."
+      "Version ya sika elimbolami malamu : makambo ya sika, bonene ya fichier mpe matambe ya kotia yango."
     ],
     "sw": [
+      "Wauzaji: tangaza bidhaa kwa ukurasa mmoja, pamoja na mwonekano, hadhira, bajeti na matokeo yanayotarajiwa.",
+      "Wauzaji: ingiza bidhaa kwa faili ya .CSV; SKU ya EMS-… hutengenezwa yenyewe.",
+      "Wauzaji: futa bidhaa moja au zaidi, na uzirejeshe ndani ya siku 30.",
       "Ukurasa mpya wa simu: duka na bidhaa, kusubirisha, spika na ujumbe karibu nawe.",
-      "Masasisho yaliyo wazi zaidi: mambo mapya, ukubwa wa faili na hatua za kusakinisha.",
-      "Wauzaji: muhtasari wa biashara yako kwa sentensi chache."
+      "Masasisho yaliyo wazi zaidi: mambo mapya, ukubwa wa faili na hatua za kusakinisha."
     ]
   }
 }

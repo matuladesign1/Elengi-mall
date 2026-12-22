@@ -28,6 +28,8 @@ function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate, home, subtitl
   const path = usePathname();
   const [q, setQ] = useState('');
   const current = menu.find((s) => s.items.some((i) => active(path, i.href, home)))?.key;
+  // Une seule entrée allumée : la plus précise (« Importer » plutôt que « Produits »)
+  const best = menu.flatMap((s) => s.items).filter((i) => !i.href.includes('?') && active(path, i.href, home)).reduce((a, i) => (i.href.length > a.length ? i.href : a), '');
   const [open, setOpen] = useState(() => new Set(current ? [current] : ['main']));
   useEffect(() => { if (current) setOpen((o) => (o.has(current) ? o : new Set([...o, current]))); }, [current]);
   const needle = q.trim().toLowerCase();
@@ -67,7 +69,7 @@ function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate, home, subtitl
                 <ul>
                   {s.items.map((i) => (
                     <li key={i.href + i.en}>
-                      <Link href={i.href} onClick={onNavigate} aria-current={active(path, i.href, home) && (i.href.includes('?') ? false : true) ? 'page' : undefined}>{i[lang]}{i.n > 0 && <span className="c-count">{i.n > 99 ? '99+' : i.n}</span>}</Link>
+                      <Link href={i.href} onClick={onNavigate} aria-current={i.href === best ? 'page' : undefined}>{i[lang]}{i.n > 0 && <span className="c-count">{i.n > 99 ? '99+' : i.n}</span>}</Link>
                     </li>
                   ))}
                 </ul>

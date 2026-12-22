@@ -1,11 +1,13 @@
 import { notFound } from 'next/navigation';
 import { getSession } from '@/lib/supabase-server';
 import { PageHead, Flash, Status, Back, Empty } from '@/components/ui';
+import Icon from '@/components/console/Icon';
+import ConfirmButton from '@/components/products/ConfirmButton';
 import { money, tr, UNITS } from '@/lib/format';
 import { publicUrl } from '@/lib/media';
 import Uploader from '@/components/Uploader';
 import {
-  updateProduct, addMedia, deleteMedia, addTier, deleteTier, setProductStatus, saveProductExtras, addVariant, deleteVariant,
+  updateProduct, addMedia, deleteMedia, addTier, deleteTier, setProductStatus, saveProductExtras, addVariant, deleteVariant, bulkProducts,
 } from '@/app/actions';
 
 export default async function EditProduct({ params, searchParams }) {
@@ -16,10 +18,11 @@ export default async function EditProduct({ params, searchParams }) {
     .select('*, product_media(id, path, sort, kind), price_tiers(id, min_qty, unit_price, seller_unit_price), product_variants(id, name, price, stock, sku, created_at)')
     .eq('id', id).maybeSingle();
   if (!p) notFound();
-  const [{ data: cats }, { data: currencies }, { data: certs }] = await Promise.all([
+  const [{ data: cats }, { data: currencies }, { data: certs }, { data: boost }] = await Promise.all([
     s.supabase.from('categories').select('id, name').eq('is_active', true).order('sort'),
     s.supabase.from('currencies').select('code').eq('enabled', true).order('code'),
     s.supabase.from('certifications').select('id, name, status').eq('product_id', id),
+    s.supabase.from('ad_campaigns').select('id').eq('product_id', id).eq('is_boost', true).in('status', ['active', 'paused', 'pending']).limit(1).maybeSingle(),
   ]);
   const media = [...(p.product_media ?? [])].sort((a, b) => a.sort - b.sort);
   const images = media.filter((m) => m.kind !== 'video'), videos = media.filter((m) => m.kind === 'video');
@@ -29,7 +32,8 @@ export default async function EditProduct({ params, searchParams }) {
   const leads = [...(Array.isArray(p.lead_times) ? p.lead_times : []), { min_qty: '', days: '' }, { min_qty: '', days: '' }].slice(0, 5);
   return (
     <>
-      <PageHead title={p.title} sub={<a href="/vendeur/produits">← Tous les produits</a>}><Status value={p.status} /></PageHead>
+      <PageHead title={p.title} sub={<><a href="/vendeur/produits">← Tous les produits</a> · SKU <code>{p.sku}</code></>}><Status value={p.status} />
+        {p.status === 'published' ? <a className="m-btn primary" href={boost ? `/vendeur/publicite/${boost.id}` : `/vendeur/publicite/booster?produit=${p.id}`}><Icon name={boost ? 'chart' : 'trend'} size={16} />{boost ? 'Résultats du boost' : 'Booster ce produit'}</a> : null}</PageHead>
       <Flash searchParams={searchParams} />
       {p.status_note && <p className="note">Message de l’équipe : {p.status_note}</p>}
       <div className="card row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
@@ -39,6 +43,8 @@ export default async function EditProduct({ params, searchParams }) {
           {['draft', 'rejected', 'archived'].includes(p.status) && <button className="btn" name="status" value="pending_review">Soumettre pour publication</button>}
           {p.status !== 'archived' && <button className="btn ghost" name="status" value="archived">Archiver</button>}
         </form>
+        <form action={bulkProducts} className="inline"><input type="hidden" name="ids" value={p.id} /><input type="hidden" name="action" value="delete" /><input type="hidden" name="_go" value="/vendeur/produits" /><Back to={here} />
+          <ConfirmButton className="m-btn danger" icon="trash" text="Supprimer ce produit ? Il disparaît tout de suite de votre boutique, des paniers et de la publicité. Vous pourrez le restaurer pendant 30 jours.">Supprimer</ConfirmButton></form>
       </div>
       <div className="grid2">
         <section className="card">
@@ -120,8 +126,9 @@ export default async function EditProduct({ params, searchParams }) {
             <label>Délai min. (jours)<input name="lead_min_days" type="number" min="0" defaultValue={p.lead_min_days ?? ''} /></label>
             <label>Délai max. (jours)<input name="lead_max_days" type="number" min="0" defaultValue={p.lead_max_days ?? ''} /></label>
             <label>Poids (kg)<input name="weight_kg" inputMode="decimal" defaultValue={p.weight_kg ?? ''} /></label>
-            <label>Référence (SKU)<input name="sku" defaultValue={p.sku ?? ''} /></label>
+            <label>Votre référence (facultatif)<input name="seller_ref" defaultValue={p.seller_ref ?? ''} maxLength={80} placeholder="Code de votre magasin" /></label>
           </div>
+          <p className="muted">SKU Elengi Mall : <code>{p.sku}</code>. Il est donné automatiquement et suit le produit sur chaque commande.</p>
           <label>Description (une ligne par point ; commencez par « - » pour une puce, « Nom : texte » pour un point en gras)
             <textarea name="description" defaultValue={p.description ?? ''} rows={6} placeholder={'- Sac de 50 kg : résistance 42,5 R\n- Livraison : Kinshasa et Lubumbashi'} />
           </label>

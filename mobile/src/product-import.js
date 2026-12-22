@@ -216,7 +216,7 @@ export function buildRows(rows, map, { sep = ';', categories = [], category = nu
 
 // ---------- Modèle et export ----------
 const cellOut = (v, sep) => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[0-9]/.test(s)) s = `'${s}`; return new RegExp(`["\\n\\r${sep}]`).test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-const toCsv = (rows, sep = ';') => `\ufeff${rows.map((r) => r.map((c) => cellOut(c, sep)).join(sep)).join('\r\n')}\r\n`;
+export const toCsv = (rows, sep = ';') => `\ufeff${rows.map((r) => r.map((c) => cellOut(c, sep)).join(sep)).join('\r\n')}\r\n`;
 
 export function templateCsv(lang = 'fr') {
   const fr = lang !== 'en';

@@ -253,7 +253,7 @@ export async function updateProduct(fd) {
       .map(([k, ...v]) => ({ k: k.trim(), v: v.join(': ').trim() }));
     const rows = changed(await db.from('products').update({
       title: s(fd, 'title'), category_id: s(fd, 'category_id'), description: s(fd, 'description'), unit: s(fd, 'unit'),
-      moq: n(fd, 'moq') ?? 1, stock: n(fd, 'stock') ?? 0, currency: s(fd, 'currency'), sku: s(fd, 'sku'),
+      moq: n(fd, 'moq') ?? 1, stock: n(fd, 'stock') ?? 0, currency: s(fd, 'currency'), seller_ref: s(fd, 'seller_ref'),
       lead_min_days: n(fd, 'lead_min_days'), lead_max_days: n(fd, 'lead_max_days'), weight_kg: n(fd, 'weight_kg'),
       shipping_terms: s(fd, 'shipping_terms'), return_policy: s(fd, 'return_policy'), attributes,
     }).eq('id', s(fd, 'id')).select('status'));
@@ -295,6 +295,32 @@ export async function setProductStatus(fd) {
     }
     changed(await db.from('products').update({ status }).eq('id', id).select('id'));
   }, 'Statut du produit mis à jour.');
+}
+// Suppression (tous les états), envoi en vérification et restauration : un ou plusieurs produits (migration 0030)
+export async function bulkProducts(fd) {
+  const action = s(fd, 'action');
+  return run(fd, async (db) => {
+    const ids = fd.getAll('ids').map(String).filter(Boolean);
+    if (!ids.length) throw new Error('Cochez au moins un produit.');
+    if (action === 'delete') {
+      const r = must(await db.rpc('delete_products', { p_ids: ids }));
+      const go = s(fd, '_go');
+      const ok = `${r.deleted} produit${r.deleted > 1 ? 's supprimés' : ' supprimé'}. Restaurable${r.deleted > 1 ? 's' : ''} pendant ${r.days} jours.${r.ads_stopped ? ' La publicité est arrêtée, le reste revient à votre crédit.' : ''}`;
+      return go ? { go: target(go, 'ok', ok) } : { ok };
+    }
+    if (action === 'submit') {
+      const r = must(await db.rpc('submit_products', { p_ids: ids }));
+      const skip = r.skipped ?? [];
+      const miss = skip.slice(0, 5).map((x) => `« ${x.title} » (il manque ${x.missing.join(', ')})`).join(' ; ');
+      if (!r.submitted) throw new Error(skip.length ? `Rien à envoyer : ${miss}.` : 'Ces produits sont déjà envoyés ou en ligne.');
+      return { ok: `${r.submitted} produit${r.submitted > 1 ? 's envoyés' : ' envoyé'} en vérification.${skip.length ? ` À compléter : ${miss}${skip.length > 5 ? `, et ${skip.length - 5} autres` : ''}.` : ''}` };
+    }
+    if (action === 'restore') {
+      must(await db.rpc('restore_products', { p_ids: ids }));
+      return { ok: ids.length > 1 ? 'Produits restaurés en brouillon.' : 'Produit restauré en brouillon.' };
+    }
+    throw new Error('Action inconnue.');
+  });
 }
 export async function createQuote(fd) {
   return run(fd, async (db) => {
@@ -442,7 +468,7 @@ export async function saveProductExtras(fd) {
 export async function addVariant(fd) {
   return run(fd, async (db) => {
     if (!s(fd, 'name')) throw new Error('Nommez l’option (ex. : couleur rouge, 50 kg).');
-    must(await db.from('product_variants').insert({ product_id: s(fd, 'product_id'), name: s(fd, 'name'), price: n(fd, 'price'), stock: n(fd, 'stock') ?? 0, sku: s(fd, 'sku') }));
+    must(await db.from('product_variants').insert({ product_id: s(fd, 'product_id'), name: s(fd, 'name'), price: n(fd, 'price'), stock: n(fd, 'stock') ?? 0 }));
   }, 'Option ajoutée.');
 }
 export async function deleteVariant(fd) {
@@ -790,6 +816,30 @@ export async function setAdCampaign(fd) {
   return run(fd, async (db) => {
     must(await db.rpc('ads_campaign_set', { p_id: s(fd, 'id'), p_action: action, p_reason: s(fd, 'reason') }));
   }, msg);
+}
+// Boost (migration 0031)
+export async function discardBoost(fd) {
+  return run(fd, async (db) => { must(await db.rpc('boost_discard', { p_id: s(fd, 'id') })); }, 'Boost supprimé.');
+}
+export async function bulkAds(fd) {
+  const action = s(fd, 'action');
+  const verb = { approve: ['acceptée', 'acceptées'], reject: ['refusée', 'refusées'], pause: ['suspendue', 'suspendues'], resume: ['relancée', 'relancées'], end: ['retirée', 'retirées'] }[action];
+  return run(fd, async (db) => {
+    const ids = fd.getAll('ids').map(String).filter(Boolean);
+    if (!verb) throw new Error('Action inconnue.');
+    if (!ids.length) throw new Error('Cochez au moins une publicité.');
+    if (action === 'reject' && !s(fd, 'reason')) throw new Error('Indiquez le motif du refus : il est envoyé au vendeur.');
+    const r = must(await db.rpc('admin_ads_bulk', { p_ids: ids, p_action: action, p_reason: s(fd, 'reason') }));
+    const err = r.errors ?? [];
+    if (!r.done && err.length) throw new Error(err[0].error);
+    return { ok: `${r.done} publicité${r.done > 1 ? 's' : ''} ${verb[r.done > 1 ? 1 : 0]}.${err.length ? ` ${err.length} non traitée${err.length > 1 ? 's' : ''} : ${err[0].name ?? ''} (${err[0].error}).` : ''}` };
+  });
+}
+export async function saveBoostSettings(fd) {
+  return run(fd, async (db) => {
+    must(await db.rpc('boost_settings_save', { p_enabled: fd.get('enabled') === 'on', p_cpc: n(fd, 'cpc'), p_cpm: n(fd, 'cpm'), p_min_daily: n(fd, 'min_daily'), p_max_daily: n(fd, 'max_daily'),
+      p_max_days: Math.round(n(fd, 'max_days') ?? 0), p_auto: fd.get('auto') === 'on', p_manual_above: n(fd, 'manual_above') ?? 0, p_frequency: Math.round(n(fd, 'frequency') ?? 0) }));
+  }, 'Réglages du Boost enregistrés : ils s’appliquent aux nouveaux boosts.');
 }
 export async function reviewAdCampaign(fd) {
   const approve = fd.get('decision') === 'approve';

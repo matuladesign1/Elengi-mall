@@ -258,7 +258,7 @@ export function HBars({ items = [], format = (v) => v, color }) {
         const v = Number(it.value) || 0;
         return (
           <li key={it.label}>
-            <span>{it.label}</span>
+            <span>{it.label}{it.sub ? <small>{it.sub}</small> : null}</span>
             <b>{format(v)}</b>
             <div className="g-bar"><span style={{ width: `${max ? Math.max(2, (v / max) * 100) : 0}%`, ...(color ? { background: color } : {}) }} /></div>
           </li>
