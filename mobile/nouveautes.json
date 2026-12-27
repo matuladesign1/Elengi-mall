@@ -1,26 +1,38 @@
 {
-  "version": "6.2.0",
+  "version": "6.3.0",
   "minimum": 0,
   "notes": {
     "fr": [
+      "Panneau publicitaire de l'accueil : produits sponsorisés en premier, puis les lives en cours avec une animation",
+      "Live : 9 filtres de caméra au choix du vendeur, vus par tous les spectateurs",
+      "Live : touchez l'écran pour envoyer des j'aime, avec un grand cœur animé",
       "Publicités Elengi Mall animées dans l'accueil quand aucune boutique n'a de boost, à une place qui change à chaque ouverture",
       "Badge PROMO rouge en bas de la photo des produits en promotion",
       "Accueil plus rapide : la dernière vitrine s'affiche tout de suite",
       "Alerte quand une boutique que vous suivez, où vous avez acheté ou à qui vous avez écrit passe en direct"
     ],
     "en": [
+      "Home ad panel: sponsored products first, then animated live streams",
+      "Live: 9 camera filters chosen by the seller, seen by every viewer",
+      "Live: tap the screen to send likes, with a big animated heart",
       "Animated Elengi Mall ads on the home feed when no store has a boost, at a spot that changes each time you open the app",
       "Red PROMO badge at the bottom of photos of discounted products",
       "Faster home screen: your last feed shows instantly",
       "Alert when a store you follow, bought from or messaged goes live"
     ],
     "ln": [
+      "Etando ya publicité: biloko ya sponsor liboso, sima ba live oyo ezali kosala",
+      "Live: ba filtre 9 ya kamera oyo moteki aponaka",
+      "Live: beta ekrani mpo na kotinda ba j'aime",
       "Bapublicité ya Elengi Mall oyo eningani na ebandeli soki magazini moko te azali na boost",
       "Elembo PROMO ya motane na nse ya foto ya biloko na promo",
       "Ebandeli ekomi noki",
       "Liyebisi tango magazini oyo olandaka, osombaki to okomelaki ebandi live"
     ],
     "sw": [
+      "Paneli ya matangazo: bidhaa zilizofadhiliwa kwanza, kisha live zinazoendelea",
+      "Live: vichujio 9 vya kamera vinavyochaguliwa na muuzaji",
+      "Live: gusa skrini kutuma kupenda, na moyo mkubwa unaosonga",
       "Matangazo ya Elengi Mall yanayosonga mwanzoni wakati hakuna duka lenye boost",
       "Beji nyekundu ya PUNGUZO chini ya picha ya bidhaa zenye punguzo",
       "Ukurasa wa mwanzo unafunguka haraka",

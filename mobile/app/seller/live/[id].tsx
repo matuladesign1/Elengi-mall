@@ -3,6 +3,7 @@
 // commentaires en temps réel (masquer, bloquer), produits (épingler, produit principal, ajouter, retirer), statistiques
 // en direct, boost du live et rapport de fin. La base décide de tout (live_go, live_end, live_moderate…).
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
@@ -312,6 +313,7 @@ export default function LiveStudioScreen() {
               <Key icon="stop-circle" label={L('Terminer', 'End')} danger onPress={end} />
             </View>
           ) : null}
+          {isLive && creds ? <FilterStrip value={st?.filter ?? 'none'} onPick={(k) => stage.current?.act('filter', k)} /> : null}
           {isLive ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {[[L('Spectateurs', 'Viewers'), stats.viewers_now ?? 0], [L('Likes', 'Likes'), stats.likes ?? v.likes ?? 0], [L('Commentaires', 'Comments'), stats.comments ?? 0],
@@ -429,5 +431,42 @@ function Small({ label, onPress, on }: { label: string; onPress: () => void; on?
     <Pressable onPress={onPress} style={{ borderWidth: 1, borderColor: on ? C.brand : C.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
       <Text style={{ color: on ? C.brand : C.ink, fontWeight: '700', fontSize: fs(12.5) }}>{label}</Text>
     </Pressable>
+  );
+}
+
+// Filtres caméra (vus par tous les spectateurs) : pastille de couleur qui annonce le rendu, choix en un toucher
+const FILTER_LIST: { key: string; fr: string; en: string; colors: [string, string] }[] = [
+  { key: 'none', fr: 'Aucun', en: 'None', colors: ['#d9d9de', '#9a9aa4'] },
+  { key: 'natural', fr: 'Naturel', en: 'Natural', colors: ['#ffd9b8', '#e88f5e'] },
+  { key: 'bright', fr: 'Lumineux', en: 'Bright', colors: ['#fff7d1', '#ffcf4a'] },
+  { key: 'beauty', fr: 'Beauté', en: 'Beauty', colors: ['#ffe1ec', '#f58bb0'] },
+  { key: 'warm', fr: 'Chaud', en: 'Warm', colors: ['#ffc98a', '#d9692b'] },
+  { key: 'cool', fr: 'Froid', en: 'Cool', colors: ['#cfe8ff', '#4f8fe0'] },
+  { key: 'vivid', fr: 'Éclatant', en: 'Vivid', colors: ['#ff6a00', '#7a2bff'] },
+  { key: 'vintage', fr: 'Rétro', en: 'Retro', colors: ['#e6d2a8', '#8f6a3a'] },
+  { key: 'mono', fr: 'Noir et blanc', en: 'Black & white', colors: ['#f2f2f2', '#222226'] },
+];
+function FilterStrip({ value, onPick }: { value: string; onPick: (k: string) => void }) {
+  const { lang } = useApp();
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13.5) }}>{lang === 'fr' ? 'Filtre de la caméra' : 'Camera filter'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
+        {FILTER_LIST.map((f) => {
+          const on = value === f.key;
+          const label = lang === 'fr' ? f.fr : f.en;
+          return (
+            <Pressable key={f.key} onPress={() => onPick(f.key)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} style={{ alignItems: 'center', gap: 4, width: 64 }}>
+              <View style={{ width: 52, height: 52, borderRadius: 26, padding: 3, borderWidth: 2.5, borderColor: on ? C.brand : 'transparent' }}>
+                <LinearGradient colors={f.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }}>
+                  {on ? <Ionicons name="checkmark" size={20} color={C.white} /> : null}
+                </LinearGradient>
+              </View>
+              <Text numberOfLines={1} style={{ fontSize: fs(11.5), fontWeight: on ? '800' : '600', color: on ? C.brand : C.muted }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }

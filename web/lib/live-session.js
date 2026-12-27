@@ -13,7 +13,56 @@ export const QUALITIES = {
   full: { label: '1080p Full HD', preset: VideoPresets.h1080 },
 };
 
-export const LIVE_START = { phase: 'connecting', lost: false, weak: false, mic: true, cam: true, front: true, quality: 'high', paused: false,
+// Filtres caméra au choix de la boutique : appliqués à l'image envoyée, donc vus par tous les spectateurs
+export const FILTERS = {
+  none: { label: 'Aucun', css: 'none' },
+  natural: { label: 'Naturel', css: 'brightness(1.05) contrast(1.05) saturate(1.1)' },
+  bright: { label: 'Lumineux', css: 'brightness(1.18) contrast(1.02) saturate(1.05)' },
+  beauty: { label: 'Beauté', css: 'brightness(1.1) contrast(0.92) saturate(1.08) blur(0.6px)' },
+  warm: { label: 'Chaud', css: 'sepia(0.22) saturate(1.3) brightness(1.04)' },
+  cool: { label: 'Froid', css: 'saturate(0.9) hue-rotate(-14deg) brightness(1.04) contrast(1.05)' },
+  vivid: { label: 'Éclatant', css: 'saturate(1.6) contrast(1.12)' },
+  vintage: { label: 'Rétro', css: 'sepia(0.5) contrast(0.92) brightness(1.05) saturate(0.85)' },
+  mono: { label: 'Noir et blanc', css: 'grayscale(1) contrast(1.1)' },
+};
+
+// Traitement LiveKit : la caméra passe par un canevas où le filtre est appliqué image par image
+function filterProcessor(getCss) {
+  let vid = null; let canvas = null; let raf = 0; let alive = false;
+  const p = {
+    name: 'elengi-filter',
+    processedTrack: undefined,
+    async init({ track }) {
+      alive = true;
+      vid = document.createElement('video');
+      vid.muted = true; vid.playsInline = true; vid.srcObject = new MediaStream([track]);
+      await vid.play().catch(() => undefined);
+      const set = track.getSettings?.() ?? {};
+      canvas = document.createElement('canvas');
+      canvas.width = set.width || vid.videoWidth || 1280; canvas.height = set.height || vid.videoHeight || 720;
+      const ctx = canvas.getContext('2d');
+      const draw = () => {
+        if (!alive) return;
+        if (vid.videoWidth && (canvas.width !== vid.videoWidth || canvas.height !== vid.videoHeight)) { canvas.width = vid.videoWidth; canvas.height = vid.videoHeight; }
+        ctx.filter = getCss();
+        ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+        raf = vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
+      };
+      draw();
+      p.processedTrack = canvas.captureStream(30).getVideoTracks()[0];
+    },
+    async restart(opts) { await p.destroy(); await p.init(opts); },
+    async destroy() {
+      alive = false;
+      if (vid?.cancelVideoFrameCallback && raf) vid.cancelVideoFrameCallback(raf); else cancelAnimationFrame(raf);
+      p.processedTrack?.stop(); p.processedTrack = undefined;
+      if (vid) { vid.srcObject = null; vid = null; }
+    },
+  };
+  return p;
+}
+
+export const LIVE_START = { phase: 'connecting', filter: 'none', lost: false, weak: false, mic: true, cam: true, front: true, quality: 'high', paused: false,
   videoDevice: null, audioDevice: null, devices: { video: [], audio: [] }, hasVideo: false, error: '' };
 
 export async function listDevices(ask = false) {
@@ -67,6 +116,7 @@ export function startLive(creds, { role, video, onChange, onEnd, initial = {} })
     if (old?.track) await me().unpublishTrack(old.track, true);
     if (!s.cam) { set({ hasVideo: false }); return; }
     const [track] = await createLocalTracks({ video: videoOpts(s), audio: false });
+    if (s.filter && s.filter !== 'none') await track.setProcessor(filterProcessor(() => FILTERS[s.filter]?.css ?? 'none')).catch(() => undefined);
     await me().publishTrack(track, { source: Track.Source.Camera, videoEncoding: (QUALITIES[s.quality] ?? QUALITIES.high).preset.encoding, simulcast: true });
     if (video) track.attach(video);
     const id = track.mediaStreamTrack?.getSettings?.().deviceId;
@@ -85,6 +135,16 @@ export function startLive(creds, { role, video, onChange, onEnd, initial = {} })
     async device(kind, id) {
       if (kind === 'video') { set({ videoDevice: id || null }); await publishCamera(); }
       else { set({ audioDevice: id || null }); await publishMic(); }
+    },
+    // Filtre : changement immédiat si le traitement tourne déjà, sinon il est branché sur la caméra
+    async filter(name) {
+      if (!FILTERS[name]) return;
+      const was = s.filter;
+      set({ filter: name });
+      const cam = me().getTrackPublication(Track.Source.Camera)?.track;
+      if (!cam) return;
+      if (name === 'none') { await cam.stopProcessor?.().catch(() => undefined); return; }
+      if (!was || was === 'none' || !cam.getProcessor?.()) await cam.setProcessor(filterProcessor(() => FILTERS[s.filter]?.css ?? 'none')).catch(() => undefined);
     },
     async quality(q) { if (!QUALITIES[q]) return; set({ quality: q }); await publishCamera(); },
     // Pause : image et son coupés pour les spectateurs, la diffusion reste ouverte

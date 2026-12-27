@@ -14,7 +14,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { useApp } from '@/lib/app';
-import { ownsStore } from '@/seller/kit';
 import { PressScale } from '@/components';
 import { type Ad, AdLabel, useAdOpen, useAds, useSeen } from '@/ads';
 import { LiveBadge } from '@/feed-card';
@@ -24,7 +23,7 @@ import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
 
 export type Slide = {
-  key: string; kind: 'ad' | 'house' | 'auto' | 'showcase'; title: string; subtitle?: string | null; cta: string; bg: string;
+  key: string; kind: 'ad' | 'house' | 'auto' | 'showcase' | 'product' | 'live'; badge?: string | null; live?: any; title: string; subtitle?: string | null; cta: string; bg: string;
   image?: string | null; images?: (string | null)[]; video?: string | null; by?: string | null; ad?: Ad; onPress: () => void;
 };
 
@@ -48,6 +47,7 @@ function LoopVideo({ uri }: { uri: string }) {
 // Publicité Elengi Mall animée (quand aucune boutique n'a de bannière payée) : vraies photos de produits d'une catégorie,
 // fond qui change de couleur, photo principale qui s'approche, photos secondaires qui flottent, texte qui glisse.
 function ShowcaseSlide({ s, width, height, active }: { s: Slide; width: number; height: number; active: boolean }) {
+  const seen = useSeen(s.ad);
   const zoom = useRef(new Animated.Value(1)).current;
   const float = useRef(new Animated.Value(0)).current;
   const tint = useRef(new Animated.Value(0)).current;
@@ -73,7 +73,7 @@ function ShowcaseSlide({ s, width, height, active }: { s: Slide; width: number; 
   const slideIn = enter.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
   const sweep = shine.interpolate({ inputRange: [0, 1], outputRange: [-width, width] });
   return (
-    <Pressable onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ width, height, overflow: 'hidden' }}>
+    <Pressable ref={s.ad ? seen : undefined} collapsable={false} onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ width, height, overflow: 'hidden' }}>
       <LinearGradient colors={[s.bg, '#1B1240']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 } as any} />
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: tint }}>
         <LinearGradient colors={['#FF6A00', s.bg]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }} />
@@ -106,13 +106,56 @@ function ShowcaseSlide({ s, width, height, active }: { s: Slide; width: number; 
           <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: 40, backgroundColor: 'rgba(255,255,255,0.35)', transform: [{ translateX: sweep }, { skewX: '-20deg' }] }} />
         </View>
       </View>
-      <Text style={{ position: 'absolute', left: 8, top: 8, fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>Elengi Mall</Text>
+      <Text style={{ position: 'absolute', left: 8, top: 8, fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>{s.badge ?? 'Elengi Mall'}</Text>
+    </Pressable>
+  );
+}
+
+// Live en cours dans le panneau : image du live qui s'approche lentement, pastille EN DIRECT qui bat, spectateurs, bouton
+function LiveSlide({ s, width, height, active }: { s: Slide; width: number; height: number; active: boolean }) {
+  const { t, lang } = useApp();
+  const zoom = useRef(new Animated.Value(1)).current;
+  const beat = useRef(new Animated.Value(0)).current;
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loops = [
+      Animated.loop(Animated.sequence([Animated.timing(zoom, { toValue: 1.16, duration: 5000, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(zoom, { toValue: 1, duration: 5000, easing: Easing.inOut(Easing.quad), useNativeDriver: true })])),
+      Animated.loop(Animated.sequence([Animated.timing(beat, { toValue: 1, duration: 700, useNativeDriver: true }), Animated.timing(beat, { toValue: 0, duration: 700, useNativeDriver: true })])),
+    ];
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, []);
+  useEffect(() => { if (!active) { enter.setValue(0); return; } Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 8 }).start(); }, [active]);
+  const l = s.live ?? {};
+  const ring = beat.interpolate({ inputRange: [0, 1], outputRange: [1, 1.9] });
+  return (
+    <Pressable onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ width, height, overflow: 'hidden', backgroundColor: '#140b10' }}>
+      {s.image ? <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ scale: zoom }] }}><Image source={s.image} style={{ width: '100%', height: '100%' }} contentFit="cover" /></Animated.View> : null}
+      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.75)']} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View style={{ position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E5254B', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 }}>
+        <View style={{ width: 8, height: 8 }}>
+          <Animated.View style={{ position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff', opacity: beat.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }), transform: [{ scale: ring }] }} />
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' }} />
+        </View>
+        <Text style={{ color: '#fff', fontWeight: '900', fontSize: fs(11.5) }}>LIVE</Text>
+        {Number(l.viewers_now) > 0 ? <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(11) }}>· {compactCount(Number(l.viewers_now), lang)}</Text> : null}
+      </View>
+      {s.badge ? <Text style={{ position: 'absolute', right: 8, top: 10, fontSize: fs(10.5), color: '#fff', backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>{s.badge}</Text> : null}
+      <Animated.View style={{ position: 'absolute', left: 12, right: 12, bottom: 16, gap: 6, opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}>
+        {s.by ? <Text style={{ color: '#FFD0DA', fontWeight: '800', fontSize: fs(12.5) }} numberOfLines={1}>{s.by}</Text> : null}
+        <Text style={{ color: '#fff', fontWeight: '900', fontSize: fs(16.5), lineHeight: lh(20) }} numberOfLines={3}>{s.title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#E5254B', borderRadius: 999, paddingVertical: 9, marginTop: 4 }}>
+          <Ionicons name="play" size={14} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: '900', fontSize: fs(14) }}>{s.cta || t('fa_watch')}</Text>
+        </View>
+      </Animated.View>
     </Pressable>
   );
 }
 
 function SlideView({ s, width, height, active }: { s: Slide; width: number; height: number; active: boolean }) {
-  if (s.kind === 'showcase') return <ShowcaseSlide s={s} width={width} height={height} active={active} />;
+  if (s.kind === 'showcase' || s.kind === 'product') return <ShowcaseSlide s={s} width={width} height={height} active={active} />;
+  if (s.kind === 'live') return <LiveSlide s={s} width={width} height={height} active={active} />;
   return <PlainSlide s={s} width={width} height={height} />;
 }
 
@@ -268,7 +311,6 @@ export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: b
   const [house, setHouse] = useState<any[]>([]);
   const [lives, setLives] = useState<any[]>([]);
   const [promo, setPromo] = useState<any | null>(null);
-  const [seller, setSeller] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -282,7 +324,7 @@ export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: b
       for (const l of [...(Array.isArray(a.data) ? a.data : []), ...(Array.isArray(b.data) ? b.data : [])]) {
         if (!seen.has(l.id) && ['live', 'paused'].includes(l.status)) { seen.add(l.id); out.push(l); }
       }
-      setLives(out.slice(0, 3));
+      setLives(out.slice(0, 4));
     });
     supabase.rpc('feed_cards', { p_mode: 'promotions', p_country: country, p_limit: 12, p_offset: 0 }).then(({ data }) => {
       if (!alive) return;
@@ -291,10 +333,19 @@ export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: b
     });
     return () => { alive = false; };
   }, [enabled, refresh, country]);
-  useEffect(() => { if (userId) ownsStore(userId).then(setSeller); else setSeller(false); }, [userId]);
 
+  // Les produits sponsorisés passent d'abord dans le panneau (3 au plus), les suivants restent dans la grille
+  const allProductAds = useMemo(() => [...feedProducts, ...homeProducts].filter((a, k, arr) => a.product?.id && arr.findIndex((b) => b.product?.id === a.product?.id) === k), [feedProducts, homeProducts]);
+  const sponsoredTop = useMemo(() => allProductAds.slice(0, 3), [allProductAds]);
   const slides = useMemo<Slide[]>(() => {
     const out: Slide[] = [];
+    // 1. Produits sponsorisés en cours : toujours en tête du panneau
+    sponsoredTop.forEach((a, k) => {
+      const p: any = a.product;
+      out.push({ key: `sp-${a.token}`, kind: 'product', ad: a, title: p.title, badge: t('sponsored'),
+        subtitle: p.price_min != null ? range(p.price_min, p.price_max, p.currency) : null, cta: t('fa_learn_more'),
+        bg: PALETTE[(k + 2) % PALETTE.length], images: [publicUrl('product-media', p.image)], by: a.store?.name, onPress: () => open(a) });
+    });
     const paid = [...banners, ...topBanner].filter((a, k, arr) => a.banner?.image_path && arr.findIndex((b) => b.campaign_id === a.campaign_id) === k);
     paid.forEach((a, k) => {
       const b: any = a.banner;
@@ -302,8 +353,11 @@ export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: b
         bg: b.bg_color || PALETTE[k % PALETTE.length], image: publicUrl('store-assets', b.image_path), video: b.video_path ? publicUrl('product-media', b.video_path) : null,
         by: a.store?.name, onPress: () => open(a) });
     });
-    // Aucune bannière payée : publicités animées d'Elengi Mall, une par catégorie qui a vraiment des produits
-    if (!paid.length && rows?.length && cats.length) {
+    // 2. Lives en cours, chacun avec son image
+    lives.forEach((l) => out.push({ key: `lv-${l.id}`, kind: 'live', live: l, title: l.title || t('fa_live_title'), by: l.store?.name ?? l.store_name ?? null,
+      badge: l.sponsored ? t('sponsored') : null, cta: t('fa_watch'), bg: '#E5254B', image: liveCover(l), onPress: () => router.push(`/live/${l.id}`) }));
+    // Aucune publicité payée : publicités animées d'Elengi Mall, une par catégorie qui a vraiment des produits
+    if (!paid.length && !sponsoredTop.length && rows?.length && cats.length) {
       const byId = new Map(cats.map((c: any) => [c.id, c]));
       const top = (id: string) => { const c: any = byId.get(id); return c?.parent_id ? byId.get(c.parent_id) ?? c : c; };
       const groups = new Map<string, any[]>();
@@ -321,15 +375,11 @@ export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: b
       bg: h.bg_color || PALETTE[(k + 1) % PALETTE.length], image: publicUrl('store-assets', h.image_path), onPress: () => openLink(h.link_kind, h.link_value, setChip) }));
     if (promo) out.push({ key: 'auto-promo', kind: 'auto', title: t('fa_promo_title'), subtitle: promo.max > 0 ? t('fa_promo_sub', Math.round(promo.max)) : null,
       cta: t('fa_see_promos'), bg: '#B0033A', image: publicUrl('product-media', promo.top?.image), onPress: () => setChip('sale') });
-    if (lives.length) out.push({ key: 'auto-live', kind: 'auto', title: t('fa_live_title'), subtitle: t('fa_live_sub', lives.length), cta: t('fa_watch'),
-      bg: '#E5254B', image: liveCover(lives[0]), onPress: () => router.push('/live') });
-    out.push({ key: 'auto-ads', kind: 'auto', title: t('fa_advertise_title'), subtitle: t('fa_advertise_sub'), cta: seller ? t('fa_advertise_cta') : t('fa_open_store'),
-      bg: '#5B2BC2', image: null, onPress: () => router.push(seller ? '/seller/ads' : '/seller/apply') });
     return out;
-  }, [banners, topBanner, house, promo, lives, seller, t, rows, cats, lang]);
+  }, [banners, topBanner, house, promo, lives, sponsoredTop, t, rows, cats, lang]);
 
   const stores = useMemo(() => [...storeAds, ...homeStores].filter((a, k, arr) => a.store?.id && arr.findIndex((b) => b.store?.id === a.store?.id) === k).slice(0, 2), [storeAds, homeStores]);
-  const productAds = useMemo(() => [...feedProducts, ...homeProducts].filter((a, k, arr) => a.product?.id && arr.findIndex((b) => b.product?.id === a.product?.id) === k).slice(0, 5), [feedProducts, homeProducts]);
+  const productAds = useMemo(() => allProductAds.slice(sponsoredTop.length, sponsoredTop.length + 5), [allProductAds, sponsoredTop]);
   return { slides, stores, lives, productAds };
 }
 

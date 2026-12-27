@@ -24,26 +24,75 @@ const REASONS = ['inappropriate', 'fraud', 'counterfeit', 'violence', 'harassmen
 const QTY = [1, 5, 10, 99];
 const idem = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-// Cœurs qui montent quand on aime le live
+// Cœurs qui montent quand on aime le live : couleurs et tailles variées, trajet ondulé
+const HEART_COLORS = ['#FF3B6B', '#FF2D95', '#FF6A00', '#B04BFF', '#FFC02E', '#FF4D4D', '#4DD2FF'];
 function Hearts({ n }: { n: number }) {
-  const [list, setList] = useState<{ k: number; a: Animated.Value; x: number }[]>([]);
+  const [list, setList] = useState<{ k: number; a: Animated.Value; x: number; c: string; s: number; r: number }[]>([]);
   useEffect(() => {
     if (!n) return;
     const a = new Animated.Value(0);
-    const item = { k: n, a, x: Math.random() * 30 - 15 };
-    setList((l) => [...l.slice(-12), item]);
-    Animated.timing(a, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true })
+    const item = { k: n, a, x: Math.random() * 34 - 17, c: HEART_COLORS[n % HEART_COLORS.length], s: 24 + Math.round(Math.random() * 14), r: Math.random() * 30 - 15 };
+    setList((l) => [...l.slice(-16), item]);
+    Animated.timing(a, { toValue: 1, duration: 1900 + Math.random() * 500, easing: Easing.out(Easing.cubic), useNativeDriver: true })
       .start(() => setList((l) => l.filter((x) => x.k !== item.k)));
   }, [n]);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', right: 18, bottom: 230, width: 60, height: 260 }}>
-      {list.map(({ k, a, x }) => (
-        <Animated.View key={k} style={{ position: 'absolute', bottom: 0, right: 10, opacity: a.interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.8, 0] }),
-          transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -240] }) }, { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) }, { scale: a.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.6, 1.15, 1] }) }] }}>
-          <Ionicons name="heart" size={30} color="#FF3B6B" />
+    <View pointerEvents="none" style={{ position: 'absolute', right: 18, bottom: 230, width: 70, height: 300 }}>
+      {list.map(({ k, a, x, c, s, r }) => (
+        <Animated.View key={k} style={{ position: 'absolute', bottom: 0, right: 14, opacity: a.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 0.85, 0] }),
+          transform: [
+            { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -280] }) },
+            { translateX: a.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, x, -x / 2, x, x / 3] }) },
+            { scale: a.interpolate({ inputRange: [0, 0.12, 0.25, 1], outputRange: [0.3, 1.25, 1, 0.85] }) },
+            { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${r}deg`] }) },
+          ] }}>
+          <Ionicons name="heart" size={s} color={c} />
         </Animated.View>
       ))}
     </View>
+  );
+}
+
+// Toucher l'écran du live : un grand cœur éclate à l'endroit touché, entouré de petits cœurs, et compte un j'aime
+function TapLikes({ onLike }: { onLike: () => void }) {
+  const [bursts, setBursts] = useState<{ k: number; x: number; y: number; a: Animated.Value; r: number }[]>([]);
+  const seq = useRef(0);
+  function hit(e: any) {
+    const x = e.nativeEvent.locationX ?? 0; const y = e.nativeEvent.locationY ?? 0;
+    const a = new Animated.Value(0); const k = ++seq.current;
+    setBursts((b) => [...b.slice(-6), { k, x, y, a, r: Math.random() * 40 - 20 }]);
+    Animated.timing(a, { toValue: 1, duration: 950, easing: Easing.out(Easing.quad), useNativeDriver: true })
+      .start(() => setBursts((b) => b.filter((z) => z.k !== k)));
+    onLike();
+  }
+  return (
+    <Pressable onPress={hit} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="J'aime">
+      {bursts.map(({ k, x, y, a, r }) => (
+        <View key={k} pointerEvents="none" style={{ position: 'absolute', left: x - 50, top: y - 50, width: 100, height: 100, alignItems: 'center', justifyContent: 'center' }}>
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+            const ang = (i / 7) * Math.PI * 2;
+            return (
+              <Animated.View key={i} style={{ position: 'absolute', opacity: a.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }),
+                transform: [
+                  { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, Math.cos(ang) * 62] }) },
+                  { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, Math.sin(ang) * 62 - 20] }) },
+                  { scale: a.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.2, 0.8, 0.5] }) },
+                ] }}>
+                <Ionicons name={i % 2 ? 'sparkles' : 'heart'} size={16} color={HEART_COLORS[(k + i) % HEART_COLORS.length]} />
+              </Animated.View>
+            );
+          })}
+          <Animated.View style={{ opacity: a.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
+            transform: [
+              { translateY: a.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0, -90] }) },
+              { scale: a.interpolate({ inputRange: [0, 0.14, 0.28, 1], outputRange: [0, 1.45, 1, 0.95] }) },
+              { rotate: `${r}deg` },
+            ] }}>
+            <Ionicons name="heart" size={84} color={HEART_COLORS[k % HEART_COLORS.length]} style={{ textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 10 } as any} />
+          </Animated.View>
+        </View>
+      ))}
+    </Pressable>
   );
 }
 
@@ -259,6 +308,8 @@ export default function LiveWatch() {
           <Text style={{ color: '#ffffffcc', fontSize: fs(14.5), fontWeight: '600' }}>{videoErr ? t('lv_video_off') : stats.status === 'paused' ? t('lv_paused') : t('lv_connecting')}</Text>
         </View>
       ) : null}
+
+      {live ? <TapLikes onLike={like} /> : null}
 
       {/* ---------- En-tête : boutique, suivre, spectateurs, fermer ---------- */}
       <View style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
