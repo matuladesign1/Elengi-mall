@@ -37,6 +37,7 @@ const CHANNELS: [string, string, Notifications.AndroidImportance][] = [
   ['payments', tr('Paiements à faire', 'Payments due', 'Kofuta', 'Malipo'), Notifications.AndroidImportance.HIGH],
   ['security', tr('Connexions au compte', 'Account sign-ins', 'Bokoti na konti', 'Kuingia kwenye akaunti'), Notifications.AndroidImportance.HIGH],
   ['search', tr('Recherches', 'Searches', 'Bolukiluki', 'Utafutaji'), Notifications.AndroidImportance.DEFAULT],
+  ['live', tr('Vendeurs en direct', 'Sellers live', 'Bateki na live', 'Wauzaji mubashara'), Notifications.AndroidImportance.HIGH],
   ['general', tr('Notifications', 'Notifications', 'Bayebisi', 'Arifa'), Notifications.AndroidImportance.DEFAULT],
 ];
 export const channelOf = (kind: string) =>
@@ -44,6 +45,7 @@ export const channelOf = (kind: string) =>
   : kind.startsWith('call') ? 'calls'
   : kind.startsWith('security') ? 'security'
   : kind.startsWith('search') ? 'search'
+  : kind.startsWith('live_started') || kind.startsWith('live_scheduled') ? 'live'
   : /^(order_payment_due|payment)/.test(kind) ? 'payments'
   : /^(order|shipment|dispute|refund)/.test(kind) ? 'orders'
   : 'general';
@@ -91,6 +93,7 @@ function openFrom(data: any) {
     typeof data.url === 'string' && data.url.startsWith('/') ? data.url
     : data.conversation_id ? `/chat/${data.conversation_id}`
     : data.order_id ? `/order/${data.order_id}`
+    : data.stream_id && String(data.kind ?? '').startsWith('live_') ? `/live/${data.stream_id}`
     : data.campaign_id ? `/seller/ads/${data.campaign_id}`
     : String(data.kind ?? '').startsWith('ad_') ? '/seller/ads'
     : data.product_id ? `/product/${data.product_id}`

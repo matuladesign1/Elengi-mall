@@ -8,7 +8,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Easing, Linking, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -24,9 +24,13 @@ import { C, R, fs, lh } from '@/theme';
 import { Text } from '@/text';
 
 export type Slide = {
-  key: string; kind: 'ad' | 'house' | 'auto'; title: string; subtitle?: string | null; cta: string; bg: string;
-  image?: string | null; video?: string | null; by?: string | null; ad?: Ad; onPress: () => void;
+  key: string; kind: 'ad' | 'house' | 'auto' | 'showcase'; title: string; subtitle?: string | null; cta: string; bg: string;
+  image?: string | null; images?: (string | null)[]; video?: string | null; by?: string | null; ad?: Ad; onPress: () => void;
 };
+
+// Place de la grande carte dans la grille : tirée au hasard à chaque ouverture de l'application
+// (en haut à gauche ou à droite, plus bas à gauche ou à droite), puis gardée tant que l'application reste ouverte.
+export const CAROUSEL_SLOT = [0, 1, 1, 4, 5, 8, 9][Math.floor(Math.random() * 7)];
 
 const PALETTE = ['#5B2BC2', '#1B5FD9', '#B0033A', '#0D6B43', '#A04A00'];
 
@@ -40,7 +44,79 @@ function LoopVideo({ uri }: { uri: string }) {
     allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} originWhitelist={['*']} />;
 }
 
-function SlideView({ s, width, height }: { s: Slide; width: number; height: number }) {
+
+// Publicité Elengi Mall animée (quand aucune boutique n'a de bannière payée) : vraies photos de produits d'une catégorie,
+// fond qui change de couleur, photo principale qui s'approche, photos secondaires qui flottent, texte qui glisse.
+function ShowcaseSlide({ s, width, height, active }: { s: Slide; width: number; height: number; active: boolean }) {
+  const zoom = useRef(new Animated.Value(1)).current;
+  const float = useRef(new Animated.Value(0)).current;
+  const tint = useRef(new Animated.Value(0)).current;
+  const enter = useRef(new Animated.Value(0)).current;
+  const shine = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loops = [
+      Animated.loop(Animated.sequence([Animated.timing(zoom, { toValue: 1.14, duration: 4200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(zoom, { toValue: 1, duration: 4200, easing: Easing.inOut(Easing.quad), useNativeDriver: true })])),
+      Animated.loop(Animated.sequence([Animated.timing(float, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(float, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true })])),
+      Animated.loop(Animated.sequence([Animated.timing(tint, { toValue: 1, duration: 3000, useNativeDriver: true }), Animated.timing(tint, { toValue: 0, duration: 3000, useNativeDriver: true })])),
+      Animated.loop(Animated.sequence([Animated.delay(900), Animated.timing(shine, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }), Animated.timing(shine, { toValue: 0, duration: 0, useNativeDriver: true })])),
+    ];
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, []);
+  useEffect(() => {
+    if (!active) { enter.setValue(0); return; }
+    Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 9 }).start();
+  }, [active]);
+  const imgs = (s.images ?? []).filter(Boolean) as string[];
+  const up = float.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const down = float.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
+  const slideIn = enter.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
+  const sweep = shine.interpolate({ inputRange: [0, 1], outputRange: [-width, width] });
+  return (
+    <Pressable onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ width, height, overflow: 'hidden' }}>
+      <LinearGradient colors={[s.bg, '#1B1240']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 } as any} />
+      <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: tint }}>
+        <LinearGradient colors={['#FF6A00', s.bg]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }} />
+      </Animated.View>
+      <Animated.View style={{ paddingHorizontal: 12, paddingTop: 34, gap: 4, opacity: enter, transform: [{ translateY: slideIn }] }}>
+        <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(18), lineHeight: lh(22), textAlign: 'center' }} numberOfLines={2}>{s.title}</Text>
+        {s.subtitle ? <Text style={{ color: '#FFE3C2', fontWeight: '800', fontSize: fs(13), textAlign: 'center' }} numberOfLines={2}>{s.subtitle}</Text> : null}
+      </Animated.View>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {imgs[1] ? (
+          <Animated.View style={{ position: 'absolute', left: 6, top: 18, width: width * 0.36, aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.white, transform: [{ translateY: down }, { rotate: '-8deg' }] }}>
+            <Image source={imgs[1]} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          </Animated.View>
+        ) : null}
+        {imgs[2] ? (
+          <Animated.View style={{ position: 'absolute', right: 6, bottom: 10, width: width * 0.36, aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.white, transform: [{ translateY: up }, { rotate: '7deg' }] }}>
+            <Image source={imgs[2]} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          </Animated.View>
+        ) : null}
+        {imgs[0] ? (
+          <Animated.View style={{ width: width * 0.62, aspectRatio: 1, borderRadius: 16, overflow: 'hidden', backgroundColor: C.white, transform: [{ scale: zoom }, { translateY: up }],
+            shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 }}>
+            <Image source={imgs[0]} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          </Animated.View>
+        ) : null}
+      </View>
+      <View style={{ alignItems: 'center', paddingBottom: 18 }}>
+        <View style={{ backgroundColor: '#FF6A00', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9, minWidth: '78%', alignItems: 'center', overflow: 'hidden' }}>
+          <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(14) }} numberOfLines={1}>{s.cta}</Text>
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: 40, backgroundColor: 'rgba(255,255,255,0.35)', transform: [{ translateX: sweep }, { skewX: '-20deg' }] }} />
+        </View>
+      </View>
+      <Text style={{ position: 'absolute', left: 8, top: 8, fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>Elengi Mall</Text>
+    </Pressable>
+  );
+}
+
+function SlideView({ s, width, height, active }: { s: Slide; width: number; height: number; active: boolean }) {
+  if (s.kind === 'showcase') return <ShowcaseSlide s={s} width={width} height={height} active={active} />;
+  return <PlainSlide s={s} width={width} height={height} />;
+}
+
+function PlainSlide({ s, width, height }: { s: Slide; width: number; height: number }) {
   const { t } = useApp();
   const seen = useSeen(s.ad);
   const media = s.video ? <LoopVideo uri={s.video} /> : s.image ? <Image source={s.image} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null;
@@ -48,7 +124,7 @@ function SlideView({ s, width, height }: { s: Slide; width: number; height: numb
     <View ref={s.ad ? seen : undefined} collapsable={false} style={{ width, height }}>
       <Pressable onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ flex: 1 }}>
         <LinearGradient colors={[s.bg, '#F4EEFF']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 12, paddingTop: 14, gap: 4 }}>
+          <View style={{ paddingHorizontal: 12, paddingTop: 32, gap: 4 }}>
             <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(16.5), lineHeight: lh(21), textAlign: 'center' }} numberOfLines={3}>{s.title}</Text>
             {s.subtitle ? <Text style={{ color: 'rgba(255,255,255,0.92)', fontSize: fs(12.5), textAlign: 'center', lineHeight: lh(16) }} numberOfLines={2}>{s.subtitle}</Text> : null}
           </View>
@@ -89,7 +165,7 @@ export function BannerCarouselCard({ slides, width }: { slides: Slide[]; width: 
     <View style={{ width, height, borderRadius: 14, overflow: 'hidden', backgroundColor: '#EEE8FB' }}>
       <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onEnd}
         onScrollBeginDrag={() => { touch.current = Date.now(); }}>
-        {slides.map((s) => <SlideView key={s.key} s={s} width={width} height={height} />)}
+        {slides.map((s, k) => <SlideView key={s.key} s={s} width={width} height={height} active={k === i} />)}
       </ScrollView>
       {slides.length > 1 ? (
         <View style={{ position: 'absolute', bottom: 4, alignSelf: 'center', flexDirection: 'row', gap: 4 }} pointerEvents="none">
@@ -178,8 +254,10 @@ function openLink(kind: string, value: string | null | undefined, setChip: (k: s
 }
 
 // Tout ce que l'accueil place dans la grille, chargé une fois par rafraîchissement
-export function useHomeFeedAds({ enabled, refresh, setChip }: { enabled: boolean; refresh: number; setChip: (k: string) => void }) {
-  const { t, userId, country } = useApp();
+export function useHomeFeedAds({ enabled, refresh, setChip, rows }: { enabled: boolean; refresh: number; setChip: (k: string) => void; rows: any[] | null }) {
+  const { t, userId, country, lang, range } = useApp();
+  const [cats, setCats] = useState<any[]>([]);
+  useEffect(() => { supabase.from('categories').select('id, name, parent_id').eq('is_active', true).then(({ data }) => setCats(data ?? [])); }, []);
   const { open } = useAdOpen();
   const banners = useAds('feed_banner', { limit: 6, enabled, refresh });
   const topBanner = useAds('home_banner', { enabled, refresh });
@@ -224,6 +302,21 @@ export function useHomeFeedAds({ enabled, refresh, setChip }: { enabled: boolean
         bg: b.bg_color || PALETTE[k % PALETTE.length], image: publicUrl('store-assets', b.image_path), video: b.video_path ? publicUrl('product-media', b.video_path) : null,
         by: a.store?.name, onPress: () => open(a) });
     });
+    // Aucune bannière payée : publicités animées d'Elengi Mall, une par catégorie qui a vraiment des produits
+    if (!paid.length && rows?.length && cats.length) {
+      const byId = new Map(cats.map((c: any) => [c.id, c]));
+      const top = (id: string) => { const c: any = byId.get(id); return c?.parent_id ? byId.get(c.parent_id) ?? c : c; };
+      const groups = new Map<string, any[]>();
+      for (const p of rows) { if (!p?.image || !p.category_id || p.ad || p.carousel) continue; const c: any = top(p.category_id); if (!c) continue; groups.set(c.id, [...(groups.get(c.id) ?? []), p]); }
+      [...groups.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 5).forEach(([cid, ps], k) => {
+        const c: any = byId.get(cid);
+        const min = Math.min(...ps.map((p: any) => Number(p.price_min) || Infinity));
+        const name = (c?.name?.[lang] || c?.name?.fr || '') as string;
+        out.push({ key: `sc-${cid}`, kind: 'showcase', title: name, subtitle: Number.isFinite(min) ? t('fa_from_price', range(min, null, ps[0].currency)) : null,
+          cta: t('fa_discover'), bg: PALETTE[k % PALETTE.length], images: ps.slice(0, 3).map((p: any) => publicUrl('product-media', p.image)),
+          onPress: () => router.push({ pathname: '/search', params: { category: cid, label: name } }) });
+      });
+    }
     house.forEach((h, k) => out.push({ key: `h-${h.id}`, kind: 'house', title: h.title, subtitle: h.subtitle, cta: h.cta_label || t('fa_learn_more'),
       bg: h.bg_color || PALETTE[(k + 1) % PALETTE.length], image: publicUrl('store-assets', h.image_path), onPress: () => openLink(h.link_kind, h.link_value, setChip) }));
     if (promo) out.push({ key: 'auto-promo', kind: 'auto', title: t('fa_promo_title'), subtitle: promo.max > 0 ? t('fa_promo_sub', Math.round(promo.max)) : null,
@@ -233,7 +326,7 @@ export function useHomeFeedAds({ enabled, refresh, setChip }: { enabled: boolean
     out.push({ key: 'auto-ads', kind: 'auto', title: t('fa_advertise_title'), subtitle: t('fa_advertise_sub'), cta: seller ? t('fa_advertise_cta') : t('fa_open_store'),
       bg: '#5B2BC2', image: null, onPress: () => router.push(seller ? '/seller/ads' : '/seller/apply') });
     return out;
-  }, [banners, topBanner, house, promo, lives, seller, t]);
+  }, [banners, topBanner, house, promo, lives, seller, t, rows, cats, lang]);
 
   const stores = useMemo(() => [...storeAds, ...homeStores].filter((a, k, arr) => a.store?.id && arr.findIndex((b) => b.store?.id === a.store?.id) === k).slice(0, 2), [storeAds, homeStores]);
   const productAds = useMemo(() => [...feedProducts, ...homeProducts].filter((a, k, arr) => a.product?.id && arr.findIndex((b) => b.product?.id === a.product?.id) === k).slice(0, 5), [feedProducts, homeProducts]);
@@ -249,7 +342,7 @@ export function mixFeed(rows: any[] | null, x: { slides: Slide[]; stores: Ad[]; 
   const out: any[] = list.filter((p) => !adIds.has(p.id));
   const put = (at: number, item: any) => { if (at <= out.length) out.splice(at, 0, item); };
   const extras: [number, any][] = [];
-  if (x.slides.length) extras.push([1, { id: 'feed-carousel', carousel: x.slides }]);
+  if (x.slides.length) extras.push([Math.min(CAROUSEL_SLOT, out.length), { id: 'feed-carousel', carousel: x.slides }]);
   x.lives.slice(0, 2).forEach((l, k) => extras.push([5 + k * 14, { id: `feed-live-${l.id}`, live: l }]));
   x.stores.forEach((a, k) => extras.push([9 + k * 14, { id: `feed-store-${a.token}`, storeAd: a }]));
   x.productAds.filter((a) => a.product).forEach((a, k) => extras.push([3 + k * 7, { id: `ad-${a.token}`, ad: a }]));

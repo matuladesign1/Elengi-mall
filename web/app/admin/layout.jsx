@@ -34,8 +34,15 @@ export default async function AdminLayout({ children }) {
     email: s.user.email,
     roles: s.roles.filter((r) => r !== 'buyer').join(' · '),
   };
+  // Pastille rouge sur chaque entrée du menu qui attend une action, et total sur sa rubrique
+  const byPath = {};
+  for (const x of notifications) { const k = x.href.split('?')[0]; byPath[k] = (byPath[k] ?? 0) + x.n; }
+  const menu = visibleMenu(s.can).map((sec) => {
+    const items = sec.items.map((i) => ({ ...i, n: byPath[i.href.split('?')[0]] ?? 0 }));
+    return { ...sec, items, n: items.reduce((a, i) => a + (i.n || 0), 0) };
+  });
   return (
-    <ConsoleShell menu={visibleMenu(s.can)} user={user} notifications={notifications} theme={theme} lang={lang}>
+    <ConsoleShell menu={menu} user={user} notifications={notifications} theme={theme} lang={lang}>
       {children}
     </ConsoleShell>
   );

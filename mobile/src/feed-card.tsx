@@ -79,13 +79,18 @@ export const FeedCard = memo(function FeedCard({ p, width }: { p: any; width: nu
                 <LiveBadge />
               </Pressable>
             ) : null}
-            {sale ? <Text style={{ fontSize: fs(11), fontWeight: '900', color: C.white, backgroundColor: C.brand, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden' }}>-{Math.round(Number(p.discount_pct))} %</Text> : null}
           </View>
+          {p.sponsored ? <Text style={{ position: 'absolute', right: 6, top: 6, fontSize: fs(10), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>{t('sponsored')}</Text> : null}
+          {sale ? (
+            <View style={{ position: 'absolute', left: 0, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E5254B', paddingLeft: 7, paddingRight: 8, paddingVertical: 3, borderTopRightRadius: 6, borderBottomRightRadius: 6 }}>
+              <Ionicons name="pricetag" size={11} color={C.white} />
+              <Text style={{ fontSize: fs(11.5), fontWeight: '900', color: C.white }}>{t('bd_sale')} -{Math.round(Number(p.discount_pct))} %</Text>
+            </View>
+          ) : null}
           <Pressable onPress={similar} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('visual_search')}
-            style={{ position: 'absolute', left: 6, bottom: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}>
+            style={{ position: 'absolute', right: 6, bottom: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="scan-outline" size={16} color={C.ink} />
           </Pressable>
-          {p.sponsored ? <Text style={{ position: 'absolute', right: 6, bottom: 6, fontSize: fs(10), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>{t('sponsored')}</Text> : null}
         </View>
         <View style={{ paddingHorizontal: 8, paddingTop: 7, paddingBottom: info?.strip ? 0 : 8, gap: 3 }}>
           {certs.length ? (

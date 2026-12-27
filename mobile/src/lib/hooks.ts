@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dedupe } from '../shop';
 
 // fetchPage(offset, limit) renvoie une page ; la liste se recharge quand une des dépendances change
-export function usePaged<T extends { id: string }>(fetchPage: (offset: number, limit: number) => Promise<T[] | null>, deps: any[], limit = 20, enabled = true) {
+export function usePaged<T extends { id: string }>(fetchPage: (offset: number, limit: number) => Promise<T[] | null>, deps: any[], limit = 20, enabled = true, keep = false) {
   const [rows, setRows] = useState<T[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [end, setEnd] = useState(false);
@@ -32,7 +32,9 @@ export function usePaged<T extends { id: string }>(fetchPage: (offset: number, l
   useEffect(() => {
     if (!enabled) return;
     st.current.end = false;
-    setRows(null); setEnd(false);
+    // keep : on garde ce qui est affiché (cache ou page d'avant) pendant le chargement, sans écran vide
+    if (!keep) setRows(null);
+    setEnd(false);
     load(true);
   }, [enabled, ...deps]);
 

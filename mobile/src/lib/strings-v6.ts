@@ -149,6 +149,7 @@ export const S6: Record<string, [string, string, string, string]> = {
   fa_certified: ['%1 certifié', '%1 certified', '%1 etalelami', '%1 imethibitishwa'],
   fa_lowest: ['Prix le plus bas depuis %1 j', 'Lowest price in %1 days', 'Ntalo ya se mpenza banda mikolo %1', 'Bei ya chini zaidi kwa siku %1'],
   fa_reviews: ['%1 avis clients', '%1 customer reviews', 'Makanisi %1 ya basombi', 'Maoni %1 ya wateja'],
+  fa_from_price: ['À partir de %1', 'From %1', 'Kobanda %1', 'Kuanzia %1'],
   pp_buy_now: ['Acheter maintenant', 'Buy now', 'Somba sikoyo', 'Nunua sasa'],
   pp_chat_here: ['Discuter ici', 'Chat here', 'Solola awa', 'Ongea hapa'],
   pp_reviews_tile: ['Avis', 'Reviews', 'Makanisi', 'Maoni'],

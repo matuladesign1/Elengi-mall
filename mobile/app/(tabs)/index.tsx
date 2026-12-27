@@ -3,7 +3,8 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, FlatList, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -116,12 +117,31 @@ export default function Home() {
       return (old ?? []).map((x: any) => ({ ...x, _legacy: true }));
     }
     return Array.isArray(data) ? data : [];
-  }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
+  }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global', true);
+
+  // Ouverture rapide : la dernière vitrine reçue s'affiche tout de suite, puis la base la remplace
+  const cacheKey = `feed_cache_v1:${top}:${chip}:${country}`;
+  const cachedFor = useRef('');
+  useEffect(() => {
+    if (top === 'ai' || top === 'makers') return;
+    cachedFor.current = '';
+    AsyncStorage.getItem(cacheKey).then((v) => {
+      if (!v) return;
+      try { const rows = JSON.parse(v); if (Array.isArray(rows) && rows.length) products.setRows((cur) => (cur && cur.length ? cur : rows)); } catch { /* cache illisible */ }
+    }).catch(() => undefined);
+  }, [cacheKey]);
+  useEffect(() => {
+    const rows = products.rows;
+    if (!rows?.length || products.loading || cachedFor.current === cacheKey) return;
+    cachedFor.current = cacheKey;
+    AsyncStorage.setItem(cacheKey, JSON.stringify(rows.slice(0, 20))).catch(() => undefined);
+  }, [products.rows, products.loading, cacheKey]);
 
   // Publicités du fil : carrousel de bannières, live, boutique et produits sponsorisés au milieu des produits
   const [adTurn, setAdTurn] = useState(0);
   const withAds = top === 'products' && !['custom', 'live', 'sponsored'].includes(chip);
-  const feedAds = useHomeFeedAds({ enabled: withAds, refresh: adTurn, setChip });
+  // Les publicités se chargent après les produits, pour ne pas ralentir l'affichage de la vitrine
+  const feedAds = useHomeFeedAds({ enabled: withAds && products.rows !== null, refresh: adTurn, setChip, rows: products.rows });
   const feed = useMemo(() => mixFeed(products.rows, feedAds, withAds), [products.rows, feedAds, withAds]);
 
   const makers = usePaged<any>(async (offset, limit) => {

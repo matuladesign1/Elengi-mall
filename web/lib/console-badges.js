@@ -13,5 +13,11 @@ export const BADGES = [
   ['products', '/admin/produits?statut=pending_review', { fr: 'produits à modérer', en: 'products to moderate' }],
   ['product_reports', '/admin/avis?statut=signalements', { fr: 'produits signalés', en: 'reported products' }],
   ['message_reports', '/admin/messages?statut=signalements', { fr: 'messages signalés', en: 'reported messages' }],
+  ['ads', '/admin/monetisation/publicite', { fr: 'publicités Elengi Ads à valider', en: 'Elengi Ads campaigns to review' }],
+  ['applications', '/admin/candidatures', { fr: 'candidatures vendeurs à examiner', en: 'seller applications to review' }],
+  ['live_reports', '/admin/live/signalements', { fr: 'lives signalés', en: 'reported lives' }, 'bad'],
+  ['live_withdrawals', '/admin/live/retraits', { fr: 'retraits Elengi Live à valider', en: 'Elengi Live withdrawals to approve' }],
+  ['live_now', '/admin/live/en-cours', { fr: 'lives en cours', en: 'lives running now' }, 'info'],
+  ['notifications', '/admin/m/notifications', { fr: 'notifications non lues', en: 'unread notifications' }],
   ['app_errors', '/admin/m/system-logs', { fr: 'erreurs de l’application (24 h)', en: 'app errors (24 h)' }, 'bad'],
 ];

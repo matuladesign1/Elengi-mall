@@ -63,6 +63,7 @@ function Sidebar({ menu, lang, t, collapsed, onExpand, onNavigate, home, subtitl
               <button type="button" className="c-sec-head" onClick={() => toggle(s.key)} aria-expanded={isOpen} title={collapsed ? s[lang] : undefined}>
                 <Icon name={s.icon} size={19} />
                 <span className="c-sec-label">{s[lang]}</span>
+                {s.n > 0 && <span className="c-count c-count-sec" aria-label={`${s.n}`}>{s.n > 99 ? '99+' : s.n}</span>}
                 <Icon name="chevron" size={15} className={`c-chev${isOpen ? ' open' : ''}`} />
               </button>
               {isOpen && !collapsed && (
@@ -147,7 +148,7 @@ function UserMenu({ user, t, lang, switchTo }) {
 }
 
 // Rafraîchit les compteurs quand une donnée surveillée change (temps réel Supabase, avec les droits de la personne)
-const ADMIN_LIVE = ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds', 'withdrawal_requests', 'payment_attempts'];
+const ADMIN_LIVE = ['support_tickets', 'payments', 'disputes', 'orders', 'stores', 'refunds', 'withdrawal_requests', 'payment_attempts', 'ad_campaigns', 'seller_applications', 'live_reports', 'live_withdrawals', 'live_streams', 'notifications'];
 function LiveCounts({ tables, channel }) {
   const router = useRouter();
   const key = tables.join(',');
