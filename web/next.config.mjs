@@ -8,7 +8,7 @@ const nextConfig = {
       headers: [
         { key: 'Content-Security-Policy', value: "frame-ancestors 'self' https://elengi-mall-app.vercel.app https://*.vercel.app" },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
+        { key: 'Permissions-Policy', value: 'camera=(self "https://elengi-mall-app.vercel.app"), microphone=(self "https://elengi-mall-app.vercel.app"), autoplay=(self "https://elengi-mall-app.vercel.app"), geolocation=()' },
       ],
     }, {
       source: '/((?!live/scene).*)',

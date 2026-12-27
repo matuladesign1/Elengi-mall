@@ -61,6 +61,7 @@ export default function LiveStudioScreen() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('live_host_view', { p_stream: id });
     if (error) { setErr(error.message); return null; }
+    if (!data) { setErr(L('Ce live est introuvable ou n’appartient pas à votre boutique.', 'This live cannot be found or does not belong to your store.')); return null; }
     setV(data); setErr(null);
     return data;
   }, [id]);

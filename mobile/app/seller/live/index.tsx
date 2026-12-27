@@ -24,7 +24,7 @@ export default function SellerLiveStudio() {
   const L = useL();
   const money = useMoney();
   const { lang } = useApp();
-  const { store } = useMyStore();
+  const { store, loading: storeLoading } = useMyStore();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,7 +47,8 @@ export default function SellerLiveStudio() {
     <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} colors={[C.brand]} />}>
       {err ? <Text style={{ color: C.danger, margin: 14 }}>{err}</Text> : null}
-      {!d && !err ? <ListSkeleton n={4} /> : null}
+      {!d && !err && !storeLoading && !store ? <Text style={{ color: C.muted, margin: 14 }}>{L('Aucune boutique n’est liée à ce compte.', 'No store is linked to this account.')}</Text> : null}
+      {!d && !err && (storeLoading || store) ? <ListSkeleton n={4} /> : null}
       {d ? (
         <>
           {d.ban ? (

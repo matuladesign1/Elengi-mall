@@ -24,7 +24,7 @@ import news from '../../nouveautes.json';
 const LATEST = 'https://github.com/matuladesign1/Elengi-mall/releases/latest/download';
 export const APK_URL = `${LATEST}/elengi-mall.apk`;
 const RELEASES = 'https://api.github.com/repos/matuladesign1/Elengi-mall/releases/latest';
-export const VERSION = Constants.expoConfig?.version ?? '6.0.0';
+export const VERSION = Constants.expoConfig?.version ?? '6.0.1';
 const WEB_ID = String((Constants.expoConfig as any)?.extra?.release ?? '');
 const WEB = Platform.OS === 'web';
 const EVERY = 3 * 3600_000;

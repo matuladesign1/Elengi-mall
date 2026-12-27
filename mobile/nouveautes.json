@@ -1,8 +1,9 @@
 {
-  "version": "6.0.0",
+  "version": "6.0.1",
   "minimum": 0,
   "notes": {
     "fr": [
+      "Elengi Live Studio : un live en préparation s’ouvre maintenant dans le studio pour passer en direct (correction).",
       "Elengi Live : regardez les vendeurs en direct, commentez, suivez la boutique et achetez sans quitter le live.",
       "Elengi Coins : achetez des pièces et envoyez des cadeaux virtuels aux vendeurs pendant leurs lives.",
       "Vendeurs : passez en direct depuis le téléphone, la tablette, l’ordinateur ou un appareil photo professionnel (OBS, RTMP, WHIP).",
@@ -10,6 +11,7 @@
       "Fiche produit : prix d’avant la promotion, badges, délai d’expédition mesuré et accès au live du vendeur."
     ],
     "en": [
+      "Elengi Live Studio: a live in preparation now opens in the studio so you can go live (fix).",
       "Elengi Live: watch sellers live, comment, follow the store and buy without leaving the live.",
       "Elengi Coins: buy coins and send virtual gifts to sellers during their lives.",
       "Sellers: go live from a phone, tablet, computer or professional camera (OBS, RTMP, WHIP).",
@@ -17,6 +19,7 @@
       "Product page: price before the sale, badges, measured shipping time and a link to the seller’s live."
     ],
     "ln": [
+      "Elengi Live Studio : live oyo ozali kobongisa ekofungwama sikoyo na studio mpo na kobanda live (bobongisi).",
       "Elengi Live : tala bateki na live, koma makanisi, landa magazini mpe somba kozanga kobima na live.",
       "Elengi Coins : somba mbongo mpe tinda makabo na bateki na ntango ya live.",
       "Bateki : salá live na telefone, tablette, ordinateur to appareil photo ya mosala (OBS, RTMP, WHIP).",
@@ -24,6 +27,7 @@
       "Lokasa ya eloko : ntalo ya liboso ya promotion, ba badge, mikolo ya kotinda mpe live ya moteki."
     ],
     "sw": [
+      "Elengi Live Studio: live inayoandaliwa sasa inafunguka kwenye studio ili uanze moja kwa moja (marekebisho).",
       "Elengi Live: tazama wauzaji mubashara, toa maoni, fuata duka na nunua bila kutoka kwenye live.",
       "Elengi Coins: nunua sarafu na tuma zawadi kwa wauzaji wakati wa live zao.",
       "Wauzaji: kuwa mubashara kutoka simu, tableti, kompyuta au kamera ya kitaalamu (OBS, RTMP, WHIP).",

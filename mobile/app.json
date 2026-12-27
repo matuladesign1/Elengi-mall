@@ -3,7 +3,7 @@
     "name": "Elengi Mall",
     "slug": "elengi-mall",
     "scheme": "elengimall",
-    "version": "6.0.0",
+    "version": "6.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
