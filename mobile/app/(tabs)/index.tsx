@@ -107,7 +107,12 @@ export default function Home() {
       return (data ?? []).map((x: any) => ({ ...x, _legacy: true }));
     }
     const mode = chip === 'sale' ? 'promotions' : chip;
-    const { data } = await supabase.rpc('feed_cards', { p_mode: mode, p_country: country, p_limit: limit, p_offset: offset });
+    const { data, error } = await supabase.rpc('feed_cards', { p_mode: mode, p_country: country, p_limit: limit, p_offset: offset });
+    // Serveur pas encore à la version 6 : le fil d'avant reste affiché (seulement pour « Tous » et « Près de moi »)
+    if (error && ['all', 'local'].includes(chip)) {
+      const { data: old } = await supabase.rpc('feed_products', { p_tab: chip === 'local' ? 'local' : 'products', p_filter: 'all', p_country: country, p_sort: userId ? 'for_you' : 'popular', p_limit: limit, p_offset: offset }).select(CARD_SELECT);
+      return (old ?? []).map((x: any) => ({ ...x, _legacy: true }));
+    }
     return Array.isArray(data) ? data : [];
   }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
 
