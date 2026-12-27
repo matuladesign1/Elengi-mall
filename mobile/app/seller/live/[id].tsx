@@ -20,6 +20,7 @@ import { Button } from '@/ui';
 import { Panel, textMuted, useL, useMoney, useMyStore } from '@/seller/kit';
 import { LiveStage, type LiveCreds, type LiveHandle } from '@/live/stage';
 import { liveToken } from '@/live/cards';
+import { GiftArt, GiftBurst } from '@/live/gift-art';
 import { LiveBadge } from '@/feed-card';
 import { C, R, fs } from '@/theme';
 import { Text, TextInput } from '@/text';
@@ -48,6 +49,7 @@ export default function LiveStudioScreen() {
   const [st, setSt] = useState<any>({});
   const [stats, setStats] = useState<any>({});
   const [msgs, setMsgs] = useState<any[]>([]);
+  const [giftQ, setGiftQ] = useState<any[]>([]);
   const [tab, setTab] = useState('comments');
   const [busy, setBusy] = useState<string | null>(null);
   const [report, setReport] = useState<any>(null);
@@ -97,6 +99,7 @@ export default function LiveStudioScreen() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_messages', filter: `stream_id=eq.${id}` }, (p: any) => {
         if (p.new.kind === 'like' || p.new.kind === 'join') return;
         setMsgs((m) => [...m.slice(-199), p.new]);
+        if (p.new?.kind === 'gift') setGiftQ((q) => [...q.slice(-6), p.new]);
       }).subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [id]);
@@ -335,10 +338,11 @@ export default function LiveStudioScreen() {
           <Panel>
             {!msgs.length ? <Text style={textMuted}>{L('Les commentaires apparaissent ici en direct. Appui long : masquer ou bloquer.', 'Comments appear here live. Long press: hide or block.')}</Text> : null}
             {msgs.slice(-80).map((m) => (
-              <Pressable key={m.id} onLongPress={() => msgMenu(m)} delayLongPress={300} style={{ opacity: m.hidden ? 0.4 : 1 }}>
-                <Text style={{ color: C.ink, fontSize: fs(14) }}>
+              <Pressable key={m.id} onLongPress={() => msgMenu(m)} delayLongPress={300} style={{ opacity: m.hidden ? 0.4 : 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                {m.kind === 'gift' && m.data?.image_path ? <GiftArt image={m.data.image_path} icon={m.data.icon} size={28} /> : null}
+                <Text style={{ color: C.ink, fontSize: fs(14), flexShrink: 1 }}>
                   <Text style={{ fontWeight: '800', color: m.data?.host ? C.brand : C.text }}>{m.author ?? ''} </Text>
-                  {m.kind === 'gift' ? `${m.data?.icon ?? ''} × ${m.data?.qty ?? 1} (${m.data?.coins ?? ''} E)` : m.kind === 'follow' ? L('suit maintenant la boutique', 'now follows the store') : m.kind === 'system' ? '' : m.body}
+                  {m.kind === 'gift' ? `${m.data?.image_path ? (m.data?.name?.fr ?? '') : (m.data?.icon ?? '')} × ${m.data?.qty ?? 1} (${m.data?.coins ?? ''} E)` : m.kind === 'follow' ? L('suit maintenant la boutique', 'now follows the store') : m.kind === 'system' ? '' : m.body}
                 </Text>
               </Pressable>
             ))}
@@ -413,6 +417,7 @@ export default function LiveStudioScreen() {
           </Panel>
         ) : null}
       </ScrollView>
+      {giftQ[0] ? <GiftBurst g={giftQ[0]} onDone={() => setGiftQ((q) => q.slice(1))} /> : null}
     </View>
   );
 }

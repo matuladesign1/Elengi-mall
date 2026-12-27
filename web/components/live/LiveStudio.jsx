@@ -348,7 +348,7 @@ export default function LiveStudio({ streamId, storeProducts }) {
                     <button type="button" onClick={() => act('live_moderate', { p_stream: streamId, p_action: 'hide', p_message: m.id })}>Masquer</button>
                     <button type="button" onClick={() => window.confirm(`Bloquer ${m.author} dans vos lives ?`) && act('live_moderate', { p_stream: streamId, p_action: 'block', p_user: m.user_id, p_reason: 'studio' })}>Bloquer</button>
                   </span> : null}</>
-                  : m.kind === 'gift' ? <><b>{m.author}</b> a envoyé {m.data?.icon} {m.data?.name?.fr ?? ''} × {m.data?.qty} ({m.data?.coins} E)</>
+                  : m.kind === 'gift' ? <><b>{m.author}</b> a envoyé {m.data?.image_path?.startsWith('/gifts/') ? <img src={m.data.image_path} alt="" width={22} height={22} style={{ verticalAlign: 'middle', objectFit: 'contain' }} /> : m.data?.icon} {m.data?.name?.fr ?? ''} × {m.data?.qty} ({m.data?.coins} E)</>
                   : m.kind === 'follow' ? <><b>{m.author}</b> suit maintenant votre boutique</>
                   : m.kind === 'product' ? <>Produit à l’écran : {m.body}</>
                   : <i>{({ started: 'Le live a commencé', paused: 'Live en pause', resumed: 'Le live reprend', ended: 'Live terminé' })[m.body] ?? m.body}</i>}

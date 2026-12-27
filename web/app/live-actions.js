@@ -97,6 +97,17 @@ export async function adminSaveGift(fd) {
       description: { fr: s(fd, 'desc_fr') ?? '', en: s(fd, 'desc_en') ?? s(fd, 'desc_fr') ?? '' }, updated_at: new Date().toISOString(),
     };
     if (!row.key || !row.icon || !(row.coins > 0) || !row.name.fr) throw new Error('Clé, icône, nom et prix en pièces obligatoires.');
+    // Image du cadeau (PNG ou WebP sans fond, 900 Ko au plus) : remplace l'emoji dans les lives
+    const file = fd.get('image');
+    if (file && typeof file === 'object' && file.size > 0) {
+      if (file.size > 900 * 1024) throw new Error('Image trop lourde (900 Ko au plus).');
+      const ext = file.type === 'image/webp' ? 'webp' : file.type === 'image/png' ? 'png' : null;
+      if (!ext) throw new Error('Image en PNG ou WebP, sans fond.');
+      const path = `gifts/${row.key}-${Date.now()}.${ext}`;
+      const up = await db.storage.from('live-media').upload(path, file, { contentType: file.type, upsert: false });
+      if (up.error) throw new Error(up.error.message);
+      row.image_path = path;
+    } else if (fd.get('remove_image') === 'on') row.image_path = null;
     const id = s(fd, 'id');
     must(id ? await db.from('live_gift_catalog').update(row).eq('id', id).select('id') : await db.from('live_gift_catalog').insert(row).select('id'));
   }, 'Cadeau enregistré.');

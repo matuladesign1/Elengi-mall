@@ -131,12 +131,15 @@ export default async function LiveSection({ params, searchParams }) {
       <section className="g-card">
         <div className="g-card-head"><div><h2>Boutique de cadeaux</h2><span className="g-sub">Prix en pièces E · valeur au taux actuel ({rate} E = 1 $US)</span></div></div>
         <div className="m-tablewrap"><table className="m-table">
-          <thead><tr><th>Icône</th><th>Clé</th><th>Nom (fr / en / ln / sw)</th><th>Description</th><th>Catégorie</th><th>Animation</th><th className="g-num">Pièces</th><th>Actif</th><th>Ordre</th>{manage ? <th /> : null}</tr></thead>
+          <thead><tr><th>Image / icône</th><th>Clé</th><th>Nom (fr / en / ln / sw)</th><th>Description</th><th>Catégorie</th><th>Animation</th><th className="g-num">Pièces</th><th>Actif</th><th>Ordre</th>{manage ? <th /> : null}</tr></thead>
           <tbody>
             {[...(gifts ?? []), ...(manage ? [{ id: '', key: '', name: {}, description: {}, coins: '', icon: '', category: 'classic', animation: 'float', active: true, sort: (gifts?.length ?? 0) + 1 }] : [])].map((g) => (
               <tr key={g.id || 'new'}><td colSpan={manage ? 10 : 9}>
                 <form action={adminSaveGift} className="lv-giftrow"><Back to={here} /><input type="hidden" name="id" value={g.id} />
-                  <input name="icon" defaultValue={g.icon} size={3} placeholder="🎁" disabled={!manage} />
+                  {g.image_path ? <img src={g.image_path.startsWith('/') ? g.image_path : `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/live-media/${g.image_path}`} alt="" width={44} height={44} style={{ objectFit: 'contain' }} /> : null}
+                  <input name="icon" defaultValue={g.icon} size={3} placeholder="🎁" disabled={!manage} title="Emoji de secours (affiché si l'image ne charge pas)" />
+                  {manage ? <label className="g-sub">Image sans fond (PNG/WebP) <input type="file" name="image" accept="image/png,image/webp" /></label> : null}
+                  {manage && g.image_path && !g.image_path.startsWith('/') ? <label><input type="checkbox" name="remove_image" /> retirer l'image</label> : null}
                   <input name="key" defaultValue={g.key} placeholder="cle_unique" pattern="[a-z0-9_]{2,30}" disabled={!manage} />
                   <input name="name_fr" defaultValue={g.name?.fr} placeholder="Nom" disabled={!manage} /><input name="name_en" defaultValue={g.name?.en} placeholder="English" disabled={!manage} />
                   <input name="name_ln" defaultValue={g.name?.ln} placeholder="Lingala" disabled={!manage} /><input name="name_sw" defaultValue={g.name?.sw} placeholder="Swahili" disabled={!manage} />

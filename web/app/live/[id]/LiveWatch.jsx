@@ -47,7 +47,7 @@ export default function LiveWatch({ live }) {
           {['live', 'paused'].includes(status) ? <span className="lw-badge dark">👁 {viewers}</span> : null}
         </header>
         {!st.hasVideo ? <p className="lw-empty">{err || (status === 'ended' ? 'Ce live est terminé.' : status === 'scheduled' ? `Ce live commence le ${new Date(live.scheduled_at).toLocaleString('fr-FR')}.` : 'Connexion à la vidéo…')}</p> : null}
-        <ol className="lw-msgs">{msgs.slice(-12).map((m) => <li key={m.id}><b>{m.author}</b> {m.kind === 'gift' ? `a envoyé ${m.data?.icon ?? ''} × ${m.data?.qty ?? 1}` : m.body}</li>)}</ol>
+        <ol className="lw-msgs">{msgs.slice(-12).map((m) => <li key={m.id}><b>{m.author}</b> {m.kind === 'gift' ? <>a envoyé {m.data?.image_path?.startsWith('/gifts/') ? <img src={m.data.image_path} alt={m.data?.name?.fr ?? ''} width={22} height={22} style={{ verticalAlign: 'middle', objectFit: 'contain' }} /> : (m.data?.icon ?? '')} × {m.data?.qty ?? 1}</> : m.body}</li>)}</ol>
       </section>
       <aside className="lw-side">
         <h1>{live.title}</h1>

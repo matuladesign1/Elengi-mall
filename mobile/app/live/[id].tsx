@@ -3,6 +3,7 @@
 // produits (achat sans quitter l'application), partage, signalement, masquer un auteur. Rien n'est simulé : tout vient
 // de la base (live_open, live_messages en temps réel, live_heartbeat) et la vidéo de LiveKit.
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Animated, Easing, FlatList, KeyboardAvoidingView, Platform, Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -15,6 +16,7 @@ import { Avatar, PressScale, tap, toast } from '@/components';
 import { ActionSheet, Sheet, compactCount } from '@/shop';
 import { Button } from '@/ui';
 import { LiveStage, type LiveCreds } from '@/live/stage';
+import { GiftArt, GiftBurst, prefetchGifts } from '@/live/gift-art';
 import { liveCover, liveToken } from '@/live/cards';
 import { LiveBadge } from '@/feed-card';
 import { C, fs, lh, sz } from '@/theme';
@@ -96,39 +98,6 @@ function TapLikes({ onLike }: { onLike: () => void }) {
   );
 }
 
-// Animation d'un cadeau reçu (bandeau, et grand cadeau au centre pour les cadeaux premium)
-function GiftBurst({ g, onDone }: { g: any; onDone: () => void }) {
-  const { t, lang } = useApp();
-  const a = useRef(new Animated.Value(0)).current;
-  const big = ['rocket', 'crown', 'fullscreen', 'rain'].includes(g?.data?.animation);
-  useEffect(() => {
-    a.setValue(0);
-    Animated.sequence([
-      Animated.spring(a, { toValue: 1, useNativeDriver: true, speed: 12, bounciness: 9 }),
-      Animated.delay(big ? 2200 : 1500),
-      Animated.timing(a, { toValue: 2, duration: 320, useNativeDriver: true }),
-    ]).start(onDone);
-  }, [g?.id]);
-  if (!g) return null;
-  const name = pick(g.data?.name, lang) || '';
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '30%' }}>
-      <Animated.View style={{ alignSelf: 'flex-start', marginLeft: 10, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(213,5,63,0.85)', borderRadius: 999, paddingVertical: 5, paddingLeft: 5, paddingRight: 14,
-        opacity: a.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1, 2], outputRange: [-220, 0, -40] }) }] }}>
-        <Avatar uri={publicUrl('avatars', g.avatar_path)} name={g.author} size={30} />
-        <View>
-          <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(13) }} numberOfLines={1}>{g.author}</Text>
-          <Text style={{ color: '#ffffffdd', fontSize: fs(12) }} numberOfLines={1}>{t('lv_sent', name, g.data?.qty ?? 1)}</Text>
-        </View>
-        <Text style={{ fontSize: 30 }}>{g.data?.icon}</Text>
-      </Animated.View>
-      {big ? (
-        <Animated.Text style={{ alignSelf: 'center', marginTop: 30, fontSize: 110, opacity: a.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }),
-          transform: [{ scale: a.interpolate({ inputRange: [0, 1, 2], outputRange: [0.3, 1, 1.4] }) }] }}>{g.data?.icon}</Animated.Text>
-      ) : null}
-    </View>
-  );
-}
 
 export default function LiveWatch() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -212,7 +181,7 @@ export default function LiveWatch() {
 
   useEffect(() => {
     if (sheet !== 'gifts' || !userId) return;
-    supabase.rpc('coin_shop').then(({ data }) => { setShop(data ?? null); if (!gift && data?.gifts?.[0]) setGift(data.gifts[0].id); });
+    supabase.rpc('coin_shop').then(({ data }) => { setShop(data ?? null); prefetchGifts(data?.gifts ?? []); if (!gift && data?.gifts?.[0]) setGift(data.gifts[0].id); });
   }, [sheet, userId]);
 
   useEffect(() => { const h = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60); return () => clearTimeout(h); }, [msgs.length]);
@@ -454,10 +423,14 @@ export default function LiveWatch() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {(shop?.gifts ?? []).map((g: any) => (
             <Pressable key={g.id} onPress={() => setGift(g.id)} accessibilityRole="radio" accessibilityState={{ selected: gift === g.id }}
-              style={{ width: '23%', alignItems: 'center', gap: 2, paddingVertical: 8, borderRadius: 12, borderWidth: 1.5, borderColor: gift === g.id ? C.brand : C.line, backgroundColor: gift === g.id ? C.mist : C.white }}>
-              <Text style={{ fontSize: 30 }}>{g.icon}</Text>
+              style={{ width: '23%', alignItems: 'center', gap: 2, paddingVertical: 8, paddingTop: 10, borderRadius: 12, borderWidth: 1.5, borderColor: gift === g.id ? C.brand : C.line, backgroundColor: gift === g.id ? C.mist : C.white }}>
+              {g.is_new ? <Text style={{ position: 'absolute', top: 4, left: 4, backgroundColor: '#FF2D55', color: C.white, fontSize: fs(9.5), fontWeight: '900', borderRadius: 4, paddingHorizontal: 4, overflow: 'hidden', zIndex: 2 }}>New</Text> : null}
+              <GiftArt image={g.image_path} icon={g.icon} size={56} alive={gift === g.id} />
               <Text style={{ fontSize: fs(12), color: C.ink, fontWeight: '700' }} numberOfLines={1}>{pick(g.name, lang)}</Text>
-              <Text style={{ fontSize: fs(11.5), color: C.muted }}>{g.coins} E</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Ionicons name="ellipse" size={10} color="#F5B400" />
+                <Text style={{ fontSize: fs(11.5), color: C.muted, fontWeight: '700' }}>{g.coins}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
