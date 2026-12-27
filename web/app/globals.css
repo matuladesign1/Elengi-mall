@@ -361,3 +361,17 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 .legal-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 15px; }
 .legal-delete { border: 1px solid var(--bad-bg); background: #FFF8F8; border-radius: 12px; padding: 16px; max-width: 520px; }
 @media (max-width: 640px) { .legal h1 { font-size: 25px; } .legal { padding: 20px 16px 40px; } }
+
+/* ===== Page publique d'un live ===== */
+.lw { display: grid; grid-template-columns: minmax(0, 440px) minmax(260px, 380px); gap: 18px; justify-content: center; padding: 18px; min-height: 100vh; background: #0d0b0c; color: #f4eef1; }
+.lw-stage { position: relative; aspect-ratio: 9 / 16; background: #000; border-radius: 18px; overflow: hidden; }
+.lw-stage video { width: 100%; height: 100%; object-fit: cover; }
+.lw-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.lw-badge { padding: 3px 9px; border-radius: 999px; background: #E5254B; color: #fff; font-size: 12px; font-weight: 700; } .lw-badge.dark { background: rgba(0,0,0,.6); }
+.lw-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; margin: 0; color: #ddd; }
+.lw-msgs { position: absolute; left: 10px; right: 30%; bottom: 12px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; text-shadow: 0 1px 2px #000; }
+.lw-side { display: flex; flex-direction: column; gap: 12px; }
+.lw-prods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lw-prods a { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; color: inherit; text-decoration: none; background: #1b1719; border-radius: 12px; padding: 6px; }
+.lw-prods img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; }
+@media (max-width: 760px) { .lw { grid-template-columns: 1fr; padding: 0; } .lw-stage { border-radius: 0; } .lw-side { padding: 12px; } }

@@ -1,34 +1,34 @@
 {
-  "version": "5.4.0",
+  "version": "6.0.0",
   "minimum": 0,
   "notes": {
     "fr": [
-      "Vendeurs : boostez un produit en une page, avec aperçu, public, budget et résultats estimés.",
-      "Vendeurs : importez vos produits par fichier .CSV ; le SKU EMS-… est créé tout seul.",
-      "Vendeurs : supprimez un ou plusieurs produits, et récupérez-les pendant 30 jours.",
-      "Écran d’appel repensé : boutique et produit, mise en attente, haut-parleur et message sous la main.",
-      "Mises à jour plus claires : nouveautés, taille du fichier et étapes avant d’installer."
+      "Elengi Live : regardez les vendeurs en direct, commentez, suivez la boutique et achetez sans quitter le live.",
+      "Elengi Coins : achetez des pièces et envoyez des cadeaux virtuels aux vendeurs pendant leurs lives.",
+      "Vendeurs : passez en direct depuis le téléphone, la tablette, l’ordinateur ou un appareil photo professionnel (OBS, RTMP, WHIP).",
+      "Accueil en quinconce, filtres PROMO, Meilleures offres, Meilleures ventes, Nouveautés, En direct, et badges calculés sur les vraies données.",
+      "Fiche produit : prix d’avant la promotion, badges, délai d’expédition mesuré et accès au live du vendeur."
     ],
     "en": [
-      "Sellers: boost a product from one page, with preview, audience, budget and estimated results.",
-      "Sellers: import your products from a .CSV file; the EMS-… SKU is created for you.",
-      "Sellers: delete one or more products, and get them back for 30 days.",
-      "Redesigned call screen: store and product, hold, speaker and messages within reach.",
-      "Clearer updates: what’s new, file size and steps before you install."
+      "Elengi Live: watch sellers live, comment, follow the store and buy without leaving the live.",
+      "Elengi Coins: buy coins and send virtual gifts to sellers during their lives.",
+      "Sellers: go live from a phone, tablet, computer or professional camera (OBS, RTMP, WHIP).",
+      "Staggered home grid, SALE, Best deals, Best sellers, New and Live filters, and badges based on real data.",
+      "Product page: price before the sale, badges, measured shipping time and a link to the seller’s live."
     ],
     "ln": [
-      "Bateki : boost eloko na lokasa moko, na elilingi, bato oyo bakomona, mbongo mpe makambo oyo ekoki kobima.",
-      "Bateki : kotisa biloko na fichier .CSV ; SKU EMS-… ekosalema yango moko.",
-      "Bateki : longola eloko moko to ebele, mpe zongisa yango na mikolo 30.",
-      "Lokasa ya libenga ya sika : butiki na eloko, kotelemisa, haut-parleur mpe nsango pene na yo.",
-      "Version ya sika elimbolami malamu : makambo ya sika, bonene ya fichier mpe matambe ya kotia yango."
+      "Elengi Live : tala bateki na live, koma makanisi, landa magazini mpe somba kozanga kobima na live.",
+      "Elengi Coins : somba mbongo mpe tinda makabo na bateki na ntango ya live.",
+      "Bateki : salá live na telefone, tablette, ordinateur to appareil photo ya mosala (OBS, RTMP, WHIP).",
+      "Accueil ya sika, ba filtre PROMO, Ntalo malamu, Etekamaka mingi, Biloko ya sika, Na live, mpe ba badge ya solo.",
+      "Lokasa ya eloko : ntalo ya liboso ya promotion, ba badge, mikolo ya kotinda mpe live ya moteki."
     ],
     "sw": [
-      "Wauzaji: tangaza bidhaa kwa ukurasa mmoja, pamoja na mwonekano, hadhira, bajeti na matokeo yanayotarajiwa.",
-      "Wauzaji: ingiza bidhaa kwa faili ya .CSV; SKU ya EMS-… hutengenezwa yenyewe.",
-      "Wauzaji: futa bidhaa moja au zaidi, na uzirejeshe ndani ya siku 30.",
-      "Ukurasa mpya wa simu: duka na bidhaa, kusubirisha, spika na ujumbe karibu nawe.",
-      "Masasisho yaliyo wazi zaidi: mambo mapya, ukubwa wa faili na hatua za kusakinisha."
+      "Elengi Live: tazama wauzaji mubashara, toa maoni, fuata duka na nunua bila kutoka kwenye live.",
+      "Elengi Coins: nunua sarafu na tuma zawadi kwa wauzaji wakati wa live zao.",
+      "Wauzaji: kuwa mubashara kutoka simu, tableti, kompyuta au kamera ya kitaalamu (OBS, RTMP, WHIP).",
+      "Ukurasa wa nyumbani mpya, vichujio PUNGUZO, Ofa bora, Zinazouzwa zaidi, Mpya, Mubashara, na beji za data halisi.",
+      "Ukurasa wa bidhaa: bei kabla ya punguzo, beji, muda wa usafirishaji na live ya muuzaji."
     ]
   }
 }

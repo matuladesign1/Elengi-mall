@@ -15,6 +15,8 @@ import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
 import { AdBanner, FeaturedStores, FeedAd, SponsoredStrip, useAds, useFeed } from '@/ads';
 import { RfqSheet } from '@/rfq';
+import { FeedCard, Masonry } from '@/feed-card';
+import { LiveStrip } from '@/live/cards';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 
@@ -95,17 +97,23 @@ export default function Home() {
     supabase.rpc('home_shortcuts').then(({ data }) => setShortcuts(data ?? null));
   }, [userId]);
 
+  // Vitrine : filtres calculés par la base (feed_cards) ; « Personnalisation » et « Mondial » gardent le fil d'avant
+  const legacy = top === 'global' || chip === 'custom';
   const products = usePaged<any>(async (offset, limit) => {
-    const tab = top === 'global' ? 'global' : chip === 'local' ? 'local' : 'products';
-    const filter = top === 'global' ? 'all' : ['deals', 'custom', 'new'].includes(chip) ? chip : 'all';
-    const sort = top === 'products' && chip === 'all' && userId ? 'for_you' : 'popular';
-    const { data } = await supabase.rpc('feed_products', { p_tab: tab, p_filter: filter, p_country: country, p_sort: sort, p_limit: limit, p_offset: offset }).select(CARD_SELECT);
-    return data;
+    if (legacy) {
+      const tab = top === 'global' ? 'global' : 'products';
+      const filter = top === 'global' ? 'all' : 'custom';
+      const { data } = await supabase.rpc('feed_products', { p_tab: tab, p_filter: filter, p_country: country, p_sort: 'popular', p_limit: limit, p_offset: offset }).select(CARD_SELECT);
+      return (data ?? []).map((x: any) => ({ ...x, _legacy: true }));
+    }
+    const mode = chip === 'sale' ? 'promotions' : chip;
+    const { data } = await supabase.rpc('feed_cards', { p_mode: mode, p_country: country, p_limit: limit, p_offset: offset });
+    return Array.isArray(data) ? data : [];
   }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
 
   // Annonces du fil : au milieu des produits, avec la mention « Sponsorisé »
   const [adTurn, setAdTurn] = useState(0);
-  const feedAds = useAds('feed', { limit: 4, enabled: top === 'products' && ['all', 'popular'].includes(chip), refresh: adTurn });
+  const feedAds = useAds('feed', { limit: 4, enabled: top === 'products' && ['all', 'popular', 'best_sellers'].includes(chip), refresh: adTurn });
   const feed = useFeed(products.rows, feedAds);
 
   const makers = usePaged<any>(async (offset, limit) => {
@@ -127,8 +135,11 @@ export default function Home() {
     { key: 'global', label: t('worldwide') },
   ];
   const chips = [
-    { key: 'all', label: t('all') }, { key: 'deals', label: t('deals'), icon: 'pricetag-outline' }, { key: 'popular', label: t('sort_popular') },
-    { key: 'custom', label: t('customization') }, { key: 'new', label: t('sort_new') }, { key: 'local', label: t('local_stock'), icon: 'location-outline' },
+    { key: 'all', label: t('all') }, { key: 'sale', label: t('fc_sale'), icon: 'pricetag-outline' }, { key: 'best_offers', label: t('fc_best_offers') },
+    { key: 'best_sellers', label: t('fc_best_sellers') }, { key: 'new', label: t('fc_new') }, { key: 'popular', label: t('fc_popular') },
+    { key: 'live', label: t('fc_live'), icon: 'radio-outline' }, { key: 'verified', label: t('fc_verified'), icon: 'shield-checkmark-outline' },
+    { key: 'fast_shipping', label: t('fc_fast'), icon: 'flash-outline' }, { key: 'sponsored', label: t('fc_sponsored') },
+    { key: 'local', label: t('local_stock'), icon: 'location-outline' }, { key: 'custom', label: t('customization') },
   ];
 
   const header = (
@@ -171,15 +182,13 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       {header}
-      <FlatList data={feed} keyExtractor={(p) => p.id} key={`grid-${cols}`} numColumns={cols} {...LIST_PERF}
-        columnWrapperStyle={{ gap: GAP, paddingHorizontal: GAP }} contentContainerStyle={{ gap: GAP, paddingBottom: 16 }}
-        onEndReached={products.more} onEndReachedThreshold={0.7}
+      <Masonry items={feed} cols={cols} width={cardW} gap={GAP} onEnd={products.more}
         refreshControl={<RefreshControl refreshing={products.refreshing} onRefresh={async () => {
           if (userId) supabase.rpc('home_shortcuts').then(({ data }) => setShortcuts(data ?? null));
           setAdTurn((n) => n + 1);
           await products.refresh();
         }} colors={[C.brand]} />}
-        ListHeaderComponent={isGlobal ? (
+        header={isGlobal ? (
           <View style={{ margin: GAP, marginBottom: 0, backgroundColor: C.white, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.blueBg, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="earth" size={24} color={C.blue} />
@@ -193,6 +202,7 @@ export default function Home() {
           <View>
             <QuickActions onRfq={() => (requireAuth() ? setRfq(true) : undefined)} onCustom={() => setChip('custom')} />
             <AdBanner placement="home_banner" />
+            <LiveStrip />
             {userId ? <Shortcuts data={shortcuts} /> : null}
             <SponsoredStrip placement="home_products" />
             <FeaturedStores />
@@ -200,11 +210,12 @@ export default function Home() {
             <Chips items={chips} value={chip} onChange={setChip} />
           </View>
         )}
-        ListEmptyComponent={products.rows === null ? <GridSkeleton width={cardW} /> : (
-          <EmptyState icon={isGlobal ? 'earth-outline' : 'cube-outline'} title={t('no_results')} text={isGlobal ? t('global_empty') : t('feed_empty')} />
+        empty={products.rows === null ? <View style={{ padding: GAP }}><GridSkeleton width={cardW} /></View> : (
+          <EmptyState icon={isGlobal ? 'earth-outline' : chip === 'live' ? 'radio-outline' : 'cube-outline'} title={t('no_results')}
+            text={isGlobal ? t('global_empty') : chip === 'sale' ? t('fc_empty_sale') : chip === 'live' ? t('fc_empty_live') : t('feed_empty')} />
         )}
-        ListFooterComponent={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
-        renderItem={({ item }) => (item.ad ? <FeedAd ad={item.ad} width={cardW} /> : <ProductCard p={item} width={cardW} />)} />
+        footer={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
+        renderItem={(item) => (item.ad ? <FeedAd ad={item.ad} width={cardW} /> : item._legacy ? <ProductCard p={item} width={cardW} /> : <FeedCard p={item} width={cardW} />)} />
       <RfqSheet visible={rfq} onClose={() => setRfq(false)} />
     </View>
   );

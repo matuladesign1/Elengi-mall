@@ -9,6 +9,7 @@ import Uploader from '@/components/Uploader';
 import {
   updateProduct, addMedia, deleteMedia, addTier, deleteTier, setProductStatus, saveProductExtras, addVariant, deleteVariant, bulkProducts,
 } from '@/app/actions';
+import { promoStart, promoStop } from '@/app/live-actions';
 
 export default async function EditProduct({ params, searchParams }) {
   const s = await getSession();
@@ -24,6 +25,7 @@ export default async function EditProduct({ params, searchParams }) {
     s.supabase.from('certifications').select('id, name, status').eq('product_id', id),
     s.supabase.from('ad_campaigns').select('id').eq('product_id', id).eq('is_boost', true).in('status', ['active', 'paused', 'pending']).limit(1).maybeSingle(),
   ]);
+  const { data: promo } = await s.supabase.from('product_promotions').select('id, pct, ends_at, created_at').eq('product_id', id).eq('status', 'active').maybeSingle();
   const media = [...(p.product_media ?? [])].sort((a, b) => a.sort - b.sort);
   const images = media.filter((m) => m.kind !== 'video'), videos = media.filter((m) => m.kind === 'video');
   const tiers = [...(p.price_tiers ?? [])].sort((a, b) => a.min_qty - b.min_qty);
@@ -46,6 +48,22 @@ export default async function EditProduct({ params, searchParams }) {
         <form action={bulkProducts} className="inline"><input type="hidden" name="ids" value={p.id} /><input type="hidden" name="action" value="delete" /><input type="hidden" name="_go" value="/vendeur/produits" /><Back to={here} />
           <ConfirmButton className="m-btn danger" icon="trash" text="Supprimer ce produit ? Il disparaît tout de suite de votre boutique, des paniers et de la publicité. Vous pourrez le restaurer pendant 30 jours.">Supprimer</ConfirmButton></form>
       </div>
+      {p.status === 'published' ? (
+        <section className="card">
+          <h2>Promotion</h2>
+          {promo ? (
+            <form action={promoStop} className="inline"><input type="hidden" name="product_id" value={p.id} /><Back to={here} />
+              <span>Remise de {Number(promo.pct)} % en cours jusqu’au {new Date(promo.ends_at).toLocaleString('fr-FR', { timeZone: 'Africa/Kinshasa', dateStyle: 'short', timeStyle: 'short' })}. Les acheteurs voient l’ancien prix barré.</span>
+              <button className="btn ghost">Arrêter la promotion</button></form>
+          ) : (
+            <form action={promoStart} className="inline"><input type="hidden" name="product_id" value={p.id} /><Back to={here} />
+              <label>Remise (%) <input name="pct" type="number" min="1" max="90" step="1" required style={{ width: 80 }} /></label>
+              <label>Durée <select name="days" defaultValue="7">{[1, 3, 5, 7, 14, 30].map((d) => <option key={d} value={d}>{d} jour{d > 1 ? 's' : ''}</option>)}</select></label>
+              <button className="btn">Lancer la promotion</button>
+              <span className="muted">Tous les prix (paliers et variantes) baissent du pourcentage choisi, puis reviennent automatiquement à la fin.</span></form>
+          )}
+        </section>
+      ) : null}
       <div className="grid2">
         <section className="card">
           <h2>Photos et vidéo</h2>

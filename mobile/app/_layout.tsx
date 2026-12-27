@@ -162,6 +162,9 @@ function RootStack() {
       <Stack.Screen name="photo-search" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="scan" options={{ ...bare, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="product/[id]" options={bare} />
+      <Stack.Screen name="live/index" options={bare} />
+      <Stack.Screen name="live/[id]" options={{ ...bare, animation: 'fade', presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="coins" options={title('co_title')} />
       <Stack.Screen name="store/[id]" options={bare} />
       <Stack.Screen name="chat/[id]" options={bare} />
       <Stack.Screen name="search" options={bare} />

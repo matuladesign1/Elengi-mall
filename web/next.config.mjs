@@ -3,7 +3,15 @@ const nextConfig = {
   poweredByHeader: false,
   async headers() {
     return [{
-      source: '/(.*)',
+      source: '/live/scene',
+      // image d'un live : affichable dans la version web de l'application (cadre), caméra et micro pour la boutique
+      headers: [
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'self' https://elengi-mall-app.vercel.app https://*.vercel.app" },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
+      ],
+    }, {
+      source: '/((?!live/scene).*)',
       headers: [
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },

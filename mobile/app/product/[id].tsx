@@ -10,7 +10,7 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, WEB_URL } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
-import { pick, unitLabel, useApp } from '@/lib/app';
+import { dateLabel, pick, unitLabel, useApp } from '@/lib/app';
 import { Button, Empty, Loading } from '@/ui';
 import { toast } from '@/components';
 import {
@@ -24,6 +24,7 @@ import { PayLogos } from '@/paylogo';
 import { axesFromVariants, colorHex } from '@/seller/specs';
 import { OwnerBar } from '@/seller/owner';
 import { SponsoredStrip } from '@/ads';
+import { LiveDot, SmallBadge } from '@/feed-card';
 
 type Viewer = { bucket: string; paths: string[]; index: number } | null;
 type SheetName = null | 'options' | 'specs' | 'report' | 'country' | 'menu' | 'protection';
@@ -204,7 +205,7 @@ function ReportSheet({ onClose, onSend }: { onClose: () => void; onSend: (reason
 }
 
 export default function ProductScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, live: fromLive, opts } = useLocalSearchParams<{ id: string; live?: string; opts?: string }>();
   const { t, lang, price, money, userId, requireAuth, deviceId, country, setCountry, currency, refreshCounts } = useApp();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -228,6 +229,7 @@ export default function ProductScreen() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<any[]>([]);
+  const [commerce, setCommerce] = useState<any>(null);
   const [tabsOn, setTabsOn] = useState(false);
   const [tab, setTab] = useState<'overview' | 'details' | 'more'>('overview');
   const scrollRef = useRef<ScrollView>(null);
@@ -243,6 +245,8 @@ export default function ProductScreen() {
       if (!alive) return;
       if (error || !data) { setMissing(true); return; }
       setD(data); setFav(!!data.is_favorite);
+      // Ouvert depuis un live avec « Acheter » : le choix des options s'ouvre tout de suite
+      if (opts === '1') setSheet('options');
       supabase.rpc('store_coupons', { p_store: data.store.id }).then(({ data: c }) => { if (alive) setCoupons(Array.isArray(c) ? c : []); });
     });
     const rel = (scope: string, limit = 10) => supabase.rpc('related_products', { p_product: id, p_scope: scope, p_limit: limit }).select(CARD_SELECT);
@@ -250,6 +254,9 @@ export default function ProductScreen() {
       if (alive) setStrips({ similar: a.data ?? [], best: b.data ?? [], liked: c.data ?? [], recommended: e.data ?? [] });
     });
     supabase.from('countries').select('code, name').eq('enabled', true).order('code').then(({ data }) => { if (alive) setCountries(data ?? []); });
+    // Promotion, badges, live en cours et délai d'expédition mesuré (version 6)
+    setCommerce(null);
+    supabase.rpc('product_commerce', { p_product: id }).then(({ data }) => { if (alive) setCommerce(data ?? null); });
     return () => { alive = false; };
   }, [id]);
 
@@ -313,6 +320,8 @@ export default function ProductScreen() {
     const { error } = await supabase.from('cart_items').upsert({ user_id: userId, product_id: id, variant_id: variant, qty }, { onConflict: 'user_id,product_id,variant_id' });
     if (error) return Alert.alert('Elengi Mall', error.message);
     setSheet(null); setCartCount((c) => c + 1); refreshCounts();
+    // Ajouté depuis un live : compté pour ce live (statistiques et attribution de la commande)
+    if (fromLive) supabase.rpc('live_track', { p_stream: fromLive, p_product: id, p_event: 'cart' }).then(() => undefined);
     toast(t('added'));
   }
   async function claim(c: any) {
@@ -372,6 +381,8 @@ export default function ProductScreen() {
   }
 
   const p = d.product, store = d.store, stats = store.stats ?? {};
+  // Prix d'avant la promotion, palier par palier (null hors promotion)
+  const oldTier = (minQty: number) => { const o = (commerce?.old_tiers ?? []).find((x: any) => Number(x.min_qty) === Number(minQty)); return o && Number(o.price) > 0 ? Number(o.price) : null; };
   const images: any[] = (d.media as any[]).filter((m) => m.kind !== 'video');
   const video = (d.media as any[]).find((m) => m.kind === 'video');
   const tiers: any[] = d.tiers, variants: any[] = d.variants, certs: any[] = d.certifications;
@@ -421,6 +432,18 @@ export default function ProductScreen() {
               ))}
             </ScrollView>
           )}
+          {commerce?.live_stream_id || commerce?.promo_pct ? (
+            <View style={{ position: 'absolute', top: 12, left: 12, gap: 6, alignItems: 'flex-start' }}>
+              {commerce?.live_stream_id ? (
+                <Pressable onPress={() => router.push(`/live/${commerce.live_stream_id}`)} accessibilityRole="button" accessibilityLabel={t('pp_watch_live')}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E5254B', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
+                  <LiveDot />
+                  <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(12.5) }}>{t('pp_watch_live')}</Text>
+                </Pressable>
+              ) : null}
+              {commerce?.promo_pct ? <Text style={{ color: C.white, backgroundColor: C.brand, fontWeight: '900', fontSize: fs(13), paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' }}>-{Math.round(Number(commerce.promo_pct))} %</Text> : null}
+            </View>
+          ) : null}
           <View style={{ position: 'absolute', top: 12, right: 12, gap: 10 }}>
             <Pressable onPress={toggleFav} accessibilityRole="button" accessibilityLabel={t('favorites')}
               style={{ width: sz(38), height: sz(38), borderRadius: sz(19), backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
@@ -497,7 +520,8 @@ export default function ProductScreen() {
                   const label = i === 0 ? t('min_order', `${p.moq} ${unit(p.moq)}`) : next ? `${x.min_qty}-${next.min_qty - 1} ${unit(2)}` : `≥ ${x.min_qty} ${unit(2)}`;
                   return (
                     <View key={x.min_qty} style={{ paddingVertical: 10, paddingLeft: 14, paddingRight: 12, minWidth: width * 0.4 }}>
-                      <Text style={{ fontSize: fs(23), fontWeight: '800', color: C.ink }}>{money(x.unit_price, p.currency)}</Text>
+                      <Text style={{ fontSize: fs(23), fontWeight: '800', color: oldTier(x.min_qty) ? C.brand : C.ink }}>{money(x.unit_price, p.currency)}</Text>
+                      {oldTier(x.min_qty) ? <Text style={{ fontSize: fs(12.5), color: C.muted, textDecorationLine: 'line-through' }}>{money(oldTier(x.min_qty), p.currency)}</Text> : null}
                       <Text style={{ fontSize: fs(13.5), color: C.text }}>{label}</Text>
                     </View>
                   );
@@ -508,6 +532,18 @@ export default function ProductScreen() {
             )}
           </View>
           {tiers.length > 0 && p.currency !== currency && <Text style={st.small}>{price(tiers[0].unit_price, p.currency)}</Text>}
+          {commerce?.promo_pct && commerce?.promo_ends_at ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.mist, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 }}>
+              <Ionicons name="pricetag" size={15} color={C.brand} />
+              <Text style={{ flex: 1, color: C.brand, fontWeight: '700', fontSize: fs(13.5) }}>{t('pp_promo_until', Math.round(Number(commerce.promo_pct)), dateLabel(commerce.promo_ends_at, lang, true))}</Text>
+            </View>
+          ) : null}
+          {(() => {
+            const keep = ['top_sales', 'best_offer', 'price_drop', 'popular', 'new', 'fast_shipping'];
+            const b: string[] = (commerce?.badges ?? []).filter((k: string) => keep.includes(k));
+            return b.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{b.map((k) => <SmallBadge key={k} k={k} />)}</View> : null;
+          })()}
+          {commerce?.store_ship_median_days != null ? <Text style={st.small}>{t('pp_ship_median', commerce.store_ship_median_days)}</Text> : null}
 
           {coupons.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

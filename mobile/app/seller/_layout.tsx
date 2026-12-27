@@ -23,6 +23,10 @@ export default function SellerLayout() {
       <Stack.Screen name="clients" options={{ title: L('Clients', 'Customers') }} />
       <Stack.Screen name="revenus" options={{ title: L('Mes revenus', 'My earnings') }} />
       <Stack.Screen name="abonnement" options={{ title: L('Mon abonnement', 'My plan') }} />
+      <Stack.Screen name="live/index" options={{ title: 'Elengi Live Studio' }} />
+      <Stack.Screen name="live/new" options={{ title: L('Préparer un live', 'Prepare a live') }} />
+      <Stack.Screen name="live/[id]" options={{ title: 'Elengi Live Studio' }} />
+      <Stack.Screen name="live/revenus" options={{ title: L('Mes revenus Elengi Live', 'My Elengi Live earnings') }} />
       <Stack.Screen name="apply" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
       <Stack.Screen name="open" options={{ title: L('Ouvrir ma boutique', 'Open my store'), presentation: 'modal', animation: 'slide_from_bottom' }} />
     </Stack>

@@ -39,6 +39,11 @@ export function sellerMenu(store, c = {}) {
       { fr: 'Produits', en: 'Products', href: '/vendeur/produits', n: c.productsRejected },
       { fr: 'Importer (.CSV)', en: 'Import (.CSV)', href: '/vendeur/produits/importer' },
     ] },
+    { key: 'live', icon: 'live', fr: 'Elengi Live', en: 'Elengi Live', items: [
+      { fr: 'Elengi Live Studio', en: 'Elengi Live Studio', href: '/vendeur/live' },
+      { fr: 'Préparer un live', en: 'Prepare a live', href: '/vendeur/live/nouveau' },
+      { fr: 'Mes revenus Elengi Live', en: 'My Elengi Live earnings', href: '/vendeur/live/revenus' },
+    ] },
     { key: 'ads', icon: 'megaphone', fr: 'Publicité', en: 'Advertising', items: [
       { fr: 'Elengi Ads', en: 'Elengi Ads', href: '/vendeur/publicite' },
       { fr: 'Booster un produit', en: 'Boost a product', href: '/vendeur/publicite/booster' },

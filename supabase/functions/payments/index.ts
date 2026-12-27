@@ -45,7 +45,7 @@ const anonKey = () => env('SUPABASE_ANON_KEY') || firstKey(env('SUPABASE_PUBLISH
 const serviceKey = () => env('SUPABASE_SERVICE_ROLE_KEY') || firstKey(env('SUPABASE_SECRET_KEYS'));
 const RETURN = env('PAYMENT_RETURN_URL') || 'https://elengi-mall-admin.vercel.app/paiement/retour';
 const WEB = (() => { try { return new URL(RETURN).origin; } catch { return 'https://elengi-mall-admin.vercel.app'; } })();
-const RETURN_PAGES: Record<string, string> = { abonnement: '/vendeur/abonnement', publicite: '/vendeur/publicite' };
+const RETURN_PAGES: Record<string, string> = { abonnement: '/vendeur/abonnement', publicite: '/vendeur/publicite', coins: '/paiement/retour' };
 // Commande ouverte depuis un lien de paiement (web) : retour sur la page du lien, sinon page de retour vers l'application
 function orderReturn(body: any): { ok: string; cancel: string } | null {
   const m = typeof body?.return_to === 'string' ? /^lien:([0-9a-f]{32})$/.exec(body.return_to) : null;
@@ -230,11 +230,12 @@ async function providerConfig(admin: SupabaseClient) {
 
 // ---------- Facture d'abonnement ou recharge publicitaire ----------
 async function payPurpose(admin: SupabaseClient, db: SupabaseClient, me: User, body: any, lang: string) {
-  const purpose = body.purpose === 'subscription' ? 'subscription' : body.purpose === 'ads_topup' ? 'ads_topup' : null;
+  // coins : achat d'Elengi Coins (migration 0034) ; les pièces ne sont créditées qu'à la confirmation du prestataire
+  const purpose = body.purpose === 'subscription' ? 'subscription' : body.purpose === 'ads_topup' ? 'ads_topup' : body.purpose === 'coins' ? 'coins' : null;
   if (!purpose || typeof body.id !== 'string') throw new PayError('Facture inconnue');
   const channel = body.channel === 'card' ? 'card' : body.channel === 'mobile' ? 'mobile' : null;
   if (!channel) throw new PayError('Choisissez la carte ou le mobile money');
-  const back = `${WEB}${RETURN_PAGES[body.return_to] ?? (purpose === 'subscription' ? '/vendeur/abonnement' : '/vendeur/publicite')}`;
+  const back = `${WEB}${RETURN_PAGES[body.return_to] ?? (purpose === 'subscription' ? '/vendeur/abonnement' : purpose === 'coins' ? '/paiement/retour' : '/vendeur/publicite')}`;
   const { data: att, error } = await db.rpc('start_purpose_payment', { p_purpose: purpose, p_id: body.id, p_provider: channel === 'card' ? 'stripe' : 'cinetpay' });
   if (error) throw new PayError(error.message);
   const currency = String(att.currency);

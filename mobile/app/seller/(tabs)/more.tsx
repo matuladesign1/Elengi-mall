@@ -52,6 +52,11 @@ export default function SellerMore() {
         <Row icon="mic-outline" label={L('Recevoir des appels', 'Receive calls')} sub={L('Les acheteurs peuvent vous appeler depuis la messagerie', 'Buyers can call you from chat')} right={<Switch value={callsOn} onValueChange={toggleCalls} trackColor={{ true: C.brand, false: C.line }} thumbColor={C.white} />} last />
       </Group>
 
+      <Group title="Elengi Live">
+        <Row icon="radio-outline" iconColor={C.brand} label={L('Elengi Live Studio', 'Elengi Live Studio')} sub={L('Présenter vos produits en direct, statistiques', 'Show your products live, statistics')} onPress={() => router.push('/seller/live')} />
+        <Row icon="add-circle-outline" label={L('Préparer un live', 'Prepare a live')} onPress={() => router.push('/seller/live/new')} />
+        <Row icon="gift-outline" label={L('Mes revenus Elengi Live', 'My Elengi Live earnings')} sub={L('Cadeaux reçus, gains disponibles, retraits', 'Gifts received, available earnings, withdrawals')} onPress={() => router.push('/seller/live/revenus')} last />
+      </Group>
       <Group title={L('Publicité', 'Advertising')}>
         <Row icon="trending-up" iconColor={C.brand} label={L('Booster un produit', 'Boost a product')} sub={L('Le montrer à plus de clients, sur l’accueil et la recherche', 'Show it to more buyers, on home and search')} onPress={() => router.push('/seller/boost')} />
         <Row icon="megaphone-outline" label={L('Centre publicitaire', 'Ad center')} sub={L('Résultats, crédit, publicités en cours', 'Results, credit, running ads')} onPress={() => router.push('/seller/ads')} last />

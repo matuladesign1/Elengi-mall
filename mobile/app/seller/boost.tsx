@@ -175,7 +175,7 @@ export default function BoostScreen() {
             </View>
             <Stepper value={days} min={1} max={maxDays} onChange={setDays} />
           </View>
-          <Chips value={String(days)} onChange={(k) => setDays(Number(k))} items={[3, 5, 7, 14, 30].filter((n) => n <= maxDays).map((n) => ({ key: String(n), label: L(`${n} jours`, `${n} days`) }))} style={{ marginHorizontal: -12 }} />
+          <Chips value={String(days)} onChange={(k) => setDays(Number(k))} items={[1, 3, 7, 15, 30].filter((n) => n <= maxDays).map((n) => ({ key: String(n), label: L(`${n} jour${n > 1 ? 's' : ''}`, `${n} day${n > 1 ? 's' : ''}`) }))} style={{ marginHorizontal: -12 }} />
           <View style={{ height: 1, backgroundColor: C.line }} />
           <View style={{ alignItems: 'center' }}>
             <Text style={{ fontSize: fs(34), fontWeight: '900', color: C.ink }}>{money(daily)}</Text>

@@ -3,6 +3,7 @@
 import { S2 } from './strings';
 import { S3 } from './strings-pay';
 import { S4 } from './strings-live';
+import { S6 } from './strings-v6';
 
 export type Lang = 'fr' | 'en' | 'ln' | 'sw';
 export const LANGS: { code: Lang; label: string }[] = [
@@ -303,6 +304,7 @@ const S: Record<string, [string, string, string, string]> = {
 for (const k of Object.keys(S2)) if (!S[k]) S[k] = S2[k];
 for (const k of Object.keys(S3)) if (!S[k]) S[k] = S3[k];
 for (const k of Object.keys(S4)) if (!S[k]) S[k] = S4[k];
+for (const k of Object.keys(S6)) if (!S[k]) S[k] = S6[k];
 
 export function translate(lang: Lang, key: string, ...args: (string | number)[]) {
   const row = S[key];

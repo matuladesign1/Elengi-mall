@@ -193,6 +193,8 @@ export default function Account() {
 
       <Card title={t('more_services')}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Tile icon="radio-outline" label={t('lv_entry')} onPress={() => router.push('/live')} color={C.brand} />
+          <Tile icon="logo-bitcoin" label={t('co_title')} onPress={() => go('/coins')} />
           <Tile icon="document-text-outline" label={t('my_rfqs')} onPress={() => go('/rfqs')} n={sum?.rfqs ?? 0} />
           <Tile icon="location-outline" label={t('addresses')} onPress={() => go('/addresses')} />
           <Tile icon="storefront-outline" label={t('followed_stores')} onPress={() => go('/following')} />
