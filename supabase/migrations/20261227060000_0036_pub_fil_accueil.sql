@@ -248,7 +248,7 @@ begin
 end $function$;
 
 -- Carte produit : certifications et prix le plus bas depuis N jours
-CREATE OR REPLACE FUNCTION private.product_card(p products, p_cfg jsonb, p_live uuid DEFAULT NULL::uuid)
+CREATE OR REPLACE FUNCTION private.product_card(p public.products, p_cfg jsonb, p_live uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
