@@ -5,6 +5,9 @@
 // - viewer : le spectateur regarde seulement (jeton sans droit de publier).
 // L'interface reçoit l'état à chaque changement (onChange) et appelle les actions renvoyées.
 import { ConnectionQuality, Room, RoomEvent, Track, VideoPresets, createLocalTracks } from 'livekit-client';
+import { EFFECTS, createEffectRunner } from './live-effects';
+
+export { EFFECTS };
 
 export const QUALITIES = {
   low: { label: '360p (réseau faible)', preset: VideoPresets.h360 },
@@ -27,7 +30,8 @@ export const FILTERS = {
 };
 
 // Traitement LiveKit : la caméra passe par un canevas où le filtre est appliqué image par image
-function filterProcessor(getCss) {
+function filterProcessor(getCss, getEffect = () => 'none') {
+  const fx = createEffectRunner();
   let vid = null; let canvas = null; let raf = 0; let alive = false;
   const p = {
     name: 'elengi-filter',
@@ -46,6 +50,8 @@ function filterProcessor(getCss) {
         if (vid.videoWidth && (canvas.width !== vid.videoWidth || canvas.height !== vid.videoHeight)) { canvas.width = vid.videoWidth; canvas.height = vid.videoHeight; }
         ctx.filter = getCss();
         ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+        ctx.filter = 'none';
+        fx.draw(ctx, vid, canvas.width, canvas.height, getEffect());
         raf = vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
       };
       draw();
@@ -62,7 +68,7 @@ function filterProcessor(getCss) {
   return p;
 }
 
-export const LIVE_START = { phase: 'connecting', filter: 'none', lost: false, weak: false, mic: true, cam: true, front: true, quality: 'high', paused: false,
+export const LIVE_START = { phase: 'connecting', filter: 'none', effect: 'none', lost: false, weak: false, mic: true, cam: true, front: true, quality: 'high', paused: false,
   videoDevice: null, audioDevice: null, devices: { video: [], audio: [] }, hasVideo: false, error: '' };
 
 export async function listDevices(ask = false) {
@@ -116,7 +122,7 @@ export function startLive(creds, { role, video, onChange, onEnd, initial = {} })
     if (old?.track) await me().unpublishTrack(old.track, true);
     if (!s.cam) { set({ hasVideo: false }); return; }
     const [track] = await createLocalTracks({ video: videoOpts(s), audio: false });
-    if (s.filter && s.filter !== 'none') await track.setProcessor(filterProcessor(() => FILTERS[s.filter]?.css ?? 'none')).catch(() => undefined);
+    if (needsProcessor()) await track.setProcessor(makeProcessor()).catch(() => undefined);
     await me().publishTrack(track, { source: Track.Source.Camera, videoEncoding: (QUALITIES[s.quality] ?? QUALITIES.high).preset.encoding, simulcast: true });
     if (video) track.attach(video);
     const id = track.mediaStreamTrack?.getSettings?.().deviceId;
@@ -124,6 +130,15 @@ export function startLive(creds, { role, video, onChange, onEnd, initial = {} })
   }
   async function publishMic() {
     await me().setMicrophoneEnabled(s.mic && !s.paused, s.audioDevice ? { deviceId: { exact: s.audioDevice } } : undefined);
+  }
+
+  const needsProcessor = () => (s.filter && s.filter !== 'none') || (s.effect && s.effect !== 'none');
+  const makeProcessor = () => filterProcessor(() => FILTERS[s.filter]?.css ?? 'none', () => s.effect ?? 'none');
+  async function syncProcessor() {
+    const cam = me().getTrackPublication(Track.Source.Camera)?.track;
+    if (!cam) return;
+    if (!needsProcessor()) { if (cam.getProcessor?.()) await cam.stopProcessor?.().catch(() => undefined); return; }
+    if (!cam.getProcessor?.()) await cam.setProcessor(makeProcessor()).catch(() => undefined);
   }
 
   const actions = {
@@ -136,16 +151,9 @@ export function startLive(creds, { role, video, onChange, onEnd, initial = {} })
       if (kind === 'video') { set({ videoDevice: id || null }); await publishCamera(); }
       else { set({ audioDevice: id || null }); await publishMic(); }
     },
-    // Filtre : changement immédiat si le traitement tourne déjà, sinon il est branché sur la caméra
-    async filter(name) {
-      if (!FILTERS[name]) return;
-      const was = s.filter;
-      set({ filter: name });
-      const cam = me().getTrackPublication(Track.Source.Camera)?.track;
-      if (!cam) return;
-      if (name === 'none') { await cam.stopProcessor?.().catch(() => undefined); return; }
-      if (!was || was === 'none' || !cam.getProcessor?.()) await cam.setProcessor(filterProcessor(() => FILTERS[s.filter]?.css ?? 'none')).catch(() => undefined);
-    },
+    // Filtre de couleur et effet (visage ou animé) : changement immédiat si le traitement tourne déjà, sinon il est branché
+    async filter(name) { if (!FILTERS[name]) return; set({ filter: name }); await syncProcessor(); },
+    async effect(name) { if (!EFFECTS[name]) return; set({ effect: name }); await syncProcessor(); },
     async quality(q) { if (!QUALITIES[q]) return; set({ quality: q }); await publishCamera(); },
     // Pause : image et son coupés pour les spectateurs, la diffusion reste ouverte
     async pause(on) {

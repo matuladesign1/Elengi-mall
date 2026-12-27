@@ -17,6 +17,7 @@ import { ActionSheet, Sheet, compactCount } from '@/shop';
 import { Button } from '@/ui';
 import { LiveStage, type LiveCreds } from '@/live/stage';
 import { GiftArt, GiftBurst, prefetchGifts } from '@/live/gift-art';
+import { OverlayLayer, useOverlays } from '@/live/overlays';
 import { liveCover, liveToken } from '@/live/cards';
 import { LiveBadge } from '@/feed-card';
 import { C, fs, lh, sz } from '@/theme';
@@ -115,6 +116,7 @@ export default function LiveWatch() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [hearts, setHearts] = useState(0);
+  const overlays = useOverlays(id);
   const [gifts, setGifts] = useState<any[]>([]);
   const [sheet, setSheet] = useState<null | 'products' | 'gifts' | 'more' | 'report' | 'donors'>(null);
   const [msgAct, setMsgAct] = useState<any>(null);
@@ -278,6 +280,7 @@ export default function LiveWatch() {
         </View>
       ) : null}
 
+      {live || stats.status === 'paused' ? <OverlayLayer items={overlays.items} /> : null}
       {live ? <TapLikes onLike={like} /> : null}
 
       {/* ---------- En-tête : boutique, suivre, spectateurs, fermer ---------- */}

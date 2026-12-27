@@ -5,7 +5,7 @@
 // un encodeur matériel ou un appareil photo qui diffuse lui-même. Produits, commentaires, modération et chiffres en direct.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
-import { FILTERS, QUALITIES, listDevices, startLive } from '@/lib/live-session';
+import { EFFECTS, FILTERS, QUALITIES, listDevices, startLive } from '@/lib/live-session';
 
 let client;
 const sbc = () => (client ??= createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY));
@@ -288,6 +288,9 @@ export default function LiveStudio({ streamId, storeProducts }) {
                     </select>
                     <select aria-label="Filtre" value={st?.filter ?? 'none'} onChange={(e) => live.current.filter(e.target.value)}>
                       {Object.entries(FILTERS).map(([k, f]) => <option key={k} value={k}>{k === 'none' ? 'Sans filtre' : `Filtre : ${f.label}`}</option>)}
+                    </select>
+                    <select aria-label="Effet" value={st?.effect ?? 'none'} onChange={(e) => live.current.effect(e.target.value)}>
+                      {Object.entries(EFFECTS).map(([k, f]) => <option key={k} value={k}>{k === 'none' ? 'Sans effet' : `Effet : ${f.label}`}</option>)}
                     </select>
                   </>
                 ) : mode === 'browser' ? <button type="button" onClick={goLiveBrowser}>Reconnecter la caméra</button> : null}

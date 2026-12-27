@@ -21,6 +21,9 @@ import { Panel, textMuted, useL, useMoney, useMyStore } from '@/seller/kit';
 import { LiveStage, type LiveCreds, type LiveHandle } from '@/live/stage';
 import { liveToken } from '@/live/cards';
 import { GiftArt, GiftBurst } from '@/live/gift-art';
+import { OverlayLayer, OverlayText, STICKERS, TEXT_COLORS, TEXT_STYLES, stickerUrl, useOverlays, type Overlay } from '@/live/overlays';
+import * as ImagePicker from 'expo-image-picker';
+import { uid, uploadFile } from '@/lib/media';
 import { LiveBadge } from '@/feed-card';
 import { C, R, fs } from '@/theme';
 import { Text, TextInput } from '@/text';
@@ -50,6 +53,8 @@ export default function LiveStudioScreen() {
   const [stats, setStats] = useState<any>({});
   const [msgs, setMsgs] = useState<any[]>([]);
   const [giftQ, setGiftQ] = useState<any[]>([]);
+  const overlays = useOverlays(id);
+  const [picked, setPicked] = useState<string | null>(null);
   const [tab, setTab] = useState('comments');
   const [busy, setBusy] = useState<string | null>(null);
   const [report, setReport] = useState<any>(null);
@@ -168,6 +173,11 @@ export default function LiveStudioScreen() {
       } },
     ]);
   }
+  async function moveOverlay(oid: string, x: number, y: number) {
+    overlays.setItems((l) => l.map((o) => (o.id === oid ? { ...o, x, y } : o)));
+    const { error } = await supabase.rpc('live_overlay_save', { p_stream: id, p_id: oid, p: { x, y } });
+    if (error) toast(error.message, 'error');
+  }
   async function act(fn: string, args: object) {
     const { error } = await supabase.rpc(fn, args);
     if (error) toast(error.message, 'error');
@@ -267,6 +277,7 @@ export default function LiveStudioScreen() {
             {st?.weak ? <Text style={{ color: C.white, backgroundColor: C.wait, fontSize: fs(11), paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, overflow: 'hidden' }}>{L('Connexion faible', 'Weak connection')}</Text> : null}
             {st?.lost ? <Text style={{ color: C.white, backgroundColor: C.danger, fontSize: fs(11), paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, overflow: 'hidden' }}>{L('Reconnexion…', 'Reconnecting…')}</Text> : null}
           </View>
+          {isLive ? <OverlayLayer items={overlays.items} editable selected={picked} onSelect={setPicked} onMove={(oid, x, y) => moveOverlay(oid, x, y)} /> : null}
         </View>
         {err ? <Text style={{ color: C.danger, marginHorizontal: 14, marginTop: 10 }}>{err}</Text> : null}
 
@@ -317,6 +328,8 @@ export default function LiveStudioScreen() {
             </View>
           ) : null}
           {isLive && creds ? <FilterStrip value={st?.filter ?? 'none'} onPick={(k) => stage.current?.act('filter', k)} /> : null}
+          {isLive && creds ? <EffectStrip value={st?.effect ?? 'none'} onPick={(k) => stage.current?.act('effect', k)} /> : null}
+          {isLive ? <ScreenEditor streamId={id} storeId={v.store_id ?? v.store?.id ?? store?.id} items={overlays.items} picked={picked} setPicked={setPicked} /> : null}
           {isLive ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {[[L('Spectateurs', 'Viewers'), stats.viewers_now ?? 0], [L('Likes', 'Likes'), stats.likes ?? v.likes ?? 0], [L('Commentaires', 'Comments'), stats.comments ?? 0],
@@ -472,6 +485,135 @@ function FilterStrip({ value, onPick }: { value: string; onPick: (k: string) => 
           );
         })}
       </ScrollView>
+    </View>
+  );
+}
+
+// Écran du live : textes, stickers et photos que tous les spectateurs voient. Déplacement du doigt sur l'image.
+function ScreenEditor({ streamId, storeId, items, picked, setPicked }: { streamId: string; storeId: string; items: Overlay[]; picked: string | null; setPicked: (id: string | null) => void }) {
+  const { lang } = useApp();
+  const L = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+  const [text, setText] = useState('');
+  const [style, setStyle] = useState<string>('banner');
+  const [color, setColor] = useState('#FF3B6B');
+  const [busy, setBusy] = useState(false);
+  const STYLE_NAMES: Record<string, [string, string]> = { bold: ['Simple', 'Plain'], neon: ['Néon', 'Neon'], banner: ['Bandeau', 'Banner'], outline: ['Contour', 'Outline'], price: ['Prix', 'Price'], tag: ['Étiquette', 'Tag'], bubble: ['Bulle', 'Bubble'] };
+  async function save(p: object, oid: string | null = null) {
+    setBusy(true);
+    const { data, error } = await supabase.rpc('live_overlay_save', { p_stream: streamId, p_id: oid, p });
+    setBusy(false);
+    if (error) { toast(error.message, 'error'); return null; }
+    return data;
+  }
+  async function addText() {
+    if (!text.trim()) return;
+    const d: any = await save({ kind: 'text', body: text.trim(), style, color, x: 0.5, y: 0.25 });
+    if (d) { setText(''); setPicked(d.id); }
+  }
+  async function addSticker(k: string) { const d: any = await save({ kind: 'sticker', image_path: `/stickers/${k}.webp`, x: 0.5, y: 0.4 }); if (d) setPicked(d.id); }
+  async function addPhoto() {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
+    if (res.canceled) return;
+    setBusy(true);
+    try {
+      const a = res.assets[0];
+      const path = `${storeId}/stickers/${uid()}.jpg`;
+      await uploadFile('live-media', path, a.uri, a.mimeType ?? 'image/jpeg');
+      const d: any = await save({ kind: 'image', image_path: path, x: 0.5, y: 0.45 });
+      if (d) setPicked(d.id);
+    } catch (e: any) { toast(e?.message ?? L('Envoi impossible.', 'Upload failed.'), 'error'); }
+    setBusy(false);
+  }
+  const sel = items.find((o) => o.id === picked);
+  return (
+    <View style={{ gap: 10, backgroundColor: C.paper, borderRadius: R.md, padding: 12 }}>
+      <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(14.5) }}>{L("Écran du live : textes et stickers", 'Live screen: text and stickers')}</Text>
+      <Text style={textMuted}>{L("Vos spectateurs les voient tout de suite. Glissez-les du doigt sur l'image pour les placer.", 'Viewers see them at once. Drag them on the picture to place them.')}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <TextInput value={text} onChangeText={setText} maxLength={80} placeholder={L('Ex. : -30 % ce soir seulement', 'E.g. -30% tonight only')} placeholderTextColor={C.muted}
+          style={{ flex: 1, backgroundColor: C.white, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, color: C.ink, fontSize: fs(14) }} onSubmitEditing={addText} returnKeyType="done" />
+        <Button title={L('Ajouter', 'Add')} busy={busy} disabled={!text.trim()} onPress={addText} />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {TEXT_STYLES.map((k) => (
+          <Pressable key={k} onPress={() => setStyle(k)} accessibilityRole="button" accessibilityState={{ selected: style === k }}
+            style={{ backgroundColor: '#1d1b22', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 2, borderColor: style === k ? C.brand : 'transparent', minWidth: 76, alignItems: 'center' }}>
+            <View style={{ transform: [{ scale: 0.62 }], marginVertical: -8 }}><OverlayText o={{ body: (STYLE_NAMES[k] ?? [k])[lang === 'fr' ? 0 : 1] ?? k, style: k, color }} /></View>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {TEXT_COLORS.map((c) => (
+          <Pressable key={c} onPress={() => setColor(c)} accessibilityRole="button" accessibilityLabel={c}
+            style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: color === c ? 3 : 1, borderColor: color === c ? C.brand : C.line }} />
+        ))}
+      </View>
+      <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13.5) }}>{L('Stickers', 'Stickers')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+        <Pressable onPress={addPhoto} accessibilityRole="button" style={{ width: 74, height: 74, borderRadius: 14, backgroundColor: C.white, borderWidth: 1.5, borderColor: C.line, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+          <Ionicons name="image-outline" size={24} color={C.ink} />
+          <Text style={{ fontSize: fs(11), color: C.ink, fontWeight: '700' }}>{L('Ma photo', 'My photo')}</Text>
+        </Pressable>
+        {STICKERS.map((k) => (
+          <Pressable key={k} onPress={() => addSticker(k)} accessibilityRole="button" style={{ width: 74, height: 74, borderRadius: 14, backgroundColor: '#1d1b22', alignItems: 'center', justifyContent: 'center' }}>
+            <Image source={stickerUrl(`/stickers/${k}.webp`) ?? undefined} style={{ width: 64, height: 52 }} contentFit="contain" />
+          </Pressable>
+        ))}
+      </ScrollView>
+      {sel ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <Text style={{ color: C.muted, fontSize: fs(12.5) }}>{L('Élément choisi :', 'Selected:')}</Text>
+          <Small label="−" onPress={() => save({ scale: Math.max(0.3, sel.scale - 0.15) }, sel.id)} />
+          <Small label="+" onPress={() => save({ scale: Math.min(3, sel.scale + 0.15) }, sel.id)} />
+          <Small label="↺" onPress={() => save({ rotation: Math.max(-180, sel.rotation - 10) }, sel.id)} />
+          <Small label="↻" onPress={() => save({ rotation: Math.min(180, sel.rotation + 10) }, sel.id)} />
+          <Small label={L('Devant', 'To front')} onPress={() => save({ front: true }, sel.id)} />
+          <Small label={L('Retirer', 'Remove')} onPress={async () => { const { error } = await supabase.rpc('live_overlay_remove', { p_stream: streamId, p_id: sel.id }); if (error) toast(error.message, 'error'); else setPicked(null); }} />
+        </View>
+      ) : items.length ? <Text style={textMuted}>{L(`${items.length} à l'écran · touchez un élément sur l'image pour le modifier`, `${items.length} on screen · tap one on the picture to edit it`)}</Text> : null}
+    </View>
+  );
+}
+
+// Effets : filtres de visage (suivent le visage) et filtres animés, dessinés par Elengi Mall
+const EFFECT_LIST: { key: string; fr: string; en: string; icon: any; colors: [string, string] }[] = [
+  { key: 'none', fr: 'Aucun', en: 'None', icon: 'close', colors: ['#d9d9de', '#9a9aa4'] },
+  { key: 'lunettes', fr: 'Lunettes', en: 'Glasses', icon: 'glasses', colors: ['#6a1b9a', '#ff2d95'] },
+  { key: 'couronne', fr: 'Couronne', en: 'Crown', icon: 'trophy', colors: ['#FFF3B0', '#B8790E'] },
+  { key: 'chat', fr: 'Chat', en: 'Cat', icon: 'paw', colors: ['#6b4a36', '#2b1a12'] },
+  { key: 'lapin', fr: 'Lapin', en: 'Bunny', icon: 'happy', colors: ['#fff', '#ff9ab8'] },
+  { key: 'coeurs_yeux', fr: 'Yeux cœurs', en: 'Heart eyes', icon: 'heart', colors: ['#FF8AA0', '#C8102E'] },
+  { key: 'joues', fr: 'Joues roses', en: 'Blush', icon: 'sparkles', colors: ['#FFD1E6', '#FF5FA8'] },
+  { key: 'bisous', fr: 'Bisous', en: 'Kisses', icon: 'heart-circle', colors: ['#FF6AB0', '#FF2F5B'] },
+  { key: 'pluie_coeurs', fr: 'Pluie de cœurs', en: 'Heart rain', icon: 'heart-half', colors: ['#FF6AB0', '#B0033A'] },
+  { key: 'etincelles', fr: 'Étincelles', en: 'Sparkles', icon: 'star', colors: ['#FFF6C8', '#F5B400'] },
+  { key: 'confettis', fr: 'Confettis', en: 'Confetti', icon: 'color-palette', colors: ['#22C55E', '#B04BFF'] },
+  { key: 'neige', fr: 'Neige', en: 'Snow', icon: 'snow', colors: ['#E8F4FF', '#7FB2E5'] },
+  { key: 'bulles', fr: 'Bulles', en: 'Bubbles', icon: 'ellipse-outline', colors: ['#CDEBFF', '#4DD2FF'] },
+];
+function EffectStrip({ value, onPick }: { value: string; onPick: (k: string) => void }) {
+  const { lang } = useApp();
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={{ fontWeight: '800', color: C.ink, fontSize: fs(13.5) }}>{lang === 'fr' ? 'Effets de visage et animés' : 'Face and animated effects'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
+        {EFFECT_LIST.map((f) => {
+          const on = value === f.key; const label = lang === 'fr' ? f.fr : f.en;
+          return (
+            <Pressable key={f.key} onPress={() => onPick(f.key)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} style={{ alignItems: 'center', gap: 4, width: 66 }}>
+              <View style={{ width: 52, height: 52, borderRadius: 26, padding: 3, borderWidth: 2.5, borderColor: on ? C.brand : 'transparent' }}>
+                <LinearGradient colors={f.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={f.icon} size={20} color={C.white} />
+                </LinearGradient>
+              </View>
+              <Text numberOfLines={1} style={{ fontSize: fs(11), fontWeight: on ? '800' : '600', color: on ? C.brand : C.muted }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {value !== 'none' && ['lunettes', 'couronne', 'chat', 'lapin', 'coeurs_yeux', 'joues', 'bisous'].includes(value) ? (
+        <Text style={{ fontSize: fs(11.5), color: C.muted }}>{lang === 'fr' ? 'Gardez le visage face à la caméra : l\'effet le suit en direct.' : 'Keep your face toward the camera: the effect follows it live.'}</Text>
+      ) : null}
     </View>
   );
 }

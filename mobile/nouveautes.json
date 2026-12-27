@@ -1,46 +1,30 @@
 {
-  "version": "6.3.0",
+  "version": "6.4.0",
   "minimum": 0,
   "notes": {
     "fr": [
-      "Cadeaux du live en images animées (bisou, tulipes, cœur LOVE, diamant, ourson, bouquet de billets, camion de cœurs…), avec une grande animation quand un cadeau est envoyé",
-      "Panneau publicitaire de l'accueil : produits sponsorisés en premier, puis les lives en cours avec une animation",
-      "Live : 9 filtres de caméra au choix du vendeur, vus par tous les spectateurs",
-      "Live : touchez l'écran pour envoyer des j'aime, avec un grand cœur animé",
-      "Publicités Elengi Mall animées dans l'accueil quand aucune boutique n'a de boost, à une place qui change à chaque ouverture",
-      "Badge PROMO rouge en bas de la photo des produits en promotion",
-      "Accueil plus rapide : la dernière vitrine s'affiche tout de suite",
-      "Alerte quand une boutique que vous suivez, où vous avez acheté ou à qui vous avez écrit passe en direct"
+      "16 cadeaux Elengi Mall animés et sans fond, de J'adore en Or à Livraison des cœurs",
+      "Live : le vendeur pose des textes, des stickers et ses photos sur l'écran, vus par tous",
+      "Live : effets de visage (lunettes, couronne, chat, lapin, yeux cœurs, bisous…) et effets animés (pluie de cœurs, étincelles, confettis, neige, bulles)",
+      "Panneau de l'accueil : produits sponsorisés puis lives en premier ; filtres caméra et j'aime au toucher"
     ],
     "en": [
-      "Live gifts are now animated pictures (kiss, tulips, LOVE heart, diamond, teddy, cash bouquet, truck of hearts…), with a big animation when a gift is sent",
-      "Home ad panel: sponsored products first, then animated live streams",
-      "Live: 9 camera filters chosen by the seller, seen by every viewer",
-      "Live: tap the screen to send likes, with a big animated heart",
-      "Animated Elengi Mall ads on the home feed when no store has a boost, at a spot that changes each time you open the app",
-      "Red PROMO badge at the bottom of photos of discounted products",
-      "Faster home screen: your last feed shows instantly",
-      "Alert when a store you follow, bought from or messaged goes live"
+      "16 animated Elengi Mall gifts with no background, from Gold Love it to Heart delivery",
+      "Live: sellers put text, stickers and their photos on screen for everyone",
+      "Live: face effects (glasses, crown, cat, bunny, heart eyes, kisses…) and animated effects (heart rain, sparkles, confetti, snow, bubbles)",
+      "Home panel: sponsored products then lives first; camera filters and tap to like"
     ],
     "ln": [
-      "Makabo ya live ekomi bilili oyo eningana, na animation monene tango likabo etindami",
-      "Etando ya publicité: biloko ya sponsor liboso, sima ba live oyo ezali kosala",
-      "Live: ba filtre 9 ya kamera oyo moteki aponaka",
-      "Live: beta ekrani mpo na kotinda ba j'aime",
-      "Bapublicité ya Elengi Mall oyo eningani na ebandeli soki magazini moko te azali na boost",
-      "Elembo PROMO ya motane na nse ya foto ya biloko na promo",
-      "Ebandeli ekomi noki",
-      "Liyebisi tango magazini oyo olandaka, osombaki to okomelaki ebandi live"
+      "Makabo 16 ya Elengi Mall oyo eningana",
+      "Live: moteki atiaka makomi, stickers mpe bafoto na ekrani",
+      "Live: ba effets ya elongi mpe ba effets oyo eningana",
+      "Etando ya ebandeli: biloko ya sponsor mpe ba live liboso"
     ],
     "sw": [
-      "Zawadi za live sasa ni picha zinazosonga, na uhuishaji mkubwa zawadi inapotumwa",
-      "Paneli ya matangazo: bidhaa zilizofadhiliwa kwanza, kisha live zinazoendelea",
-      "Live: vichujio 9 vya kamera vinavyochaguliwa na muuzaji",
-      "Live: gusa skrini kutuma kupenda, na moyo mkubwa unaosonga",
-      "Matangazo ya Elengi Mall yanayosonga mwanzoni wakati hakuna duka lenye boost",
-      "Beji nyekundu ya PUNGUZO chini ya picha ya bidhaa zenye punguzo",
-      "Ukurasa wa mwanzo unafunguka haraka",
-      "Arifa duka unalofuata, ulilonunua au uliloandikia linapoanza live"
+      "Zawadi 16 za Elengi Mall zinazosonga",
+      "Live: muuzaji anaweka maandishi, stika na picha kwenye skrini",
+      "Live: athari za uso na athari zinazosonga",
+      "Paneli ya mwanzo: bidhaa zilizofadhiliwa na live kwanza"
     ]
   }
 }
