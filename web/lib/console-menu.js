@@ -182,7 +182,7 @@ export const MENU = [
     { en: 'Marketing Overview', fr: 'Vue marketing', href: M('marketing'), perm: 'marketing.manage' },
     { en: 'Advertising Campaigns', fr: 'Campagnes publicitaires', href: '/admin/monetisation/publicite', perm: 'marketing.manage' },
     { en: 'Sponsored Products', fr: 'Produits sponsorisés', href: M('sponsored'), perm: 'marketing.manage' },
-    { en: 'Homepage Banners', fr: 'Bannières de l’accueil', href: M('banners'), perm: 'marketing.manage' },
+    { en: 'Homepage Banners', fr: 'Bannières de l’accueil', href: '/admin/bannieres', perm: 'marketing.manage' },
     { en: 'Promotional Campaigns', fr: 'Campagnes promotionnelles', href: M('promotions'), perm: 'marketing.manage' },
     { en: 'Discount Management', fr: 'Réductions', href: M('discounts'), perm: 'marketing.manage' },
     { en: 'Coupon Codes', fr: 'Coupons', href: M('coupons'), perm: 'marketing.manage' },

@@ -233,6 +233,7 @@ export default function ProductScreen() {
   const [tabsOn, setTabsOn] = useState(false);
   const [tab, setTab] = useState<'overview' | 'details' | 'more'>('overview');
   const scrollRef = useRef<ScrollView>(null);
+  const buyRef = useRef(false);
   const pagerRef = useRef<ScrollView>(null);
   const anchors = useRef({ details: 0, more: 0, certs: 0, reviews: 0 });
   const flags = useRef({ tabsOn: false, tab: 'overview', loading: false, offset: 0 });
@@ -320,6 +321,7 @@ export default function ProductScreen() {
     const { error } = await supabase.from('cart_items').upsert({ user_id: userId, product_id: id, variant_id: variant, qty }, { onConflict: 'user_id,product_id,variant_id' });
     if (error) return Alert.alert('Elengi Mall', error.message);
     setSheet(null); setCartCount((c) => c + 1); refreshCounts();
+    if (buyRef.current) { buyRef.current = false; router.push('/cart'); }
     // Ajouté depuis un live : compté pour ce live (statistiques et attribution de la commande)
     if (fromLive) supabase.rpc('live_track', { p_stream: fromLive, p_product: id, p_event: 'cart' }).then(() => undefined);
     toast(t('added'));
@@ -344,28 +346,28 @@ export default function ProductScreen() {
   });
 
   const header = (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 8, paddingHorizontal: 10, backgroundColor: C.brand, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={{ paddingTop: 6 }}>
-        <Ionicons name="chevron-back" size={sz(23)} color={C.white} />
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, height: headerH, paddingTop: insets.top + 6, paddingHorizontal: 10, backgroundColor: C.white, flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={{ paddingTop: 8 }}>
+        <Ionicons name="chevron-back" size={sz(25)} color={C.ink} />
       </Pressable>
-      <Pressable onPress={() => router.push('/search')} accessibilityRole="search"
-        style={{ flex: 1, height: sz(34), flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.white, borderRadius: 999, paddingHorizontal: 12 }}>
-        <Ionicons name="search" size={sz(16)} color={C.muted} />
-        <Text style={{ flex: 1, color: C.muted, fontSize: fs(14) }} numberOfLines={1}>{d?.category ? pick(d.category.name, lang) : t('search_ph')}</Text>
+      <Pressable onPress={() => router.push({ pathname: '/search', params: d?.category ? { q: d.product.title.split(/\s+/).slice(0, 3).join(' ') } : undefined })} accessibilityRole="search"
+        style={{ flex: 1, height: sz(40), flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.white, borderRadius: 999, paddingHorizontal: 12, borderWidth: 1.6, borderColor: C.brand }}>
+        <Ionicons name="search" size={sz(18)} color={C.ink} />
+        <Text style={{ flex: 1, color: C.text, fontSize: fs(15) }} numberOfLines={1}>{d?.category ? pick(d.category.name, lang) : t('search_ph')}</Text>
       </Pressable>
-      <Pressable onPress={() => router.push({ pathname: '/search', params: { photo: '1' } })} hitSlop={8} accessibilityLabel={t('photo_search')} style={{ paddingTop: 7 }}>
-        <Ionicons name="camera-outline" size={sz(21)} color={C.white} />
+      <Pressable onPress={() => router.push({ pathname: '/search', params: { photo: '1' } })} hitSlop={8} accessibilityLabel={t('photo_search')} style={{ paddingTop: 9 }}>
+        <Ionicons name="camera-outline" size={sz(23)} color={C.ink} />
       </Pressable>
-      <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 7 }}>
-        <Ionicons name="cart-outline" size={sz(22)} color={C.white} />
+      <Pressable onPress={() => router.push('/cart')} hitSlop={8} accessibilityLabel={t('cart')} style={{ paddingTop: 9 }}>
+        <Ionicons name="cart-outline" size={sz(24)} color={C.ink} />
         {cartCount > 0 && (
-          <View style={{ position: 'absolute', top: 1, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-            <Text style={{ color: C.brand, fontSize: fs(11), fontWeight: '800' }}>{cartCount > 99 ? '99+' : cartCount}</Text>
+          <View style={{ position: 'absolute', top: 2, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Text style={{ color: C.white, fontSize: fs(11), fontWeight: '800' }}>{cartCount > 99 ? '99+' : cartCount}</Text>
           </View>
         )}
       </Pressable>
-      <Pressable onPress={() => setSheet('menu')} hitSlop={8} accessibilityLabel={t('more_options')} style={{ paddingTop: 7 }}>
-        <Ionicons name="ellipsis-horizontal" size={sz(21)} color={C.white} />
+      <Pressable onPress={() => setSheet('menu')} hitSlop={8} accessibilityLabel={t('more_options')} style={{ paddingTop: 9 }}>
+        <Ionicons name="ellipsis-horizontal" size={sz(23)} color={C.ink} />
       </Pressable>
     </View>
   );
@@ -475,20 +477,27 @@ export default function ProductScreen() {
 
         {/* ---------- En-tête : vignettes, titre, note, prix ---------- */}
         <View style={{ backgroundColor: C.white, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 }}>
-          {images.length > 1 && (
+          {(images.length > 1 || d.reviews.count > 0) && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flex: 1 }}>
-                {images.slice(0, 8).map((m, i) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }} style={{ flex: 1 }}>
+                {d.reviews.count > 0 ? (
+                  <Pressable onPress={() => jump('reviews')} accessibilityRole="button" accessibilityLabel={t('pp_reviews_tile')}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F2F2F3', borderRadius: 8, paddingHorizontal: 8, height: sz(52) }}>
+                    <Ionicons name="chatbox-ellipses-outline" size={sz(20)} color={C.ink} />
+                    <Text style={{ fontSize: fs(13.5), color: C.ink, fontWeight: '600' }}>{t('pp_reviews_tile')} ({d.reviews.count})</Text>
+                  </Pressable>
+                ) : null}
+                {images.length > 1 && images.slice(0, 8).map((m, i) => (
                   <Pressable key={m.id ?? i} onPress={() => { setMode('photos'); setSlide(i); setTimeout(() => pagerRef.current?.scrollTo({ x: i * width, animated: true }), 30); }}
                     style={{ borderWidth: 2, borderColor: slide === i && mode === 'photos' ? C.ink : 'transparent', borderRadius: 8 }}>
                     <Image source={publicUrl('product-media', m.path)} style={{ width: sz(48), height: sz(48), borderRadius: 5, backgroundColor: C.paper }} contentFit="cover" />
                   </Pressable>
                 ))}
               </ScrollView>
-              <Pressable onPress={() => showViewer('product-media', images.map((x) => x.path), 0)} style={{ flexDirection: 'row', alignItems: 'center' }} hitSlop={6}>
+              {images.length > 1 ? <Pressable onPress={() => showViewer('product-media', images.map((x) => x.path), 0)} style={{ flexDirection: 'row', alignItems: 'center' }} hitSlop={6}>
                 <Text style={{ fontWeight: '700', color: C.ink, textDecorationLine: 'underline', fontSize: fs(13.5) }}>{t('more')}</Text>
                 <Ionicons name="chevron-forward" size={sz(15)} color={C.ink} />
-              </Pressable>
+              </Pressable> : null}
             </View>
           )}
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
@@ -532,6 +541,22 @@ export default function ProductScreen() {
             )}
           </View>
           {tiers.length > 0 && p.currency !== currency && <Text style={st.small}>{price(tiers[0].unit_price, p.currency)}</Text>}
+          {services.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {services.map((sv) => <Text key={sv} style={{ fontSize: fs(13), color: '#A04A00', backgroundColor: '#FFF4E5', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 5, overflow: 'hidden' }}>{t(`svc_${sv}`)}</Text>)}
+            </ScrollView>
+          )}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable onPress={() => { if (requireAuth()) { buyRef.current = false; setSheet('options'); } }} accessibilityRole="button"
+              style={{ flex: 1, height: sz(40), borderRadius: sz(20), borderWidth: 1.2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+              <Ionicons name="cart-outline" size={sz(17)} color={C.ink} />
+              <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.ink }} numberOfLines={1}>{t('add_cart')}</Text>
+            </Pressable>
+            <Pressable onPress={() => { if (requireAuth()) { buyRef.current = true; setSheet('options'); } }} accessibilityRole="button"
+              style={{ flex: 1, height: sz(40), borderRadius: sz(20), backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.white }} numberOfLines={1}>{t('pp_buy_now')}</Text>
+            </Pressable>
+          </View>
           {commerce?.promo_pct && commerce?.promo_ends_at ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.mist, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 }}>
               <Ionicons name="pricetag" size={15} color={C.brand} />
@@ -598,8 +623,10 @@ export default function ProductScreen() {
           <Image source={publicUrl('store-assets', store.logo_path) ?? require('../../assets/icon.png')} style={{ width: sz(42), height: sz(42), borderRadius: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }} contentFit="contain" />
           <View style={{ flex: 1, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {store.verified && <VerifiedBadge label={t('verified_short')} />}
-              <Text numberOfLines={1} style={{ flex: 1, fontSize: fs(15), fontWeight: '800', color: C.ink }}>{t('supplier_label', store.name)}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, fontSize: fs(15), fontWeight: '800', color: C.ink }}>
+                {store.verified ? <Text style={{ color: BLUE, fontStyle: 'italic', fontWeight: '900' }}>Verified </Text> : null}
+                {t('pp_verified_supplier')} {store.name}
+              </Text>
             </View>
             {custom.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -877,27 +904,24 @@ export default function ProductScreen() {
           <Ionicons name="storefront-outline" size={sz(21)} color={C.ink} />
           <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('store_btn')}</Text>
         </Pressable>
-        <Pressable onPress={chat} disabled={busy === 'chat'} accessibilityRole="button" style={{ alignItems: 'center', width: sz(50), opacity: busy === 'chat' ? 0.6 : 1 }}>
+        <Pressable onPress={chat} disabled={busy === 'chat'} accessibilityRole="button" accessibilityLabel={t('pp_chat_here')}
+          style={{ flex: 1, height: sz(44), borderRadius: sz(22), borderWidth: 1.2, borderColor: C.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8, opacity: busy === 'chat' ? 0.6 : 1 }}>
           <View>
-            {contactImg ? <Image source={contactImg} style={{ width: sz(22), height: sz(22), borderRadius: sz(11), backgroundColor: C.paper }} contentFit="cover" />
+            {contactImg ? <Image source={contactImg} style={{ width: sz(28), height: sz(28), borderRadius: sz(14), backgroundColor: C.paper }} contentFit="cover" />
               : <Ionicons name="chatbubble-ellipses-outline" size={sz(21)} color={C.ink} />}
             {stats.active_recently && <View style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#1FA855', borderWidth: 2, borderColor: C.white }} />}
             {store.ai_assistant && <Ionicons name="sparkles" size={12} color={C.ai} style={{ position: 'absolute', top: -4, right: -8 }} />}
           </View>
-          <Text style={{ fontSize: fs(11), color: C.ink }} numberOfLines={1}>{t('chat_short')}</Text>
-        </Pressable>
-        <Pressable onPress={() => (requireAuth() ? setSheet('options') : undefined)} accessibilityRole="button"
-          style={{ flex: 1, height: sz(40), borderRadius: sz(20), borderWidth: 1.2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
-          <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.ink }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('add_cart')}</Text>
+          <Text style={{ fontSize: fs(15), fontWeight: '800', color: C.ink }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('pp_chat_here')}</Text>
         </Pressable>
         <Pressable onPress={inquiry} accessibilityRole="button"
-          style={{ flex: 1, height: sz(40), borderRadius: sz(20), backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+          style={{ flex: 1, height: sz(44), borderRadius: sz(22), backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
           <Text style={{ fontSize: fs(14), fontWeight: '800', color: C.white }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('send_inquiry')}</Text>
         </Pressable>
       </View>
 
       {/* ---------- Feuilles et visionneuse ---------- */}
-      {sheet === 'options' && <OptionsSheet d={d} onClose={() => setSheet(null)} onAdd={addToCart} />}
+      {sheet === 'options' && <OptionsSheet d={d} onClose={() => { buyRef.current = false; setSheet(null); }} onAdd={addToCart} />}
       {sheet === 'report' && <ReportSheet onClose={() => setSheet(null)} onSend={report} />}
       <Sheet visible={sheet === 'specs'} onClose={() => setSheet(null)} title={t('specs')}>
         {[...attrs, ...axesFromVariants(variants.filter((v) => v.options && Object.keys(v.options).length)).map((x) => ({ k: lang === 'en' ? `${x.key} available` : `${x.key} disponibles`, v: x.values.join(', ') })), { k: t('quantity'), v: t('min_order', `${p.moq} ${unit(p.moq)}`) },

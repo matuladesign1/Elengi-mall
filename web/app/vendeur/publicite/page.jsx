@@ -40,7 +40,12 @@ export default async function AdCenter({ searchParams }) {
     s.supabase.from('products').select('id, title').eq('store_id', b.id).eq('status', 'published').order('title').limit(500),
     s.supabase.from('categories').select('id, slug, name').eq('is_active', true).order('sort').limit(500),
   ]) : [{}, {}, {}];
-  const editing = sp.modifier ? (old?.campaigns ?? []).find((c) => c.id === sp.modifier && !c.is_boost && ['draft', 'rejected'].includes(c.status)) : null;
+  const found = sp.modifier ? (old?.campaigns ?? []).find((c) => c.id === sp.modifier && !c.is_boost && ['draft', 'rejected'].includes(c.status)) : null;
+  // Compléments d'une bannière (description, bouton, vidéo, couleur : migration 0036)
+  const { data: extra } = found?.kind === 'banner' || found?.placement_key?.includes('banner')
+    ? await s.supabase.from('ad_campaigns').select('subtitle, cta_label, video_path, bg_color').eq('id', found.id).maybeSingle()
+    : { data: null };
+  const editing = found ? { ...found, ...(extra ?? {}) } : null;
   const cur = d?.currency ?? 'USD', t = d?.totals ?? {}, open = d?.open_topup;
   const camps = d?.campaigns ?? [];
   const liveN = camps.filter((c) => isLive(c.status)).length, todoN = camps.filter((c) => ['draft', 'rejected'].includes(c.status)).length;

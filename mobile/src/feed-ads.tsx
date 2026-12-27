@@ -1,0 +1,258 @@
+// Publicités dans le fil de l'accueil (version 6.1), entre les produits, comme dans la grille des marketplaces :
+// - grande carte en carrousel : bannières sponsorisées des boutiques (image ou vidéo, titre, description, bouton),
+//   puis annonces Elengi Mall choisies dans la console, puis repères calculés sur les vraies données (promotions en cours,
+//   vendeurs en direct, « annoncez ici » pour les vendeurs) ;
+// - boutique sponsorisée ; live (sponsorisé ou en direct) ; produits sponsorisés (cartes déjà existantes).
+// Toute annonce payée porte « Sponsorisé » et le nom de la boutique ; une annonce Elengi Mall porte « Elengi Mall ».
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '@/lib/supabase';
+import { publicUrl } from '@/lib/media';
+import { useApp } from '@/lib/app';
+import { ownsStore } from '@/seller/kit';
+import { PressScale } from '@/components';
+import { type Ad, AdLabel, useAdOpen, useAds, useSeen } from '@/ads';
+import { LiveBadge } from '@/feed-card';
+import { liveCover } from '@/live/cards';
+import { BLUE, compactCount, flag, yearsShort } from '@/shop';
+import { C, R, fs, lh } from '@/theme';
+import { Text } from '@/text';
+
+export type Slide = {
+  key: string; kind: 'ad' | 'house' | 'auto'; title: string; subtitle?: string | null; cta: string; bg: string;
+  image?: string | null; video?: string | null; by?: string | null; ad?: Ad; onPress: () => void;
+};
+
+const PALETTE = ['#5B2BC2', '#1B5FD9', '#B0033A', '#0D6B43', '#A04A00'];
+
+// Courte vidéo muette en boucle (bannière vidéo)
+function LoopVideo({ uri }: { uri: string }) {
+  if (Platform.OS === 'web') {
+    return (<video src={uri} muted autoPlay loop playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />) as any;
+  }
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}video{width:100%;height:100%;object-fit:cover}</style></head><body><video src="${encodeURI(uri)}" muted autoplay loop playsinline></video></body></html>`;
+  return <WebView source={{ html }} style={{ flex: 1, backgroundColor: 'transparent' }} scrollEnabled={false} pointerEvents="none"
+    allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} originWhitelist={['*']} />;
+}
+
+function SlideView({ s, width, height }: { s: Slide; width: number; height: number }) {
+  const { t } = useApp();
+  const seen = useSeen(s.ad);
+  const media = s.video ? <LoopVideo uri={s.video} /> : s.image ? <Image source={s.image} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null;
+  return (
+    <View ref={s.ad ? seen : undefined} collapsable={false} style={{ width, height }}>
+      <Pressable onPress={s.onPress} accessibilityRole="button" accessibilityLabel={s.title} style={{ flex: 1 }}>
+        <LinearGradient colors={[s.bg, '#F4EEFF']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 12, paddingTop: 14, gap: 4 }}>
+            <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(16.5), lineHeight: lh(21), textAlign: 'center' }} numberOfLines={3}>{s.title}</Text>
+            {s.subtitle ? <Text style={{ color: 'rgba(255,255,255,0.92)', fontSize: fs(12.5), textAlign: 'center', lineHeight: lh(16) }} numberOfLines={2}>{s.subtitle}</Text> : null}
+          </View>
+          <View style={{ flex: 1, marginTop: 10, marginHorizontal: 10, borderRadius: 12, overflow: 'hidden' }}>{media}</View>
+          <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+            <View style={{ backgroundColor: s.bg, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9, minWidth: '78%', alignItems: 'center' }}>
+              <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(14) }} numberOfLines={1}>{s.cta}</Text>
+            </View>
+          </View>
+        </LinearGradient>
+      </Pressable>
+      <View style={{ position: 'absolute', left: 8, top: 8, right: 8, flexDirection: 'row', justifyContent: 'space-between' }} pointerEvents="none">
+        {s.kind === 'ad' ? <AdLabel /> : <Text style={{ fontSize: fs(10.5), color: C.white, backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' }}>Elengi Mall</Text>}
+        {s.by ? <Text style={{ fontSize: fs(10.5), color: C.white, maxWidth: '60%' }} numberOfLines={1}>{s.by}</Text> : null}
+      </View>
+      {s.kind === 'ad' ? <Text style={{ position: 'absolute', right: 8, bottom: 52, fontSize: fs(10), color: 'rgba(255,255,255,0.8)' }} pointerEvents="none">{t('ad_mark')}</Text> : null}
+    </View>
+  );
+}
+
+// Grande carte en carrousel : défile toute seule, points de position en bas
+export function BannerCarouselCard({ slides, width }: { slides: Slide[]; width: number }) {
+  const height = Math.round(width * 1.62);
+  const ref = useRef<any>(null);
+  const [i, setI] = useState(0);
+  const touch = useRef(0);
+  useEffect(() => {
+    if (slides.length < 2) return undefined;
+    const h = setInterval(() => {
+      if (Date.now() - touch.current < 6000) return;
+      setI((cur) => { const n = (cur + 1) % slides.length; ref.current?.scrollTo({ x: n * width, animated: true }); return n; });
+    }, 4500);
+    return () => clearInterval(h);
+  }, [slides.length, width]);
+  if (!slides.length) return null;
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => setI(Math.round(e.nativeEvent.contentOffset.x / width));
+  return (
+    <View style={{ width, height, borderRadius: 14, overflow: 'hidden', backgroundColor: '#EEE8FB' }}>
+      <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onEnd}
+        onScrollBeginDrag={() => { touch.current = Date.now(); }}>
+        {slides.map((s) => <SlideView key={s.key} s={s} width={width} height={height} />)}
+      </ScrollView>
+      {slides.length > 1 ? (
+        <View style={{ position: 'absolute', bottom: 4, alignSelf: 'center', flexDirection: 'row', gap: 4 }} pointerEvents="none">
+          {slides.map((s, k) => <View key={s.key} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: k === i ? '#FF6A00' : 'rgba(255,255,255,0.95)' }} />)}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// Boutique sponsorisée (carte de la grille)
+export function StoreAdCard({ ad, width }: { ad: Ad; width: number }) {
+  const { t } = useApp();
+  const { open } = useAdOpen();
+  const seen = useSeen(ad);
+  const s: any = ad.store ?? {};
+  const img = publicUrl('store-assets', s.banner_path || s.logo_path);
+  return (
+    <View ref={seen} collapsable={false} style={{ width }}>
+      <PressScale onPress={() => open(ad)} scale={0.97} label={`${t('sponsored')} · ${s.name}`}
+        style={{ width, borderRadius: 14, overflow: 'hidden', backgroundColor: '#E6F1FF', padding: 10, gap: 8 }}>
+        <View style={{ borderRadius: 10, overflow: 'hidden', backgroundColor: C.white }}>
+          {img ? <Image source={img} style={{ width: '100%', aspectRatio: 1 }} contentFit={s.banner_path ? 'cover' : 'contain'} transition={150} />
+            : <View style={{ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="storefront-outline" size={40} color={C.muted} /></View>}
+          <AdLabel style={{ position: 'absolute', left: 6, top: 6 }} />
+        </View>
+        <Text style={{ fontSize: fs(16), fontWeight: '900', color: C.ink }} numberOfLines={2}>{s.name}</Text>
+        {s.description ? <Text style={{ fontSize: fs(12.5), color: C.text, lineHeight: lh(16) }} numberOfLines={2}>{s.description}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+          <Ionicons name="shield-checkmark" size={12} color={BLUE} />
+          <Text style={{ color: BLUE, fontWeight: '900', fontStyle: 'italic', fontSize: fs(12.5) }}>Verified</Text>
+          <Text style={{ fontSize: fs(11.5), color: C.muted }} numberOfLines={1}>{[yearsShort(s.created_at, t), s.country_code].filter(Boolean).join(' · ')} {flag(s.country_code)}</Text>
+        </View>
+        {Number(s.rating_count) > 0 || Number(s.followers) > 0 ? (
+          <Text style={{ fontSize: fs(11.5), color: C.muted }} numberOfLines={1}>
+            {[Number(s.rating_count) > 0 ? `★ ${Number(s.rating).toFixed(1)} (${s.rating_count})` : null, Number(s.followers) > 0 ? t('fa_followers', compactCount(Number(s.followers), 'fr')) : null].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
+        <Pressable onPress={() => open(ad)} accessibilityRole="button"
+          style={({ pressed }) => ({ borderWidth: 1.4, borderColor: C.ink, borderRadius: 999, paddingVertical: 8, alignItems: 'center', opacity: pressed ? 0.7 : 1, backgroundColor: C.white })}>
+          <Text style={{ fontWeight: '800', fontSize: fs(13.5), color: C.ink }}>{t('fa_discover')}</Text>
+        </Pressable>
+      </PressScale>
+    </View>
+  );
+}
+
+// Live dans la grille (sponsorisé ou en direct)
+export function LiveFeedCard({ l, width }: { l: any; width: number }) {
+  const { t } = useApp();
+  const img = liveCover(l);
+  const prods: any[] = Array.isArray(l.products) ? l.products : [];
+  return (
+    <PressScale onPress={() => router.push(`/live/${l.id}`)} scale={0.97} label={l.title}
+      style={{ width, borderRadius: 14, overflow: 'hidden', backgroundColor: '#1b1719' }}>
+      <View style={{ width, aspectRatio: 3 / 4.4 }}>
+        {img ? <Image source={img} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null}
+        <View style={{ position: 'absolute', left: 6, top: 6, right: 6, flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
+          <LiveBadge viewers={l.viewers_now} />
+          {l.sponsored ? <AdLabel /> : null}
+        </View>
+        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.78)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 9, paddingTop: 30, gap: 3 }}>
+          <Text style={{ color: C.white, fontWeight: '900', fontSize: fs(14) }} numberOfLines={2}>{l.title}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: fs(12) }} numberOfLines={1}>{l.store?.name}</Text>
+          {prods.length ? <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: fs(11.5) }} numberOfLines={1}>{t('fa_live_products', prods.length)}</Text> : null}
+          <View style={{ marginTop: 4, backgroundColor: '#E5254B', borderRadius: 999, paddingVertical: 7, alignItems: 'center' }}>
+            <Text style={{ color: C.white, fontWeight: '800', fontSize: fs(13) }}>{t('fa_watch')}</Text>
+          </View>
+        </LinearGradient>
+      </View>
+    </PressScale>
+  );
+}
+
+function openLink(kind: string, value: string | null | undefined, setChip: (k: string) => void) {
+  const v = value ?? '';
+  switch (kind) {
+    case 'mode': setChip(v || 'all'); break;
+    case 'category': router.push({ pathname: '/search', params: { category: v } }); break;
+    case 'store': router.push(`/store/${v}`); break;
+    case 'product': router.push(`/product/${v}`); break;
+    case 'live': router.push(v ? `/live/${v}` : '/live'); break;
+    case 'search': router.push({ pathname: '/search', params: { q: v } }); break;
+    case 'url': if (/^https:\/\//.test(v)) Linking.openURL(v).catch(() => undefined); break;
+  }
+}
+
+// Tout ce que l'accueil place dans la grille, chargé une fois par rafraîchissement
+export function useHomeFeedAds({ enabled, refresh, setChip }: { enabled: boolean; refresh: number; setChip: (k: string) => void }) {
+  const { t, userId, country } = useApp();
+  const { open } = useAdOpen();
+  const banners = useAds('feed_banner', { limit: 6, enabled, refresh });
+  const topBanner = useAds('home_banner', { enabled, refresh });
+  const storeAds = useAds('feed_store', { limit: 2, enabled, refresh });
+  const homeStores = useAds('home_store', { limit: 2, enabled, refresh });
+  const feedProducts = useAds('feed', { limit: 4, enabled, refresh });
+  const homeProducts = useAds('home_products', { limit: 4, enabled, refresh });
+  const [house, setHouse] = useState<any[]>([]);
+  const [lives, setLives] = useState<any[]>([]);
+  const [promo, setPromo] = useState<any | null>(null);
+  const [seller, setSeller] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    supabase.rpc('home_banners_active').then(({ data }) => { if (alive) setHouse(Array.isArray(data) ? data : []); });
+    Promise.all([
+      supabase.rpc('live_explore', { p_section: 'sponsored', p_limit: 2 }),
+      supabase.rpc('live_explore', { p_section: 'live', p_limit: 3 }),
+    ]).then(([a, b]) => {
+      if (!alive) return;
+      const seen = new Set<string>(); const out: any[] = [];
+      for (const l of [...(Array.isArray(a.data) ? a.data : []), ...(Array.isArray(b.data) ? b.data : [])]) {
+        if (!seen.has(l.id) && ['live', 'paused'].includes(l.status)) { seen.add(l.id); out.push(l); }
+      }
+      setLives(out.slice(0, 3));
+    });
+    supabase.rpc('feed_cards', { p_mode: 'promotions', p_country: country, p_limit: 12, p_offset: 0 }).then(({ data }) => {
+      if (!alive) return;
+      const rows = Array.isArray(data) ? data : [];
+      setPromo(rows.length ? { n: rows.length, top: rows[0], max: Math.max(...rows.map((r: any) => Number(r.discount_pct) || 0)) } : null);
+    });
+    return () => { alive = false; };
+  }, [enabled, refresh, country]);
+  useEffect(() => { if (userId) ownsStore(userId).then(setSeller); else setSeller(false); }, [userId]);
+
+  const slides = useMemo<Slide[]>(() => {
+    const out: Slide[] = [];
+    const paid = [...banners, ...topBanner].filter((a, k, arr) => a.banner?.image_path && arr.findIndex((b) => b.campaign_id === a.campaign_id) === k);
+    paid.forEach((a, k) => {
+      const b: any = a.banner;
+      out.push({ key: `ad-${a.token}`, kind: 'ad', ad: a, title: b.title, subtitle: b.subtitle, cta: b.cta_label || t('fa_learn_more'),
+        bg: b.bg_color || PALETTE[k % PALETTE.length], image: publicUrl('store-assets', b.image_path), video: b.video_path ? publicUrl('product-media', b.video_path) : null,
+        by: a.store?.name, onPress: () => open(a) });
+    });
+    house.forEach((h, k) => out.push({ key: `h-${h.id}`, kind: 'house', title: h.title, subtitle: h.subtitle, cta: h.cta_label || t('fa_learn_more'),
+      bg: h.bg_color || PALETTE[(k + 1) % PALETTE.length], image: publicUrl('store-assets', h.image_path), onPress: () => openLink(h.link_kind, h.link_value, setChip) }));
+    if (promo) out.push({ key: 'auto-promo', kind: 'auto', title: t('fa_promo_title'), subtitle: promo.max > 0 ? t('fa_promo_sub', Math.round(promo.max)) : null,
+      cta: t('fa_see_promos'), bg: '#B0033A', image: publicUrl('product-media', promo.top?.image), onPress: () => setChip('sale') });
+    if (lives.length) out.push({ key: 'auto-live', kind: 'auto', title: t('fa_live_title'), subtitle: t('fa_live_sub', lives.length), cta: t('fa_watch'),
+      bg: '#E5254B', image: liveCover(lives[0]), onPress: () => router.push('/live') });
+    out.push({ key: 'auto-ads', kind: 'auto', title: t('fa_advertise_title'), subtitle: t('fa_advertise_sub'), cta: seller ? t('fa_advertise_cta') : t('fa_open_store'),
+      bg: '#5B2BC2', image: null, onPress: () => router.push(seller ? '/seller/ads' : '/seller/apply') });
+    return out;
+  }, [banners, topBanner, house, promo, lives, seller, t]);
+
+  const stores = useMemo(() => [...storeAds, ...homeStores].filter((a, k, arr) => a.store?.id && arr.findIndex((b) => b.store?.id === a.store?.id) === k).slice(0, 2), [storeAds, homeStores]);
+  const productAds = useMemo(() => [...feedProducts, ...homeProducts].filter((a, k, arr) => a.product?.id && arr.findIndex((b) => b.product?.id === a.product?.id) === k).slice(0, 5), [feedProducts, homeProducts]);
+  return { slides, stores, lives, productAds };
+}
+
+// Place les cartes publicitaires dans la grille : carrousel en 2e position (en haut à droite), live, boutique et produits
+// sponsorisés à intervalles réguliers. Le même produit n'apparaît jamais deux fois.
+export function mixFeed(rows: any[] | null, x: { slides: Slide[]; stores: Ad[]; lives: any[]; productAds: Ad[] }, withAds: boolean) {
+  const list = (rows ?? []) as any[];
+  if (!withAds || !list.length) return list;
+  const adIds = new Set(x.productAds.filter((a) => a.product).map((a) => a.product!.id));
+  const out: any[] = list.filter((p) => !adIds.has(p.id));
+  const put = (at: number, item: any) => { if (at <= out.length) out.splice(at, 0, item); };
+  const extras: [number, any][] = [];
+  if (x.slides.length) extras.push([1, { id: 'feed-carousel', carousel: x.slides }]);
+  x.lives.slice(0, 2).forEach((l, k) => extras.push([5 + k * 14, { id: `feed-live-${l.id}`, live: l }]));
+  x.stores.forEach((a, k) => extras.push([9 + k * 14, { id: `feed-store-${a.token}`, storeAd: a }]));
+  x.productAds.filter((a) => a.product).forEach((a, k) => extras.push([3 + k * 7, { id: `ad-${a.token}`, ad: a }]));
+  extras.sort((a, b) => a[0] - b[0]).forEach(([at, item]) => put(at, item));
+  return out;
+}

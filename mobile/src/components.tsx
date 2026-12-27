@@ -138,8 +138,8 @@ export function TopTabs({ items, value, onChange, tone = 'dark', style, size = 1
     : <View style={style}>{row}</View>;
 }
 
-export function Chips({ items, value, onChange, style }: {
-  items: { key: string; label: string; icon?: any }[]; value: string; onChange: (k: string) => void; style?: StyleProp<ViewStyle>;
+export function Chips({ items, value, onChange, style, soft }: {
+  items: { key: string; label: string; icon?: any; iconColor?: string }[]; value: string; onChange: (k: string) => void; style?: StyleProp<ViewStyle>; soft?: boolean;
 }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
@@ -147,9 +147,11 @@ export function Chips({ items, value, onChange, style }: {
         const on = it.key === value;
         return (
           <PressScale key={it.key} onPress={() => { if (!on) tap(); onChange(it.key); }} role="tab" label={it.label}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7, borderRadius: R.pill, backgroundColor: on ? C.blush : C.white, borderWidth: 1, borderColor: on ? C.brand : C.line }}>
-            {it.icon && <Ionicons name={it.icon} size={15} color={on ? C.brand : C.text} />}
-            <Text style={{ color: on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: fs(14) }}>{it.label}</Text>
+            style={soft
+              ? { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 15, paddingVertical: 8, borderRadius: R.pill, backgroundColor: on ? C.white : '#F2F2F3', borderWidth: 1.4, borderColor: on ? C.ink : '#F2F2F3' }
+              : { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7, borderRadius: R.pill, backgroundColor: on ? C.blush : C.white, borderWidth: 1, borderColor: on ? C.brand : C.line }}>
+            {it.icon && <Ionicons name={it.icon} size={15} color={it.iconColor ?? (on && !soft ? C.brand : C.text)} />}
+            <Text style={{ color: soft ? C.ink : on ? C.brand : C.text, fontWeight: on ? '800' : '600', fontSize: fs(14) }}>{it.label}</Text>
           </PressScale>
         );
       })}

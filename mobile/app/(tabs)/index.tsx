@@ -3,20 +3,21 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { publicUrl } from '@/lib/media';
 import { pick, useApp } from '@/lib/app';
 import { usePaged, gridCols, gridW, LIST_PERF } from '@/lib/hooks';
-import { Chips, EmptyState, GradientHeader, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
+import { Chips, EmptyState, GridSkeleton, ListSkeleton, PressScale, SearchBar, TopTabs } from '@/components';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD_SELECT, MoreFooter, ProductCard, StoreCard } from '@/shop';
 import { AiSourcing } from '@/ai-sourcing';
-import { AdBanner, FeaturedStores, FeedAd, SponsoredStrip, useAds, useFeed } from '@/ads';
+import { FeaturedStores, FeedAd, SponsoredStrip } from '@/ads';
+import { BannerCarouselCard, LiveFeedCard, StoreAdCard, mixFeed, useHomeFeedAds } from '@/feed-ads';
 import { RfqSheet } from '@/rfq';
 import { FeedCard, Masonry } from '@/feed-card';
-import { LiveStrip } from '@/live/cards';
 import { C, R, fs } from '@/theme';
 import { Text } from '@/text';
 
@@ -74,6 +75,7 @@ function Shortcuts({ data }: { data: any }) {
 export default function Home() {
   const { t, userId, country, countryName, requireAuth, dataSaver } = useApp();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [top, setTop] = useState<Top>('products');
   const [chip, setChip] = useState('all');
   const [makerZone, setMakerZone] = useState('all');
@@ -86,8 +88,8 @@ export default function Home() {
   const pageSize = dataSaver ? 10 : 20;
 
   useFocusEffect(useCallback(() => {
-    setStatusBarStyle('light');
-    return () => setStatusBarStyle('dark');
+    setStatusBarStyle('dark');
+    return undefined;
   }, []));
   useEffect(() => {
     supabase.rpc('trending_searches', { p_limit: 8 }).then(({ data }) => setHints(Array.isArray(data) && data.length ? data.map((q: string) => `${q}`) : []));
@@ -116,10 +118,11 @@ export default function Home() {
     return Array.isArray(data) ? data : [];
   }, [top, chip, country, userId], pageSize, top === 'products' || top === 'global');
 
-  // Annonces du fil : au milieu des produits, avec la mention « Sponsorisé »
+  // Publicités du fil : carrousel de bannières, live, boutique et produits sponsorisés au milieu des produits
   const [adTurn, setAdTurn] = useState(0);
-  const feedAds = useAds('feed', { limit: 4, enabled: top === 'products' && ['all', 'popular', 'best_sellers'].includes(chip), refresh: adTurn });
-  const feed = useFeed(products.rows, feedAds);
+  const withAds = top === 'products' && !['custom', 'live', 'sponsored'].includes(chip);
+  const feedAds = useHomeFeedAds({ enabled: withAds, refresh: adTurn, setChip });
+  const feed = useMemo(() => mixFeed(products.rows, feedAds, withAds), [products.rows, feedAds, withAds]);
 
   const makers = usePaged<any>(async (offset, limit) => {
     const { data } = await supabase.rpc('feed_stores', { p_type: allSellers ? null : 'manufacturer', p_tab: makerZone, p_country: country, p_limit: limit, p_offset: offset });
@@ -140,22 +143,28 @@ export default function Home() {
     { key: 'global', label: t('worldwide') },
   ];
   const chips = [
-    { key: 'all', label: t('all') }, { key: 'sale', label: t('fc_sale'), icon: 'pricetag-outline' }, { key: 'best_offers', label: t('fc_best_offers') },
-    { key: 'best_sellers', label: t('fc_best_sellers') }, { key: 'new', label: t('fc_new') }, { key: 'popular', label: t('fc_popular') },
-    { key: 'live', label: t('fc_live'), icon: 'radio-outline' }, { key: 'verified', label: t('fc_verified'), icon: 'shield-checkmark-outline' },
-    { key: 'fast_shipping', label: t('fc_fast'), icon: 'flash-outline' }, { key: 'sponsored', label: t('fc_sponsored') },
-    { key: 'local', label: t('local_stock'), icon: 'location-outline' }, { key: 'custom', label: t('customization') },
+    { key: 'all', label: t('all'), icon: 'heart', iconColor: '#FF6A00' }, { key: 'sale', label: t('fc_sale'), icon: 'pricetag', iconColor: '#E5254B' },
+    { key: 'best_offers', label: t('fc_best_offers'), icon: 'ribbon', iconColor: '#FF6A00' },
+    { key: 'best_sellers', label: t('fc_best_sellers'), icon: 'flame', iconColor: '#E5254B' }, { key: 'new', label: t('fc_new'), icon: 'sparkles', iconColor: '#1B5FD9' },
+    { key: 'popular', label: t('fc_popular'), icon: 'trending-up', iconColor: '#5B2BC2' },
+    { key: 'live', label: t('fc_live'), icon: 'radio', iconColor: '#E5254B' }, { key: 'verified', label: t('fc_verified'), icon: 'shield-checkmark', iconColor: '#1B5FD9' },
+    { key: 'fast_shipping', label: t('fc_fast'), icon: 'flash', iconColor: '#0D6B43' }, { key: 'sponsored', label: t('fc_sponsored'), icon: 'megaphone-outline' },
+    { key: 'local', label: t('local_stock'), icon: 'location-outline' }, { key: 'custom', label: t('customization'), icon: 'color-palette-outline' },
   ];
 
+  // En-tête blanc comme sur la maquette : onglets, recherche (photo, voix, bouton) puis filtres toujours visibles
   const header = (
-    <GradientHeader style={{ paddingBottom: 12, paddingHorizontal: 12, gap: 8 }}>
-      <TopTabs items={tabs} value={top} onChange={(k) => setTop(k as Top)} tone="light" size={15.5} />
-      {top !== 'ai' && (
-        <SearchBar placeholder={t('search_ph')} hints={hints.length ? hints : undefined} onPress={() => router.push('/search')}
-          onCamera={() => router.push('/photo-search')} onMic={() => router.push({ pathname: '/search', params: { voice: '1' } })}
-          button buttonLabel={t('search')} />
-      )}
-    </GradientHeader>
+    <View style={{ backgroundColor: C.white, paddingTop: insets.top + 6, borderBottomWidth: top === 'products' ? 0 : 1, borderBottomColor: C.line }}>
+      <View style={{ paddingHorizontal: 12, gap: 10, paddingBottom: top === 'products' ? 0 : 12 }}>
+        <TopTabs items={tabs} value={top} onChange={(k) => setTop(k as Top)} tone="dark" size={16.5} />
+        {top !== 'ai' && (
+          <SearchBar placeholder={t('search_ph')} hints={hints.length ? hints : undefined} onPress={() => router.push('/search')}
+            onCamera={() => router.push('/photo-search')} onMic={() => router.push({ pathname: '/search', params: { voice: '1' } })}
+            button style={{ height: 50, borderWidth: 2 }} />
+        )}
+      </View>
+      {top === 'products' ? <Chips soft items={chips} value={chip} onChange={setChip} style={{ marginTop: 4 }} /> : null}
+    </View>
   );
 
   if (top === 'ai') {
@@ -205,14 +214,10 @@ export default function Home() {
           </View>
         ) : (
           <View>
-            <QuickActions onRfq={() => (requireAuth() ? setRfq(true) : undefined)} onCustom={() => setChip('custom')} />
-            <AdBanner placement="home_banner" />
-            <LiveStrip />
-            {userId ? <Shortcuts data={shortcuts} /> : null}
-            <SponsoredStrip placement="home_products" />
-            <FeaturedStores />
-            <SponsoredStrip placement="promotions" title={t('special_offers')} />
-            <Chips items={chips} value={chip} onChange={setChip} />
+            {chip === 'all' ? <QuickActions onRfq={() => (requireAuth() ? setRfq(true) : undefined)} onCustom={() => setChip('custom')} /> : null}
+            {chip === 'all' && userId ? <Shortcuts data={shortcuts} /> : null}
+            {chip === 'sale' ? <SponsoredStrip placement="promotions" title={t('special_offers')} /> : null}
+            {chip === 'verified' ? <FeaturedStores /> : null}
           </View>
         )}
         empty={products.rows === null ? <View style={{ padding: GAP }}><GridSkeleton width={cardW} /></View> : (
@@ -220,7 +225,10 @@ export default function Home() {
             text={isGlobal ? t('global_empty') : chip === 'sale' ? t('fc_empty_sale') : chip === 'live' ? t('fc_empty_live') : t('feed_empty')} />
         )}
         footer={products.rows?.length ? <MoreFooter loading={products.loading} end={products.end} text={t('end_list')} /> : null}
-        renderItem={(item) => (item.ad ? <FeedAd ad={item.ad} width={cardW} /> : item._legacy ? <ProductCard p={item} width={cardW} /> : <FeedCard p={item} width={cardW} />)} />
+        renderItem={(item) => (item.carousel ? <BannerCarouselCard slides={item.carousel} width={cardW} />
+          : item.live ? <LiveFeedCard l={item.live} width={cardW} />
+          : item.storeAd ? <StoreAdCard ad={item.storeAd} width={cardW} />
+          : item.ad ? <FeedAd ad={item.ad} width={cardW} /> : item._legacy ? <ProductCard p={item} width={cardW} /> : <FeedCard p={item} width={cardW} />)} />
       <RfqSheet visible={rfq} onClose={() => setRfq(false)} />
     </View>
   );

@@ -1,8 +1,11 @@
 {
-  "version": "6.0.1",
+  "version": "6.1.0",
   "minimum": 0,
   "notes": {
     "fr": [
+      "Accueil refait comme la maquette : en-tête blanc, recherche avec photo et voix, filtres toujours visibles, cartes produit avec MOQ, Verified, certifications, ventes et « prix le plus bas ».",
+      "Publicités dans la grille de l’accueil : grandes bannières en carrousel (image ou vidéo, bouton), boutiques et lives sponsorisés, toujours marqués « Sponsorisé ».",
+      "Fiche produit : barre de recherche, onglet Avis, services du fournisseur, boutons Ajouter au panier et Acheter maintenant, et barre Magasin · Discuter ici · Envoyer demande.",
       "Elengi Live Studio : un live en préparation s’ouvre maintenant dans le studio pour passer en direct (correction).",
       "Elengi Live : regardez les vendeurs en direct, commentez, suivez la boutique et achetez sans quitter le live.",
       "Elengi Coins : achetez des pièces et envoyez des cadeaux virtuels aux vendeurs pendant leurs lives.",
@@ -11,6 +14,9 @@
       "Fiche produit : prix d’avant la promotion, badges, délai d’expédition mesuré et accès au live du vendeur."
     ],
     "en": [
+      "Home redesigned like the mockup: white header, photo and voice search, filters always visible, product cards with MOQ, Verified, certifications, sales and “lowest price”.",
+      "Ads in the home grid: large carousel banners (image or video, button), sponsored stores and lives, always marked “Sponsored”.",
+      "Product page: search bar, Reviews tile, supplier services, Add to cart and Buy now buttons, and a Store · Chat here · Send inquiry bar.",
       "Elengi Live Studio: a live in preparation now opens in the studio so you can go live (fix).",
       "Elengi Live: watch sellers live, comment, follow the store and buy without leaving the live.",
       "Elengi Coins: buy coins and send virtual gifts to sellers during their lives.",
@@ -19,6 +25,9 @@
       "Product page: price before the sale, badges, measured shipping time and a link to the seller’s live."
     ],
     "ln": [
+      "Accueil ya sika lokola maquette : likolo ya pembe, koluka na foto mpe na mongongo, ba filtre ntango nyonso, ba carte ya biloko na MOQ, Verified, ba certification.",
+      "Ba publicité na kati ya biloko ya accueil : ba bannière minene, ba magazini mpe ba live ya publicité, ntango nyonso na « Publicité ».",
+      "Lokasa ya eloko : koluka, Makanisi, ba service ya moteki, Tia na panier, Somba sikoyo, mpe Magazini · Solola awa · Tinda bosenga.",
       "Elengi Live Studio : live oyo ozali kobongisa ekofungwama sikoyo na studio mpo na kobanda live (bobongisi).",
       "Elengi Live : tala bateki na live, koma makanisi, landa magazini mpe somba kozanga kobima na live.",
       "Elengi Coins : somba mbongo mpe tinda makabo na bateki na ntango ya live.",
@@ -27,6 +36,9 @@
       "Lokasa ya eloko : ntalo ya liboso ya promotion, ba badge, mikolo ya kotinda mpe live ya moteki."
     ],
     "sw": [
+      "Ukurasa wa nyumbani mpya kama mfano: kichwa cheupe, utafutaji kwa picha na sauti, vichujio vinaonekana daima, kadi za bidhaa zenye MOQ, Verified na vyeti.",
+      "Matangazo ndani ya gridi ya nyumbani: mabango makubwa (picha au video), maduka na live zilizofadhiliwa, daima zimeandikwa “Imefadhiliwa”.",
+      "Ukurasa wa bidhaa: utafutaji, Maoni, huduma za msambazaji, Ongeza kwenye kikapu, Nunua sasa, na Duka · Ongea hapa · Tuma ombi.",
       "Elengi Live Studio: live inayoandaliwa sasa inafunguka kwenye studio ili uanze moja kwa moja (marekebisho).",
       "Elengi Live: tazama wauzaji mubashara, toa maoni, fuata duka na nunua bila kutoka kwenye live.",
       "Elengi Coins: nunua sarafu na tuma zawadi kwa wauzaji wakati wa live zao.",

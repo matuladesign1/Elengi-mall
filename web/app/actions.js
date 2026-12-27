@@ -801,6 +801,9 @@ export async function saveAdCampaign(fd) {
       p_product: s(fd, 'product_id'), p_category: s(fd, 'category_id'), p_keywords: keywords,
       p_title: s(fd, 'title'), p_image_path: s(fd, 'image_path'), p_name: s(fd, 'name'),
     }));
+    if (fd.get('banner_extras') === '1') {
+      must(await db.rpc('ads_campaign_extras', { p_id: id, p_subtitle: s(fd, 'subtitle'), p_cta: s(fd, 'cta_label'), p_video_path: s(fd, 'video_path'), p_bg: s(fd, 'bg_color') }));
+    }
     if (fd.get('submit') === '1') must(await db.rpc('ads_campaign_submit', { p_id: id }));
     return { ok: fd.get('submit') === '1' ? 'Campagne envoyée : l’équipe Elengi Mall la valide avant diffusion. Son budget est réservé sur votre crédit.' : 'Brouillon enregistré.' };
   });

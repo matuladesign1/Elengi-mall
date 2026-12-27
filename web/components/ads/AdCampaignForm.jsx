@@ -22,6 +22,11 @@ export default function AdCampaignForm({ storeId, placements, products, categori
   const [starts, setStarts] = useState(local(campaign?.starts_at) || local(new Date().toISOString()));
   const [ends, setEnds] = useState(local(campaign?.ends_at) || local(new Date(Date.now() + 7 * 864e5).toISOString()));
   const [busy, setBusy] = useState(false);
+  const [bTitle, setBTitle] = useState(campaign?.title ?? '');
+  const [bSub, setBSub] = useState(campaign?.subtitle ?? '');
+  const [bCta, setBCta] = useState(campaign?.cta_label ?? '');
+  const [bBg, setBBg] = useState(campaign?.bg_color ?? '#5B2BC2');
+  const [bImg, setBImg] = useState(campaign?.image_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/store-assets/${campaign.image_path}` : '');
   const [error, setError] = useState('');
   const flat = ['daily', 'weekly', 'monthly'].includes(billing);
   const bills = pl?.billing ?? [];
@@ -49,12 +54,27 @@ export default function AdCampaignForm({ storeId, placements, products, categori
       const { error: e1 } = await supabase.storage.from('store-assets').upload(imagePath, img, { contentType: img.type, upsert: false });
       if (e1) { setError(e1.message); setBusy(false); return; }
     }
+    let videoPath = campaign?.video_path ?? '';
+    const vid = fd.get('video');
+    if (pl?.format === 'banner' && vid && vid.size) {
+      if (vid.size > 10 * 1024 * 1024) { setError('La vidéo dépasse 10 Mo.'); setBusy(false); return; }
+      const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+      videoPath = `${storeId}/ads/${crypto.randomUUID()}.mp4`;
+      const { error: e2 } = await supabase.storage.from('product-media').upload(videoPath, vid, { contentType: 'video/mp4', upsert: false });
+      if (e2) { setError(e2.message); setBusy(false); return; }
+    }
+    if (pl?.format === 'banner' && fd.get('no_video') === '1') videoPath = '';
     const out = new FormData();
     ['name', 'placement', 'billing', 'starts_at', 'ends_at', 'bid', 'budget', 'daily_budget', 'product_id', 'category_id', 'keywords', 'title']
       .forEach((k) => out.append(k, String(fd.get(k) ?? '')));
     out.append('store_id', storeId);
     if (campaign?.id) out.append('id', campaign.id);
     if (imagePath) out.append('image_path', imagePath);
+    if (pl?.format === 'banner') {
+      out.append('banner_extras', '1');
+      ['subtitle', 'cta_label', 'bg_color'].forEach((k) => out.append(k, String(fd.get(k) ?? '')));
+      out.append('video_path', videoPath);
+    }
     out.append('submit', submitter?.value === 'submit' ? '1' : '0');
     out.append('_back', back);
     await action(out);
@@ -85,7 +105,12 @@ export default function AdCampaignForm({ storeId, placements, products, categori
       )}
       {pl?.format === 'banner' && (
         <>
-          <label>Titre de la bannière<br /><input name="title" maxLength={80} required defaultValue={campaign?.title ?? ''} /></label>
+          <label>Titre de la bannière<br /><input name="title" maxLength={80} required value={bTitle} onChange={(e) => setBTitle(e.target.value)} /></label>
+          <label>Description (facultatif, 160 caractères)<br /><input name="subtitle" maxLength={160} value={bSub} onChange={(e) => setBSub(e.target.value)} placeholder="Ex. : Nouvel arrivage, livraison en 48 h" /></label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <label>Texte du bouton (facultatif)<br /><input name="cta_label" maxLength={24} value={bCta} onChange={(e) => setBCta(e.target.value)} placeholder="En savoir plus" /></label>
+            <label>Couleur de fond<br /><input name="bg_color" type="color" value={bBg} onChange={(e) => setBBg(e.target.value)} /></label>
+          </div>
           <label>Lien vers un produit (facultatif, sinon votre boutique)<br />
             <select name="product_id" defaultValue={campaign?.product_id ?? ''}>
               <option value="">Ma boutique</option>
@@ -93,7 +118,23 @@ export default function AdCampaignForm({ storeId, placements, products, categori
             </select>
           </label>
           <label>Image de la bannière (JPG, PNG ou WebP, 5 Mo au plus, format large conseillé){campaign?.image_path ? ' : laissez vide pour garder l’image actuelle' : ''}<br />
-            <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required={!campaign?.image_path} /></label>
+            <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required={!campaign?.image_path}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) setBImg(URL.createObjectURL(f)); }} /></label>
+          <label>Vidéo courte (facultatif, MP4, 10 Mo au plus : jouée sans le son, en boucle, à la place de l’image)<br />
+            <input name="video" type="file" accept="video/mp4" /></label>
+          {campaign?.video_path ? <label><input type="checkbox" name="no_video" value="1" /> Retirer la vidéo actuelle</label> : null}
+          <div>
+            <small>Aperçu dans la grille de l’accueil :</small>
+            <div style={{ width: 190, height: 308, borderRadius: 14, overflow: 'hidden', marginTop: 6, background: `linear-gradient(${bBg}, #F4EEFF)`, display: 'flex', flexDirection: 'column', position: 'relative', fontFamily: 'inherit' }}>
+              <span style={{ position: 'absolute', left: 8, top: 8, fontSize: 10, color: '#fff', background: 'rgba(0,0,0,.5)', padding: '1px 5px', borderRadius: 4 }}>Sponsorisé</span>
+              <b style={{ color: '#fff', textAlign: 'center', padding: '26px 10px 0', fontSize: 15 }}>{bTitle || 'Titre de la bannière'}</b>
+              {bSub ? <span style={{ color: 'rgba(255,255,255,.92)', textAlign: 'center', fontSize: 11.5, padding: '4px 10px 0' }}>{bSub}</span> : null}
+              <div style={{ flex: 1, margin: '10px 10px 0', borderRadius: 12, overflow: 'hidden', background: 'rgba(255,255,255,.35)' }}>
+                {bImg ? <img src={bImg} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+              </div>
+              <div style={{ textAlign: 'center', padding: 12 }}><span style={{ display: 'inline-block', background: bBg, color: '#fff', fontWeight: 800, borderRadius: 999, padding: '8px 18px', fontSize: 13 }}>{bCta || 'En savoir plus'}</span></div>
+            </div>
+          </div>
         </>
       )}
       {(pl?.needs_category || pl?.key === 'category') && (

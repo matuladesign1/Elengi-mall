@@ -134,3 +134,24 @@ export async function promoStop(fd) {
     return { ok: 'Promotion arrêtée : les prix d’origine sont rétablis.' };
   });
 }
+
+// Annonces Elengi Mall de l'accueil (migration 0036, permission marketing.manage)
+export async function adminSaveHomeBanner(fd) {
+  return run(fd, async (db) => {
+    const kind = s(fd, 'link_kind');
+    const row = {
+      title: s(fd, 'title'), subtitle: s(fd, 'subtitle'), cta_label: s(fd, 'cta_label'), image_path: s(fd, 'image_path'), bg_color: s(fd, 'bg_color'),
+      link_kind: kind, link_value: s(fd, 'link_value'), sort: Number(s(fd, 'sort')) || 0, is_active: fd.get('is_active') === 'on',
+      starts_at: s(fd, 'starts_at') ? new Date(`${s(fd, 'starts_at')}:00+01:00`).toISOString() : null,
+      ends_at: s(fd, 'ends_at') ? new Date(`${s(fd, 'ends_at')}:00+01:00`).toISOString() : null,
+      updated_at: new Date().toISOString(),
+    };
+    if (!row.title) throw new Error('Le titre est obligatoire.');
+    if (kind === 'url' && !/^https:\/\//.test(row.link_value ?? '')) throw new Error('Le lien doit commencer par https://');
+    const id = s(fd, 'id');
+    must(id ? await db.from('home_banners').update(row).eq('id', id).select('id') : await db.from('home_banners').insert(row).select('id'));
+  }, 'Annonce enregistrée.');
+}
+export async function adminDeleteHomeBanner(fd) {
+  return run(fd, async (db) => { must(await db.from('home_banners').delete().eq('id', s(fd, 'id')).select('id')); }, 'Annonce supprimée.');
+}
